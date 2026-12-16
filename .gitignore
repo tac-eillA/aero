@@ -1,0 +1,38 @@
+# Rust build output
+/target/
+**/*.rs.bk
+
+# Packaged release and designer archives
+/dist/
+
+# Nix / direnv
+/result
+/result-*
+.direnv/
+.envrc
+
+# Local environment and secrets
+.env
+.env.*
+*.local
+
+# Editor / OS noise
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Generated design proof renders (not linked from the handbook)
+/docs/design-[0-9]*_[0-9]*.png
+/docs/design-[0-9]*_[0-9]*.jpg
+
+# Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local model payloads (never commit weights)
+/models/
+*.gguf
+*.ggml
+ggml-*.bin

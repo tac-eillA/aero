@@ -1,0 +1,98 @@
+[package]
+name = "aero"
+version = "0.1.0"
+edition = "2024"
+description = "aero - a Pi-based desktop agent and visual graph builder"
+publish = false
+
+[dependencies]
+gpui = "0.2.2"
+gpui-component = "0.5.1"
+gpui-component-assets = "0.5.1"
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+anyhow = "1"
+sha2 = "0.10"
+base64 = "0.23"
+uuid = { version = "1", features = ["v4", "serde"] }
+dirs = "7"
+dunce = "1"
+tempfile = "3"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+tiny-skia = "0.11"
+fontdb = "0.23"
+ttf-parser = "0.25"
+rfd = "0.18"
+ureq = { version = "3", features = ["json"] }
+# Pure-Rust band-limited sinc resampler for native microphone capture
+# (used on every platform so the audio conversion code is unit-tested on Linux).
+rubato = { version = "5.1.0", default-features = false }
+
+# Native Wayland tablet-v2 pressure on Linux. GPUI 0.2.2 ignores tablet-v2,
+# so the adapter attaches a guest backend to GPUI's existing wl_display.
+# All four crates are already transitive dependencies of gpui; these entries
+# pin the same versions/features for direct use only on Linux targets.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+raw-window-handle = "0.6"
+wayland-client = { version = "0.31", features = ["system", "dlopen"] }
+wayland-backend = { version = "0.3", features = ["client_system", "dlopen"] }
+wayland-protocols = { version = "0.31.2", features = ["client", "unstable"] }
+# Native X11/XWayland pen pressure (src/tablet/x11.rs). Already a transitive
+# dependency of gpui; the direct entry enables the XInput2 protocol bindings.
+x11rb = { version = "0.13", features = ["xinput"] }
+
+# Native microphone capture on macOS (CoreAudio) and Windows (WASAPI).
+# Linux keeps the external pw-record / parec / arecord backends and does not
+# link ALSA.
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
+cpal = "0.18.2"
+
+# Native pen pressure on Windows/macOS (src/tablet/windows.rs, macos.rs).
+# These crates/versions are already transitive dependencies of gpui/rfd in
+# Cargo.lock; the entries only make them directly usable on those targets.
+[target.'cfg(target_os = "windows")'.dependencies]
+raw-window-handle = "0.6"
+windows = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_UI_Input",
+    "Win32_UI_Input_Pointer",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_JobObjects",
+    "Win32_System_Threading",
+] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+raw-window-handle = "0.6"
+block2 = "0.6"
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["NSEvent", "block2"] }
+
+[profile.dev]
+debug = 0
+
+[profile.test]
+debug = 0
+
+# gpui 0.2.2 -> gpui_http_client 0.2.2 -> zed-async-tar -> xattr 0.2.3 does not
+# compile against libc >= 0.2.190 on Linux (libc::ENOATTR was removed).
+# See vendor/xattr/README.aero.md for provenance and the patch details.
+[patch.crates-io]
+xattr = { path = "vendor/xattr" }
+# gpui 0.2.2's `Window::dispatch_event` is `pub` but returns a `pub(crate)`
+# `DispatchEventResult`, so external crates cannot call it (E0603). The vendored
+# copy is the exact 0.2.2 source with only that struct made public (examples,
+# tests and docs omitted). See vendor/gpui/README.aero.md. Needed so native
+# Wayland pen frames can be dispatched as real GPUI mouse events to the whole
+# app (Draw mode, selection, controls), not just sampled for pressure.
+gpui = { path = "vendor/gpui" }

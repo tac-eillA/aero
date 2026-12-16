@@ -1,0 +1,211 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="aero-title aero-desc">
+  <title id="aero-title">aero</title>
+  <desc id="aero-desc">A glossy aqua glass orb holding a rounded lowercase a, circled by a silver orbit that links two lime graph nodes.</desc>
+
+  <defs>
+    <!-- Atmosphere -->
+    <radialGradient id="halo" cx="128" cy="121" r="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0.78" stop-color="#65e7ff" stop-opacity="0.5"/>
+      <stop offset="0.86" stop-color="#3bcbff" stop-opacity="0.28"/>
+      <stop offset="0.94" stop-color="#2a9dff" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#2a9dff" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Glass orb -->
+    <radialGradient id="orbBody" cx="32%" cy="24%" r="90%" fx="25%" fy="15%">
+      <stop offset="0" stop-color="#d6feff"/>
+      <stop offset="0.1" stop-color="#86f0ff"/>
+      <stop offset="0.27" stop-color="#2fc4ff"/>
+      <stop offset="0.46" stop-color="#0f8df5"/>
+      <stop offset="0.66" stop-color="#075bd3"/>
+      <stop offset="0.84" stop-color="#05359b"/>
+      <stop offset="1" stop-color="#02144a"/>
+    </radialGradient>
+    <radialGradient id="orbBounce" cx="68%" cy="84%" r="64%">
+      <stop offset="0" stop-color="#48ecff" stop-opacity="0.78"/>
+      <stop offset="0.34" stop-color="#0fb2ff" stop-opacity="0.34"/>
+      <stop offset="0.7" stop-color="#0a6bdc" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="orbEdge" cx="50%" cy="50%" r="50%">
+      <stop offset="0.68" stop-color="#021246" stop-opacity="0"/>
+      <stop offset="0.88" stop-color="#021246" stop-opacity="0.2"/>
+      <stop offset="1" stop-color="#010c34" stop-opacity="0.62"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.98"/>
+      <stop offset="0.22" stop-color="#a9f4ff" stop-opacity="0.92"/>
+      <stop offset="0.48" stop-color="#36bfff" stop-opacity="0.68"/>
+      <stop offset="0.68" stop-color="#0645b4" stop-opacity="0.8"/>
+      <stop offset="0.86" stop-color="#1f9af0" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#c5fbff" stop-opacity="0.96"/>
+    </linearGradient>
+    <linearGradient id="caustic" x1="68" y1="160" x2="188" y2="170" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4ff2ff" stop-opacity="0"/>
+      <stop offset="0.24" stop-color="#50f3ff" stop-opacity="0.72"/>
+      <stop offset="0.5" stop-color="#dcffff" stop-opacity="0.95"/>
+      <stop offset="0.76" stop-color="#50f3ff" stop-opacity="0.72"/>
+      <stop offset="1" stop-color="#4ff2ff" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="softSheen" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.62"/>
+      <stop offset="0.55" stop-color="#ffffff" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="specular" x1="78" y1="48" x2="112" y2="90" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.94"/>
+      <stop offset="0.5" stop-color="#ffffff" stop-opacity="0.68"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.14"/>
+    </linearGradient>
+
+    <!-- Lowercase a -->
+    <linearGradient id="glyphPaint" x1="88" y1="67" x2="160" y2="144" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.3" stop-color="#f3fdff"/>
+      <stop offset="0.6" stop-color="#c7f4ff"/>
+      <stop offset="0.84" stop-color="#8bdcff"/>
+      <stop offset="1" stop-color="#55c3ff"/>
+    </linearGradient>
+
+    <!-- Chrome orbit -->
+    <linearGradient id="backSilver" x1="18" y1="132" x2="238" y2="132" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.18" stop-color="#c3ddf5"/>
+      <stop offset="0.42" stop-color="#8eafd2"/>
+      <stop offset="0.62" stop-color="#f4fbff"/>
+      <stop offset="0.82" stop-color="#a7c5e2"/>
+      <stop offset="1" stop-color="#ffffff"/>
+    </linearGradient>
+    <linearGradient id="swoosh" x1="18" y1="132" x2="238" y2="132" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.08" stop-color="#c6e1f8"/>
+      <stop offset="0.23" stop-color="#7ea2c9"/>
+      <stop offset="0.37" stop-color="#e9f7ff"/>
+      <stop offset="0.49" stop-color="#ffffff"/>
+      <stop offset="0.58" stop-color="#b2d3f0"/>
+      <stop offset="0.73" stop-color="#6e91b9"/>
+      <stop offset="0.87" stop-color="#d7eeff"/>
+      <stop offset="1" stop-color="#ffffff"/>
+    </linearGradient>
+
+    <!-- Lime graph nodes -->
+    <radialGradient id="nodeGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#e6ff89" stop-opacity="0.66"/>
+      <stop offset="0.3" stop-color="#baff42" stop-opacity="0.4"/>
+      <stop offset="0.62" stop-color="#96ff26" stop-opacity="0.13"/>
+      <stop offset="1" stop-color="#8dff1e" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="nodeBody" cx="35%" cy="28%" r="76%" fx="29%" fy="22%">
+      <stop offset="0" stop-color="#ffffe2"/>
+      <stop offset="0.18" stop-color="#ebff80"/>
+      <stop offset="0.42" stop-color="#b6ff30"/>
+      <stop offset="0.68" stop-color="#7bea12"/>
+      <stop offset="0.86" stop-color="#4ac609"/>
+      <stop offset="1" stop-color="#218007"/>
+    </radialGradient>
+
+    <!-- Blur and clipping helpers -->
+    <filter id="haloBlur" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="2.4"/>
+    </filter>
+    <filter id="blur1" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="0.7"/>
+    </filter>
+    <filter id="blur2" x="-45%" y="-45%" width="190%" height="190%">
+      <feGaussianBlur stdDeviation="2.2"/>
+    </filter>
+    <filter id="blur3" x="-30%" y="-60%" width="160%" height="220%">
+      <feGaussianBlur stdDeviation="3"/>
+    </filter>
+    <filter id="blur4" x="-40%" y="-60%" width="180%" height="220%">
+      <feGaussianBlur stdDeviation="4.5"/>
+    </filter>
+    <filter id="blurCaustic" x="-30%" y="-60%" width="160%" height="220%">
+      <feGaussianBlur stdDeviation="2.4"/>
+    </filter>
+    <clipPath id="orbClip">
+      <circle cx="128" cy="121" r="82"/>
+    </clipPath>
+  </defs>
+
+  <!-- Optical centre sits slightly below the geometric centre because the glow is stronger above. -->
+  <g transform="translate(0 5)">
+
+  <!-- Soft atmosphere, no tile or plate -->
+  <circle cx="128" cy="121" r="104" fill="url(#halo)" filter="url(#haloBlur)"/>
+
+  <!-- Far side of the orbit, hidden behind the orb -->
+  <g transform="rotate(-20 128 132)" fill="none" stroke-linecap="round">
+    <path d="M 18 132 A 110 32 0 0 1 238 132" stroke="#123b79" stroke-width="6.6" opacity="0.34"/>
+    <path d="M 18 132 A 110 32 0 0 1 238 132" stroke="url(#backSilver)" stroke-width="4.6"/>
+  </g>
+
+  <!-- Aqua glass orb -->
+  <circle cx="128" cy="121" r="82" fill="url(#orbBody)"/>
+
+  <g clip-path="url(#orbClip)">
+    <circle cx="128" cy="121" r="82" fill="url(#orbBounce)"/>
+    <circle cx="128" cy="121" r="82" fill="url(#orbEdge)"/>
+
+    <!-- Refracted light pooled along the bottom curve -->
+    <path d="M 71.7 168.3 A 73.5 73.5 0 0 0 184.3 168.3" fill="none" stroke="url(#caustic)" stroke-width="6.5" filter="url(#blurCaustic)"/>
+    <path d="M 84.4 170.2 A 66 66 0 0 0 171.6 170.2" fill="none" stroke="#c9fbff" stroke-width="1.6" opacity="0.44" filter="url(#blur1)"/>
+
+    <!-- Broad sheen and crisp window reflection -->
+    <ellipse cx="98" cy="78" rx="46" ry="26" transform="rotate(-33 98 78)" fill="url(#softSheen)" filter="url(#blur4)"/>
+    <path d="M 73 78 C 75.5 63 88.5 51.5 106 46.5 C 114 44.5 121 45.5 123.5 48.5 C 125 51 121.5 53.5 116.5 54.5 C 101 57.5 88.5 66.5 82 79.5 C 79 86.5 72 85 73 78 Z" fill="url(#specular)" filter="url(#blur1)"/>
+    <ellipse cx="95" cy="67.5" rx="13" ry="3.2" transform="rotate(-31 95 67.5)" fill="#ffffff" opacity="0.86" filter="url(#blur1)"/>
+    <circle cx="131.5" cy="53.5" r="2.8" fill="#ffffff" opacity="0.58" filter="url(#blur1)"/>
+
+    <!-- Soft drop shadow and bevel of the lowercase a -->
+    <g transform="translate(1.5 4)" fill="none" stroke="#03266f" stroke-width="20" stroke-linecap="round" stroke-linejoin="round" opacity="0.46" filter="url(#blur2)">
+      <ellipse cx="122" cy="103" rx="31" ry="31"/>
+      <path d="M 162 76 V 134"/>
+    </g>
+    <g fill="none" stroke="url(#glyphPaint)" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+      <ellipse cx="122" cy="103" rx="31" ry="31"/>
+      <path d="M 162 76 V 134"/>
+    </g>
+    <!-- Glass bevel on the a -->
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M 97.6 83.8 A 31 31 0 0 1 116.2 72.4" stroke="#ffffff" stroke-width="3.3" opacity="0.92"/>
+      <path d="M 162 80 V 113" stroke="#ffffff" stroke-width="3.2" opacity="0.64"/>
+    </g>
+  </g>
+
+  <!-- Polished rim -->
+  <circle cx="128" cy="121" r="80.8" fill="none" stroke="url(#rim)" stroke-width="2.4"/>
+  <path d="M 63.8 171.7 A 79.8 79.8 0 0 0 192.2 171.7" fill="none" stroke="#d7fdff" stroke-width="1.2" opacity="0.42" filter="url(#blur1)"/>
+
+  <!-- Near side chrome orbit and lime graph nodes -->
+  <g transform="rotate(-20 128 132)">
+    <!-- Dimensional shadow cast onto the glass -->
+    <path d="M 18 132 A 110 39.5 0 0 0 238 132 A 110 29 0 0 1 18 132 Z" transform="translate(0 4.5)" fill="#031b58" opacity="0.44" filter="url(#blur3)"/>
+
+    <!-- Tapered silver swoosh -->
+    <path d="M 18 132 A 110 38.5 0 0 0 238 132 A 110 28.5 0 0 1 18 132 Z" fill="url(#swoosh)" stroke="#153b70" stroke-width="1" stroke-opacity="0.55" stroke-linejoin="round"/>
+    <path d="M 28.3 145.2 A 110 30.1 0 0 0 227.7 145.2" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" opacity="0.94"/>
+    <path d="M 37.9 153.4 A 110 37.3 0 0 0 218.1 153.4" fill="none" stroke="#e4f8ff" stroke-width="1.2" stroke-linecap="round" opacity="0.86"/>
+
+    <!-- Lime terminal on the left -->
+    <g transform="translate(18 132)">
+      <circle r="16" fill="url(#nodeGlow)"/>
+      <circle cy="1.8" r="10" fill="#0a4f08" opacity="0.42" filter="url(#blur2)"/>
+      <circle r="9.6" fill="url(#nodeBody)" stroke="#115c08" stroke-width="1.2"/>
+      <path d="M 6.7 2.4 A 7.1 7.1 0 0 1 -0.6 7.1" fill="none" stroke="#efffa8" stroke-width="1.3" stroke-linecap="round" opacity="0.6"/>
+      <ellipse cx="-2.8" cy="-3.2" rx="3.4" ry="2" transform="rotate(-25 -2.8 -3.2)" fill="#ffffff" opacity="0.84"/>
+      <circle cx="-4.6" cy="-4.7" r="1" fill="#ffffff" opacity="0.92"/>
+    </g>
+
+    <!-- Lime terminal on the right -->
+    <g transform="translate(238 132)">
+      <circle r="16" fill="url(#nodeGlow)"/>
+      <circle cy="1.8" r="10" fill="#0a4f08" opacity="0.42" filter="url(#blur2)"/>
+      <circle r="9.6" fill="url(#nodeBody)" stroke="#115c08" stroke-width="1.2"/>
+      <path d="M 6.7 2.4 A 7.1 7.1 0 0 1 -0.6 7.1" fill="none" stroke="#efffa8" stroke-width="1.3" stroke-linecap="round" opacity="0.6"/>
+      <ellipse cx="-2.8" cy="-3.2" rx="3.4" ry="2" transform="rotate(-25 -2.8 -3.2)" fill="#ffffff" opacity="0.84"/>
+      <circle cx="-4.6" cy="-4.7" r="1" fill="#ffffff" opacity="0.92"/>
+    </g>
+  </g>
+  </g>
+</svg>

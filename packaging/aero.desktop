@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=aero
+GenericName=Agent & Node Graph Studio
+Comment=A native Rust GPUI agent and visual node graph studio
+Exec=aero
+Icon=aero
+Terminal=false
+Categories=Development;IDE;
+StartupNotify=true
+StartupWMClass=aero
+Keywords=agent;node;graph;node graph;workflow;visual;automation;studio;aero;

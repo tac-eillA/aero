@@ -1,0 +1,1071 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1400" height="760" viewBox="0 0 1400 760" role="img" aria-labelledby="p1-title p1-desc">
+  <title id="p1-title">A map becomes a working build — graph and sketch to ordered brief</title>
+  <desc id="p1-desc">Explanatory plate showing a four-card graph map turning into one ordered Markdown coding brief with a matched reference image, a clear user confirmation step, and one agent run whose tool activity creates and edits files in the chosen workspace. House rules, Card layout and Card styles are wired in prerequisite order, and the unwired Before you ship Note still joins the brief. An attached image on Card layout keeps its bytes and becomes {{image:1}}. A freehand canvas drawing, if present, is appended after node images as one extra PNG named drawing.png with an {{image:N}} reference. Applied proposals add ordinary cards and compile the same way. Build graph ▸ only prepares the exact preview. Authorize graph build shows NOT SENT YET, trusted workspace facts, tool capability, optional additional instructions appended after the brief, and the exact prompt. Cancel sends nothing. Authorize &amp; build ▸ starts one Build run in a new dedicated chat with workspace memory and Build access. Agent tools then create and edit real files in the chosen workspace folder.</desc>
+  <defs>
+    <style>
+    .ui { font-family: 'DejaVu Sans', 'Liberation Sans', Arial, sans-serif; }
+    .mono { font-family: 'DejaVu Sans Mono', 'Liberation Mono', Menlo, Consolas, monospace; }
+    .kicker { font-family: 'DejaVu Sans Mono', 'Liberation Mono', Menlo, Consolas, monospace; font-size: 10px; font-weight: 700; letter-spacing: 1.7px; fill: #86A9B5; }
+    .h1 { font-family: 'DejaVu Sans', 'Liberation Sans', Arial, sans-serif; font-size: 38px; font-weight: 700; letter-spacing: -0.7px; fill: #EAF6F4; }
+    .deck { font-family: 'DejaVu Sans', 'Liberation Sans', Arial, sans-serif; font-size: 14.5px; font-weight: 400; fill: #9DB3C6; }
+    .hl { pointer-events: none; }
+</style>
+    
+    <linearGradient id="bgBase" x1="0" y1="0" x2="0" y2="760" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0A222D"/>
+      <stop offset="0.48" stop-color="#071821"/>
+      <stop offset="1" stop-color="#050F16"/>
+    </linearGradient>
+    <radialGradient id="glowAqua" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#24C4E4" stop-opacity="0.22"/>
+      <stop offset="0.55" stop-color="#24C4E4" stop-opacity="0.06"/>
+      <stop offset="1" stop-color="#24C4E4" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowViolet" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#B6A4F0" stop-opacity="0.13"/>
+      <stop offset="1" stop-color="#B6A4F0" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="panelFill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0C2733"/>
+      <stop offset="1" stop-color="#071923"/>
+    </linearGradient>
+    <linearGradient id="wellFill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#071B25"/>
+      <stop offset="1" stop-color="#040E14"/>
+    </linearGradient>
+    <linearGradient id="wellTopShade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#010609" stop-opacity="0.62"/>
+      <stop offset="0.22" stop-color="#010609" stop-opacity="0"/>
+      <stop offset="0.84" stop-color="#3FC6E6" stop-opacity="0"/>
+      <stop offset="1" stop-color="#3FC6E6" stop-opacity="0.08"/>
+    </linearGradient>
+    <linearGradient id="chromeTray" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#EDF4FA"/>
+      <stop offset="0.52" stop-color="#D2E0EC"/>
+      <stop offset="1" stop-color="#A6BDD1"/>
+    </linearGradient>
+    <linearGradient id="chromeSheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="fblur2" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="2"/></filter>
+    <filter id="fblur4" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="4"/></filter>
+    <filter id="fblur5" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="5"/></filter>
+    <filter id="fblur7" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="7"/></filter>
+    <filter id="fblur10" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="10"/></filter>
+    <filter id="fblur16" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="16"/></filter>
+    <filter id="fblur22" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="22"/></filter>
+
+    
+    <!-- Atmosphere -->
+    <radialGradient id="am-halo" cx="128" cy="121" r="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0.78" stop-color="#65e7ff" stop-opacity="0.5"/>
+      <stop offset="0.86" stop-color="#3bcbff" stop-opacity="0.28"/>
+      <stop offset="0.94" stop-color="#2a9dff" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#2a9dff" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Glass orb -->
+    <radialGradient id="am-orbBody" cx="32%" cy="24%" r="90%" fx="25%" fy="15%">
+      <stop offset="0" stop-color="#d6feff"/>
+      <stop offset="0.1" stop-color="#86f0ff"/>
+      <stop offset="0.27" stop-color="#2fc4ff"/>
+      <stop offset="0.46" stop-color="#0f8df5"/>
+      <stop offset="0.66" stop-color="#075bd3"/>
+      <stop offset="0.84" stop-color="#05359b"/>
+      <stop offset="1" stop-color="#02144a"/>
+    </radialGradient>
+    <radialGradient id="am-orbBounce" cx="68%" cy="84%" r="64%">
+      <stop offset="0" stop-color="#48ecff" stop-opacity="0.78"/>
+      <stop offset="0.34" stop-color="#0fb2ff" stop-opacity="0.34"/>
+      <stop offset="0.7" stop-color="#0a6bdc" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="am-orbEdge" cx="50%" cy="50%" r="50%">
+      <stop offset="0.68" stop-color="#021246" stop-opacity="0"/>
+      <stop offset="0.88" stop-color="#021246" stop-opacity="0.2"/>
+      <stop offset="1" stop-color="#010c34" stop-opacity="0.62"/>
+    </radialGradient>
+    <linearGradient id="am-rim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.98"/>
+      <stop offset="0.22" stop-color="#a9f4ff" stop-opacity="0.92"/>
+      <stop offset="0.48" stop-color="#36bfff" stop-opacity="0.68"/>
+      <stop offset="0.68" stop-color="#0645b4" stop-opacity="0.8"/>
+      <stop offset="0.86" stop-color="#1f9af0" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#c5fbff" stop-opacity="0.96"/>
+    </linearGradient>
+    <linearGradient id="am-caustic" x1="68" y1="160" x2="188" y2="170" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4ff2ff" stop-opacity="0"/>
+      <stop offset="0.24" stop-color="#50f3ff" stop-opacity="0.72"/>
+      <stop offset="0.5" stop-color="#dcffff" stop-opacity="0.95"/>
+      <stop offset="0.76" stop-color="#50f3ff" stop-opacity="0.72"/>
+      <stop offset="1" stop-color="#4ff2ff" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="am-softSheen" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.62"/>
+      <stop offset="0.55" stop-color="#ffffff" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="am-specular" x1="78" y1="48" x2="112" y2="90" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.94"/>
+      <stop offset="0.5" stop-color="#ffffff" stop-opacity="0.68"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.14"/>
+    </linearGradient>
+
+    <!-- Lowercase a -->
+    <linearGradient id="am-glyphPaint" x1="88" y1="67" x2="160" y2="144" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.3" stop-color="#f3fdff"/>
+      <stop offset="0.6" stop-color="#c7f4ff"/>
+      <stop offset="0.84" stop-color="#8bdcff"/>
+      <stop offset="1" stop-color="#55c3ff"/>
+    </linearGradient>
+
+    <!-- Chrome orbit -->
+    <linearGradient id="am-backSilver" x1="18" y1="132" x2="238" y2="132" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.18" stop-color="#c3ddf5"/>
+      <stop offset="0.42" stop-color="#8eafd2"/>
+      <stop offset="0.62" stop-color="#f4fbff"/>
+      <stop offset="0.82" stop-color="#a7c5e2"/>
+      <stop offset="1" stop-color="#ffffff"/>
+    </linearGradient>
+    <linearGradient id="am-swoosh" x1="18" y1="132" x2="238" y2="132" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.08" stop-color="#c6e1f8"/>
+      <stop offset="0.23" stop-color="#7ea2c9"/>
+      <stop offset="0.37" stop-color="#e9f7ff"/>
+      <stop offset="0.49" stop-color="#ffffff"/>
+      <stop offset="0.58" stop-color="#b2d3f0"/>
+      <stop offset="0.73" stop-color="#6e91b9"/>
+      <stop offset="0.87" stop-color="#d7eeff"/>
+      <stop offset="1" stop-color="#ffffff"/>
+    </linearGradient>
+
+    <!-- Lime graph nodes -->
+    <radialGradient id="am-nodeGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#e6ff89" stop-opacity="0.66"/>
+      <stop offset="0.3" stop-color="#baff42" stop-opacity="0.4"/>
+      <stop offset="0.62" stop-color="#96ff26" stop-opacity="0.13"/>
+      <stop offset="1" stop-color="#8dff1e" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="am-nodeBody" cx="35%" cy="28%" r="76%" fx="29%" fy="22%">
+      <stop offset="0" stop-color="#ffffe2"/>
+      <stop offset="0.18" stop-color="#ebff80"/>
+      <stop offset="0.42" stop-color="#b6ff30"/>
+      <stop offset="0.68" stop-color="#7bea12"/>
+      <stop offset="0.86" stop-color="#4ac609"/>
+      <stop offset="1" stop-color="#218007"/>
+    </radialGradient>
+
+    <!-- Blur and clipping helpers -->
+    <filter id="am-haloBlur" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="2.4"/>
+    </filter>
+    <filter id="am-blur1" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="0.7"/>
+    </filter>
+    <filter id="am-blur2" x="-45%" y="-45%" width="190%" height="190%">
+      <feGaussianBlur stdDeviation="2.2"/>
+    </filter>
+    <filter id="am-blur3" x="-30%" y="-60%" width="160%" height="220%">
+      <feGaussianBlur stdDeviation="3"/>
+    </filter>
+    <filter id="am-blur4" x="-40%" y="-60%" width="180%" height="220%">
+      <feGaussianBlur stdDeviation="4.5"/>
+    </filter>
+    <filter id="am-blurCaustic" x="-30%" y="-60%" width="160%" height="220%">
+      <feGaussianBlur stdDeviation="2.4"/>
+    </filter>
+    <clipPath id="am-orbClip">
+      <circle cx="128" cy="121" r="82"/>
+    </clipPath>
+  
+    <symbol id="aero-mark" viewBox="0 0 256 256"><g transform="translate(0 5)">
+
+  <!-- Soft atmosphere, no tile or plate -->
+  <circle cx="128" cy="121" r="104" fill="url(#am-halo)" filter="url(#am-haloBlur)"/>
+
+  <!-- Far side of the orbit, hidden behind the orb -->
+  <g transform="rotate(-20 128 132)" fill="none" stroke-linecap="round">
+    <path d="M 18 132 A 110 32 0 0 1 238 132" stroke="#123b79" stroke-width="6.6" opacity="0.34"/>
+    <path d="M 18 132 A 110 32 0 0 1 238 132" stroke="url(#am-backSilver)" stroke-width="4.6"/>
+  </g>
+
+  <!-- Aqua glass orb -->
+  <circle cx="128" cy="121" r="82" fill="url(#am-orbBody)"/>
+
+  <g clip-path="url(#am-orbClip)">
+    <circle cx="128" cy="121" r="82" fill="url(#am-orbBounce)"/>
+    <circle cx="128" cy="121" r="82" fill="url(#am-orbEdge)"/>
+
+    <!-- Refracted light pooled along the bottom curve -->
+    <path d="M 71.7 168.3 A 73.5 73.5 0 0 0 184.3 168.3" fill="none" stroke="url(#am-caustic)" stroke-width="6.5" filter="url(#am-blurCaustic)"/>
+    <path d="M 84.4 170.2 A 66 66 0 0 0 171.6 170.2" fill="none" stroke="#c9fbff" stroke-width="1.6" opacity="0.44" filter="url(#am-blur1)"/>
+
+    <!-- Broad sheen and crisp window reflection -->
+    <ellipse cx="98" cy="78" rx="46" ry="26" transform="rotate(-33 98 78)" fill="url(#am-softSheen)" filter="url(#am-blur4)"/>
+    <path d="M 73 78 C 75.5 63 88.5 51.5 106 46.5 C 114 44.5 121 45.5 123.5 48.5 C 125 51 121.5 53.5 116.5 54.5 C 101 57.5 88.5 66.5 82 79.5 C 79 86.5 72 85 73 78 Z" fill="url(#am-specular)" filter="url(#am-blur1)"/>
+    <ellipse cx="95" cy="67.5" rx="13" ry="3.2" transform="rotate(-31 95 67.5)" fill="#ffffff" opacity="0.86" filter="url(#am-blur1)"/>
+    <circle cx="131.5" cy="53.5" r="2.8" fill="#ffffff" opacity="0.58" filter="url(#am-blur1)"/>
+
+    <!-- Soft drop shadow and bevel of the lowercase a -->
+    <g transform="translate(1.5 4)" fill="none" stroke="#03266f" stroke-width="20" stroke-linecap="round" stroke-linejoin="round" opacity="0.46" filter="url(#am-blur2)">
+      <ellipse cx="122" cy="103" rx="31" ry="31"/>
+      <path d="M 162 76 V 134"/>
+    </g>
+    <g fill="none" stroke="url(#am-glyphPaint)" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+      <ellipse cx="122" cy="103" rx="31" ry="31"/>
+      <path d="M 162 76 V 134"/>
+    </g>
+    <!-- Glass bevel on the a -->
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M 97.6 83.8 A 31 31 0 0 1 116.2 72.4" stroke="#ffffff" stroke-width="3.3" opacity="0.92"/>
+      <path d="M 162 80 V 113" stroke="#ffffff" stroke-width="3.2" opacity="0.64"/>
+    </g>
+  </g>
+
+  <!-- Polished rim -->
+  <circle cx="128" cy="121" r="80.8" fill="none" stroke="url(#am-rim)" stroke-width="2.4"/>
+  <path d="M 63.8 171.7 A 79.8 79.8 0 0 0 192.2 171.7" fill="none" stroke="#d7fdff" stroke-width="1.2" opacity="0.42" filter="url(#am-blur1)"/>
+
+  <!-- Near side chrome orbit and lime graph nodes -->
+  <g transform="rotate(-20 128 132)">
+    <!-- Dimensional shadow cast onto the glass -->
+    <path d="M 18 132 A 110 39.5 0 0 0 238 132 A 110 29 0 0 1 18 132 Z" transform="translate(0 4.5)" fill="#031b58" opacity="0.44" filter="url(#am-blur3)"/>
+
+    <!-- Tapered silver swoosh -->
+    <path d="M 18 132 A 110 38.5 0 0 0 238 132 A 110 28.5 0 0 1 18 132 Z" fill="url(#am-swoosh)" stroke="#153b70" stroke-width="1" stroke-opacity="0.55" stroke-linejoin="round"/>
+    <path d="M 28.3 145.2 A 110 30.1 0 0 0 227.7 145.2" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" opacity="0.94"/>
+    <path d="M 37.9 153.4 A 110 37.3 0 0 0 218.1 153.4" fill="none" stroke="#e4f8ff" stroke-width="1.2" stroke-linecap="round" opacity="0.86"/>
+
+    <!-- Lime terminal on the left -->
+    <g transform="translate(18 132)">
+      <circle r="16" fill="url(#am-nodeGlow)"/>
+      <circle cy="1.8" r="10" fill="#0a4f08" opacity="0.42" filter="url(#am-blur2)"/>
+      <circle r="9.6" fill="url(#am-nodeBody)" stroke="#115c08" stroke-width="1.2"/>
+      <path d="M 6.7 2.4 A 7.1 7.1 0 0 1 -0.6 7.1" fill="none" stroke="#efffa8" stroke-width="1.3" stroke-linecap="round" opacity="0.6"/>
+      <ellipse cx="-2.8" cy="-3.2" rx="3.4" ry="2" transform="rotate(-25 -2.8 -3.2)" fill="#ffffff" opacity="0.84"/>
+      <circle cx="-4.6" cy="-4.7" r="1" fill="#ffffff" opacity="0.92"/>
+    </g>
+
+    <!-- Lime terminal on the right -->
+    <g transform="translate(238 132)">
+      <circle r="16" fill="url(#am-nodeGlow)"/>
+      <circle cy="1.8" r="10" fill="#0a4f08" opacity="0.42" filter="url(#am-blur2)"/>
+      <circle r="9.6" fill="url(#am-nodeBody)" stroke="#115c08" stroke-width="1.2"/>
+      <path d="M 6.7 2.4 A 7.1 7.1 0 0 1 -0.6 7.1" fill="none" stroke="#efffa8" stroke-width="1.3" stroke-linecap="round" opacity="0.6"/>
+      <ellipse cx="-2.8" cy="-3.2" rx="3.4" ry="2" transform="rotate(-25 -2.8 -3.2)" fill="#ffffff" opacity="0.84"/>
+      <circle cx="-4.6" cy="-4.7" r="1" fill="#ffffff" opacity="0.92"/>
+    </g>
+  </g>
+  </g></symbol>
+    
+    <clipPath id="nodeClip-sys"><rect x="92" y="312" width="124" height="88" rx="10"/></clipPath>
+    <clipPath id="thumbClip-sys"><rect x="165" y="351" width="36" height="36" rx="4"/></clipPath>
+    <linearGradient id="nodeBody-sys" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#233A24"/><stop offset="1" stop-color="#0B1511"/>
+    </linearGradient>
+    <linearGradient id="nodeHead-sys" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#C0F384"/><stop offset="1" stop-color="#93D449"/>
+    </linearGradient>
+    <linearGradient id="nodeGlass-sys" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="0.35" stop-color="#FFFFFF" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0.22"/>
+    </linearGradient>
+    <linearGradient id="port-sys" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#D2F6A7"/><stop offset="1" stop-color="#95D647"/>
+    </linearGradient>
+    
+
+    <clipPath id="nodeClip-lay"><rect x="246" y="286" width="172" height="106" rx="10"/></clipPath>
+    <clipPath id="thumbClip-lay"><rect x="367" y="325" width="36" height="36" rx="4"/></clipPath>
+    <linearGradient id="nodeBody-lay" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0D3A46"/><stop offset="1" stop-color="#05181E"/>
+    </linearGradient>
+    <linearGradient id="nodeHead-lay" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#60D4EB"/><stop offset="1" stop-color="#1FA4C0"/>
+    </linearGradient>
+    <linearGradient id="nodeGlass-lay" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="0.35" stop-color="#FFFFFF" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0.22"/>
+    </linearGradient>
+    <linearGradient id="port-lay" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#92E2F2"/><stop offset="1" stop-color="#20B0CD"/>
+    </linearGradient>
+    
+
+    <clipPath id="nodeClip-sty"><rect x="458" y="312" width="126" height="86" rx="10"/></clipPath>
+    <clipPath id="thumbClip-sty"><rect x="533" y="351" width="36" height="36" rx="4"/></clipPath>
+    <linearGradient id="nodeBody-sty" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0D3A46"/><stop offset="1" stop-color="#05181E"/>
+    </linearGradient>
+    <linearGradient id="nodeHead-sty" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#60D4EB"/><stop offset="1" stop-color="#1FA4C0"/>
+    </linearGradient>
+    <linearGradient id="nodeGlass-sty" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="0.35" stop-color="#FFFFFF" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0.22"/>
+    </linearGradient>
+    <linearGradient id="port-sty" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#92E2F2"/><stop offset="1" stop-color="#20B0CD"/>
+    </linearGradient>
+    
+
+    <clipPath id="nodeClip-note"><rect x="112" y="462" width="190" height="86" rx="10"/></clipPath>
+    <clipPath id="thumbClip-note"><rect x="251" y="501" width="36" height="36" rx="4"/></clipPath>
+    <linearGradient id="nodeBody-note" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#373C56"/><stop offset="1" stop-color="#121823"/>
+    </linearGradient>
+    <linearGradient id="nodeHead-note" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#CDC1F5"/><stop offset="1" stop-color="#9387C5"/>
+    </linearGradient>
+    <linearGradient id="nodeGlass-note" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="0.35" stop-color="#FFFFFF" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0.22"/>
+    </linearGradient>
+    <linearGradient id="port-note" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#DAD2F8"/><stop offset="1" stop-color="#A494D8"/>
+    </linearGradient>
+    
+
+    <clipPath id="canvasClip"><rect x="84" y="250" width="520" height="316" rx="12"/></clipPath>
+    <clipPath id="workspaceClip"><path d="M 1052 458 H 1306 Q 1316 458 1316 468 V 488 H 1042 V 468 Q 1042 458 1052 458 Z"/></clipPath>
+    <linearGradient id="surfaceGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0A2631"/><stop offset="0.55" stop-color="#071A23"/><stop offset="1" stop-color="#040D12"/>
+    </linearGradient>
+    <linearGradient id="canvasSheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#A6EAF7" stop-opacity="0.08"/><stop offset="1" stop-color="#A6EAF7" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="p1-silver-face" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F7FAFD"/><stop offset="1" stop-color="#B3C7D9"/></linearGradient>
+    <linearGradient id="p1-silver-gloss" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.88"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0.08"/></linearGradient>
+    <linearGradient id="p1-silver-bounce" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0.24"/></linearGradient>
+    <linearGradient id="p1-lime-face" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#D9FB98"/><stop offset="1" stop-color="#7CCF30"/></linearGradient>
+    <linearGradient id="p1-lime-gloss" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.58"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0.05"/></linearGradient>
+    <linearGradient id="p1-lime-bounce" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F0FFD2" stop-opacity="0"/><stop offset="1" stop-color="#F0FFD2" stop-opacity="0.26"/></linearGradient>
+    
+  </defs>
+
+  <!-- Plate background and atmosphere -->
+  <g id="plate-background">
+    <rect width="1400" height="760" fill="#06131A"/>
+    <rect width="1400" height="760" fill="url(#bgBase)"/>
+    <ellipse cx="190" cy="20" rx="620" ry="330" fill="url(#glowAqua)"/>
+    <ellipse cx="1280" cy="754" rx="470" ry="280" fill="url(#glowViolet)"/>
+    
+    <rect x="22" y="22" width="1356" height="716" rx="24" fill="none" stroke="#9FD9EA" stroke-opacity="0.13"/>
+  </g>
+
+  <!-- Editorial header -->
+  <g id="plate-header">
+<use href="#aero-mark" xlink:href="#aero-mark" x="64" y="35" width="25" height="25" />
+<text x="98" y="52" class="kicker">aero visual handbook  ·  graph to build</text>
+<text x="64" y="107" class="h1">A map becomes a working build</text>
+<text x="64" y="136" class="deck">Shape the pieces, set their order, then say yes. One brief goes out and the agent edits a folder you chose.</text>
+<line x1="64" y1="161" x2="1336" y2="161" stroke="#9FD9EA" stroke-width="1" opacity="0.16" />
+<rect x="1060" y="33" width="276" height="26" rx="13" fill="#06131A" stroke="#9FD9EA" stroke-width="1" opacity="0.62" stroke-opacity="0.32"/>
+<circle cx="1075" cy="46" r="8" fill="#A6EE4F" opacity="0.28" filter="url(#fblur4)"/>
+<circle cx="1075" cy="46" r="2.6" fill="#A6EE4F"/>
+<text x="1087" y="49.4" class="mono" font-size="9.2" font-weight="700" fill="#86A9B5" letter-spacing="0.9">EXPLANATORY PLATE · NOT A SCREENSHOT</text>
+</g>
+  <!-- 01 · The map -->
+  <g id="map-panel">
+<rect x="64" y="178" width="560" height="480" rx="16" fill="url(#panelFill)" stroke="#9FD9EA" stroke-width="1" opacity="1" stroke-opacity="0.16"/>
+<rect x="65" y="179" width="558" height="46" rx="15" fill="url(#chromeSheen)" opacity="0.06"/>
+<text x="88" y="206" class="mono" font-size="10" font-weight="700" fill="#24C4E4" letter-spacing="1.5">01</text>
+<line x1="112" y1="202.5" x2="134" y2="202.5" stroke="#24C4E4" stroke-width="1" opacity="0.55" />
+<text x="142" y="206" class="mono" font-size="9.6" font-weight="700" fill="#86A9B5" letter-spacing="1.6">THE MAP</text>
+<text x="88" y="233" class="ui" font-size="19" font-weight="700" fill="#EAF6F4">A small map, one clear order</text>
+<rect x="84" y="250" width="520" height="316" rx="12" fill="url(#surfaceGrad)" stroke="#030C12" stroke-width="1.2"/>
+<g clip-path="url(#canvasClip)">
+<rect x="84" y="250" width="520" height="132" fill="url(#canvasSheen)"/>
+<circle cx="94" cy="260" r="1.6" fill="#24C4E4" opacity="0.38"/>
+<circle cx="94" cy="280" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="94" cy="300" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="94" cy="320" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="94" cy="340" r="1.6" fill="#24C4E4" opacity="0.38"/>
+<circle cx="94" cy="360" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="94" cy="380" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="94" cy="400" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="94" cy="420" r="1.6" fill="#24C4E4" opacity="0.38"/>
+<circle cx="94" cy="440" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="94" cy="460" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="94" cy="480" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="94" cy="500" r="1.6" fill="#24C4E4" opacity="0.38"/>
+<circle cx="94" cy="520" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="94" cy="540" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="94" cy="560" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="114" cy="260" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="114" cy="280" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="114" cy="300" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="114" cy="320" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="114" cy="340" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="114" cy="360" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="114" cy="380" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="114" cy="400" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="114" cy="420" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="114" cy="440" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="114" cy="460" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="114" cy="480" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="114" cy="500" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="114" cy="520" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="114" cy="540" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="114" cy="560" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="134" cy="260" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="134" cy="280" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="134" cy="300" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="134" cy="320" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="134" cy="340" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="134" cy="360" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="134" cy="380" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="134" cy="400" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="134" cy="420" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="134" cy="440" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="134" cy="460" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="134" cy="480" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="134" cy="500" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="134" cy="520" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="134" cy="540" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="134" cy="560" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="154" cy="260" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="154" cy="280" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="154" cy="300" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="154" cy="320" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="154" cy="340" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="154" cy="360" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="154" cy="380" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="154" cy="400" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="154" cy="420" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="154" cy="440" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="154" cy="460" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="154" cy="480" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="154" cy="500" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="154" cy="520" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="154" cy="540" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="154" cy="560" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="174" cy="260" r="1.6" fill="#24C4E4" opacity="0.38"/>
+<circle cx="174" cy="280" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="174" cy="300" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="174" cy="320" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="174" cy="340" r="1.6" fill="#24C4E4" opacity="0.38"/>
+<circle cx="174" cy="360" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="174" cy="380" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="174" cy="400" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="174" cy="420" r="1.6" fill="#24C4E4" opacity="0.38"/>
+<circle cx="174" cy="440" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="174" cy="460" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="174" cy="480" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="174" cy="500" r="1.6" fill="#24C4E4" opacity="0.38"/>
+<circle cx="174" cy="520" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="174" cy="540" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="174" cy="560" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="194" cy="260" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="194" cy="280" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="194" cy="300" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="194" cy="320" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="194" cy="340" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="194" cy="360" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="194" cy="380" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="194" cy="400" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="194" cy="420" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="194" cy="440" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="194" cy="460" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="194" cy="480" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="194" cy="500" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="194" cy="520" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="194" cy="540" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="194" cy="560" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="214" cy="260" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="214" cy="280" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="214" cy="300" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="214" cy="320" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="214" cy="340" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="214" cy="360" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="214" cy="380" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="214" cy="400" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="214" cy="420" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="214" cy="440" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="214" cy="460" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="214" cy="480" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="214" cy="500" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="214" cy="520" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="214" cy="540" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="214" cy="560" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="234" cy="260" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="234" cy="280" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="234" cy="300" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="234" cy="320" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="234" cy="340" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="234" cy="360" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="234" cy="380" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="234" cy="400" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="234" cy="420" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="234" cy="440" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="234" cy="460" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="234" cy="480" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="234" cy="500" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="234" cy="520" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="234" cy="540" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="234" cy="560" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="254" cy="260" r="1.6" fill="#24C4E4" opacity="0.38"/>
+<circle cx="254" cy="280" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="254" cy="300" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="254" cy="320" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="254" cy="340" r="1.6" fill="#24C4E4" opacity="0.38"/>
+<circle cx="254" cy="360" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="254" cy="380" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="254" cy="400" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="254" cy="420" r="1.6" fill="#24C4E4" opacity="0.38"/>
+<circle cx="254" cy="440" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="254" cy="460" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="254" cy="480" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="254" cy="500" r="1.6" fill="#24C4E4" opacity="0.38"/>
+<circle cx="254" cy="520" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="254" cy="540" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="254" cy="560" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="274" cy="260" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="274" cy="280" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="274" cy="300" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="274" cy="320" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="274" cy="340" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="274" cy="360" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="274" cy="380" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="274" cy="400" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="274" cy="420" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="274" cy="440" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="274" cy="460" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="274" cy="480" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="274" cy="500" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="274" cy="520" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="274" cy="540" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="274" cy="560" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="294" cy="260" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="294" cy="280" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="294" cy="300" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="294" cy="320" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="294" cy="340" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="294" cy="360" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="294" cy="380" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="294" cy="400" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="294" cy="420" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="294" cy="440" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="294" cy="460" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="294" cy="480" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="294" cy="500" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="294" cy="520" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="294" cy="540" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="294" cy="560" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="314" cy="260" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="314" cy="280" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="314" cy="300" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="314" cy="320" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="314" cy="340" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="314" cy="360" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="314" cy="380" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="314" cy="400" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="314" cy="420" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="314" cy="440" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="314" cy="460" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="314" cy="480" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="314" cy="500" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="314" cy="520" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="314" cy="540" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="314" cy="560" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="334" cy="260" r="1.6" fill="#24C4E4" opacity="0.38"/>
+<circle cx="334" cy="280" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="334" cy="300" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="334" cy="320" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="334" cy="340" r="1.6" fill="#24C4E4" opacity="0.38"/>
+<circle cx="334" cy="360" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="334" cy="380" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="334" cy="400" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="334" cy="420" r="1.6" fill="#24C4E4" opacity="0.38"/>
+<circle cx="334" cy="440" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="334" cy="460" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="334" cy="480" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="334" cy="500" r="1.6" fill="#24C4E4" opacity="0.38"/>
+<circle cx="334" cy="520" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="334" cy="540" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="334" cy="560" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="354" cy="260" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="354" cy="280" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="354" cy="300" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="354" cy="320" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="354" cy="340" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="354" cy="360" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="354" cy="380" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="354" cy="400" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="354" cy="420" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="354" cy="440" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="354" cy="460" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="354" cy="480" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="354" cy="500" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="354" cy="520" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="354" cy="540" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="354" cy="560" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="374" cy="260" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="374" cy="280" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="374" cy="300" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="374" cy="320" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="374" cy="340" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="374" cy="360" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="374" cy="380" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="374" cy="400" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="374" cy="420" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="374" cy="440" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="374" cy="460" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="374" cy="480" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="374" cy="500" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="374" cy="520" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="374" cy="540" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="374" cy="560" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="394" cy="260" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="394" cy="280" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="394" cy="300" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="394" cy="320" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="394" cy="340" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="394" cy="360" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="394" cy="380" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="394" cy="400" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="394" cy="420" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="394" cy="440" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="394" cy="460" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="394" cy="480" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="394" cy="500" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="394" cy="520" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="394" cy="540" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="394" cy="560" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="414" cy="260" r="1.6" fill="#24C4E4" opacity="0.38"/>
+<circle cx="414" cy="280" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="414" cy="300" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="414" cy="320" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="414" cy="340" r="1.6" fill="#24C4E4" opacity="0.38"/>
+<circle cx="414" cy="360" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="414" cy="380" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="414" cy="400" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="414" cy="420" r="1.6" fill="#24C4E4" opacity="0.38"/>
+<circle cx="414" cy="440" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="414" cy="460" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="414" cy="480" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="414" cy="500" r="1.6" fill="#24C4E4" opacity="0.38"/>
+<circle cx="414" cy="520" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="414" cy="540" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="414" cy="560" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="434" cy="260" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="434" cy="280" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="434" cy="300" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="434" cy="320" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="434" cy="340" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="434" cy="360" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="434" cy="380" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="434" cy="400" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="434" cy="420" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="434" cy="440" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="434" cy="460" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="434" cy="480" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="434" cy="500" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="434" cy="520" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="434" cy="540" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="434" cy="560" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="454" cy="260" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="454" cy="280" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="454" cy="300" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="454" cy="320" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="454" cy="340" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="454" cy="360" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="454" cy="380" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="454" cy="400" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="454" cy="420" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="454" cy="440" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="454" cy="460" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="454" cy="480" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="454" cy="500" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="454" cy="520" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="454" cy="540" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="454" cy="560" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="474" cy="260" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="474" cy="280" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="474" cy="300" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="474" cy="320" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="474" cy="340" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="474" cy="360" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="474" cy="380" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="474" cy="400" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="474" cy="420" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="474" cy="440" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="474" cy="460" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="474" cy="480" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="474" cy="500" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="474" cy="520" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="474" cy="540" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="474" cy="560" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="494" cy="260" r="1.6" fill="#24C4E4" opacity="0.38"/>
+<circle cx="494" cy="280" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="494" cy="300" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="494" cy="320" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="494" cy="340" r="1.6" fill="#24C4E4" opacity="0.38"/>
+<circle cx="494" cy="360" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="494" cy="380" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="494" cy="400" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="494" cy="420" r="1.6" fill="#24C4E4" opacity="0.38"/>
+<circle cx="494" cy="440" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="494" cy="460" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="494" cy="480" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="494" cy="500" r="1.6" fill="#24C4E4" opacity="0.38"/>
+<circle cx="494" cy="520" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="494" cy="540" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="494" cy="560" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="514" cy="260" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="514" cy="280" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="514" cy="300" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="514" cy="320" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="514" cy="340" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="514" cy="360" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="514" cy="380" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="514" cy="400" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="514" cy="420" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="514" cy="440" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="514" cy="460" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="514" cy="480" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="514" cy="500" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="514" cy="520" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="514" cy="540" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="514" cy="560" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="534" cy="260" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="534" cy="280" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="534" cy="300" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="534" cy="320" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="534" cy="340" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="534" cy="360" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="534" cy="380" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="534" cy="400" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="534" cy="420" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="534" cy="440" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="534" cy="460" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="534" cy="480" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="534" cy="500" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="534" cy="520" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="534" cy="540" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="534" cy="560" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="554" cy="260" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="554" cy="280" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="554" cy="300" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="554" cy="320" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="554" cy="340" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="554" cy="360" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="554" cy="380" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="554" cy="400" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="554" cy="420" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="554" cy="440" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="554" cy="460" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="554" cy="480" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="554" cy="500" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="554" cy="520" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="554" cy="540" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="554" cy="560" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="574" cy="260" r="1.6" fill="#24C4E4" opacity="0.38"/>
+<circle cx="574" cy="280" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="574" cy="300" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="574" cy="320" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="574" cy="340" r="1.6" fill="#24C4E4" opacity="0.38"/>
+<circle cx="574" cy="360" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="574" cy="380" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="574" cy="400" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="574" cy="420" r="1.6" fill="#24C4E4" opacity="0.38"/>
+<circle cx="574" cy="440" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="574" cy="460" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="574" cy="480" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="574" cy="500" r="1.6" fill="#24C4E4" opacity="0.38"/>
+<circle cx="574" cy="520" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="574" cy="540" r="1.15" fill="#86A9B5" opacity="0.28"/>
+<circle cx="574" cy="560" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="594" cy="260" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="594" cy="280" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="594" cy="300" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="594" cy="320" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="594" cy="340" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="594" cy="360" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="594" cy="380" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="594" cy="400" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="594" cy="420" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="594" cy="440" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="594" cy="460" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="594" cy="480" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="594" cy="500" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="594" cy="520" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="594" cy="540" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<circle cx="594" cy="560" r="0.9" fill="#86A9B5" opacity="0.2"/>
+<rect x="84" y="250" width="520" height="40" fill="#010609" opacity="0.26" filter="url(#fblur10)"/>
+</g>
+<rect x="84" y="250" width="520" height="316" rx="12" fill="none" stroke="#9FD9EA" stroke-width="1" opacity="0.28" stroke-opacity="0.14"/>
+<text x="100" y="271" class="mono" font-size="9" font-weight="700" fill="#86A9B5" letter-spacing="0.6" opacity="0.85">example map</text>
+<text x="588" y="271" class="mono" font-size="9" font-weight="500" fill="#86A9B5" text-anchor="end" opacity="0.85">4 cards · 2 wires · 1 image</text>
+<path d="M 216.00 361.30 C 230.00 361.30 232.00 345.40 246.00 345.40" fill="none" stroke="#A6EE4F" stroke-width="7.040000000000001" opacity="0.14" stroke-linecap="round" filter="url(#fblur4)"/>
+<path d="M 216.00 361.30 C 230.00 361.30 232.00 345.40 246.00 345.40" fill="none" stroke="#000000" stroke-width="4.4" opacity="0.48" stroke-linecap="round" transform="translate(0 1.8)"/>
+<path d="M 216.00 361.30 C 230.00 361.30 232.00 345.40 246.00 345.40" fill="none" stroke="#A6EE4F" stroke-width="2.2" opacity="0.96" stroke-linecap="round"/>
+<path d="M 216.00 361.30 C 230.00 361.30 232.00 345.40 246.00 345.40" fill="none" stroke="#E6FACE" stroke-width="0.8" opacity="0.66" stroke-linecap="round" transform="translate(0 -0.6)"/>
+<path d="M -3.4 -3.6 L 2.6 0 L -3.4 3.6" fill="none" stroke="#C5F48D" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" transform="translate(230.52 353.83) rotate(-44.74)"/>
+<path d="M 418.00 345.40 C 436.00 345.40 440.00 360.20 458.00 360.20" fill="none" stroke="#24C4E4" stroke-width="7.040000000000001" opacity="0.14" stroke-linecap="round" filter="url(#fblur4)"/>
+<path d="M 418.00 345.40 C 436.00 345.40 440.00 360.20 458.00 360.20" fill="none" stroke="#000000" stroke-width="4.4" opacity="0.48" stroke-linecap="round" transform="translate(0 1.8)"/>
+<path d="M 418.00 345.40 C 436.00 345.40 440.00 360.20 458.00 360.20" fill="none" stroke="#24C4E4" stroke-width="2.2" opacity="0.96" stroke-linecap="round"/>
+<path d="M 418.00 345.40 C 436.00 345.40 440.00 360.20 458.00 360.20" fill="none" stroke="#C2EEF7" stroke-width="0.8" opacity="0.66" stroke-linecap="round" transform="translate(0 -0.6)"/>
+<path d="M -3.4 -3.6 L 2.6 0 L -3.4 3.6" fill="none" stroke="#71D9ED" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" transform="translate(438.66 353.24) rotate(33.86)"/>
+<g id="node-sys">
+<rect x="94" y="318" width="120" height="88" rx="10" fill="#000000" opacity="0.38" filter="url(#fblur7)"/>
+<rect x="92" y="312" width="124" height="88" rx="10" fill="url(#nodeBody-sys)" stroke="#76AC3F" stroke-width="1.2"/>
+<g clip-path="url(#nodeClip-sys)">
+<rect x="92" y="312" width="124" height="25" fill="url(#nodeHead-sys)"/>
+<rect x="92" y="312" width="124" height="25" fill="#FFFFFF" opacity="0.18"/>
+<rect x="92" y="312" width="124" height="88" fill="url(#nodeGlass-sys)"/>
+<rect x="100" y="317.5" width="14" height="14" rx="4.5" fill="#04121A" stroke="#FFFFFF" stroke-width="0.9" opacity="0.48" stroke-opacity="0.35"/>
+<text x="107" y="327.6" class="mono" font-size="8.4" font-weight="700" fill="#C5F48D" text-anchor="middle">S</text>
+<text x="119" y="327.6" class="mono" font-size="7.8" font-weight="700" fill="#040B10" letter-spacing="0.55">SYSTEM</text>
+<text x="103" y="355" class="ui" font-size="12.6" font-weight="700" fill="#EAF6F4">House rules</text>
+<text x="103" y="372" class="ui" font-size="9.8" font-weight="400" fill="#86A9B5">Keep it calm</text>
+<text x="103" y="385" class="ui" font-size="9.8" font-weight="400" fill="#86A9B5">and quick.</text>
+</g>
+<rect x="92" y="312" width="124" height="88" rx="10" fill="none" stroke="#76AC3F" stroke-width="1.2"/>
+<circle cx="92" cy="361.28" r="6.2" fill="url(#port-sys)" stroke="#A6EE4F" stroke-width="1.0" opacity="0.98" stroke-opacity="0.55"/>
+<circle cx="92" cy="361.28" r="3.9" fill="#041017" stroke="#000000" stroke-width="0.8" opacity="0.92" stroke-opacity="0.45"/>
+<circle cx="216" cy="361.28" r="6.2" fill="url(#port-sys)" stroke="#A6EE4F" stroke-width="1.0" opacity="0.98" stroke-opacity="0.55"/>
+<circle cx="216" cy="361.28" r="3.9" fill="#EAF6F4" stroke="#000000" stroke-width="0.8" opacity="0.92" stroke-opacity="0.45"/>
+<circle cx="214.9" cy="360.08" r="1.3" fill="#FFFFFF" opacity="0.82"/>
+</g>
+<g id="node-lay">
+<rect x="248" y="292" width="168" height="106" rx="10" fill="#000000" opacity="0.38" filter="url(#fblur7)"/>
+<rect x="246" y="286" width="172" height="106" rx="10" fill="url(#nodeBody-lay)" stroke="#1C98B2" stroke-width="1.2"/>
+<g clip-path="url(#nodeClip-lay)">
+<rect x="246" y="286" width="172" height="25" fill="url(#nodeHead-lay)"/>
+<rect x="246" y="286" width="172" height="25" fill="#FFFFFF" opacity="0.18"/>
+<rect x="246" y="286" width="172" height="106" fill="url(#nodeGlass-lay)"/>
+<rect x="254" y="291.5" width="14" height="14" rx="4.5" fill="#04121A" stroke="#FFFFFF" stroke-width="0.9" opacity="0.48" stroke-opacity="0.35"/>
+<text x="261" y="301.6" class="mono" font-size="8.4" font-weight="700" fill="#71D9ED" text-anchor="middle">F</text>
+<text x="273" y="301.6" class="mono" font-size="7.8" font-weight="700" fill="#040C11" letter-spacing="0.55">FUNCTION</text>
+<rect x="369" y="291.5" width="42" height="14" rx="4" fill="#04121A" opacity="0.8"/>
+<text x="390.0" y="301.5" class="mono" font-size="7.4" font-weight="700" fill="#71D9ED" text-anchor="middle" letter-spacing="0.25">1 IMG</text>
+<text x="257" y="329" class="ui" font-size="12.6" font-weight="700" fill="#EAF6F4">Card layout</text>
+<text x="257" y="344" class="ui" font-size="9.2" font-weight="400" fill="#86A9B5">Compact row,</text>
+<text x="257" y="356" class="ui" font-size="9.2" font-weight="400" fill="#86A9B5">clear price.</text>
+<rect x="363" y="321" width="44" height="44" rx="6" fill="#04141B" stroke="#24C4E4" stroke-opacity="0.62" stroke-width="1"/>
+<g clip-path="url(#thumbClip-lay)">
+<rect x="367" y="325" width="36" height="36" rx="4" fill="#0A2631"/>
+<rect x="370" y="328" width="13" height="13" rx="3" fill="#24C4E4" opacity="0.88"/>
+<circle cx="375" cy="332.5" r="2.1" fill="#EAF6F4" opacity="0.9"/>
+<path d="M 371.2 339.6 L 375.4 335.8 L 378.6 338.4 L 381.6 336.2 L 382.4 339.6 Z" fill="#06131A" opacity="0.72"/>
+<rect x="386.5" y="329" width="12.5" height="3.2" rx="1.6" fill="#EAF6F4" opacity="0.85"/>
+<rect x="386.5" y="334.5" width="9" height="2.2" rx="1.1" fill="#86A9B5" opacity="0.72"/>
+<rect x="370" y="345.5" width="20" height="2.6" rx="1.3" fill="#EAF6F4" opacity="0.78"/>
+<rect x="370" y="350.5" width="14" height="2.2" rx="1.1" fill="#86A9B5" opacity="0.66"/>
+<rect x="390" y="348" width="9" height="7" rx="3.2" fill="#A6EE4F"/>
+<rect x="392.2" y="350.6" width="4.6" height="1.8" rx="0.9" fill="#10290F" opacity="0.82"/>
+<rect x="370" y="356" width="29" height="1.4" rx="0.7" fill="#86A9B5" opacity="0.35"/>
+</g>
+</g>
+<rect x="246" y="286" width="172" height="106" rx="10" fill="none" stroke="#1C98B2" stroke-width="1.2"/>
+<circle cx="246" cy="345.36" r="6.2" fill="url(#port-lay)" stroke="#24C4E4" stroke-width="1.0" opacity="0.98" stroke-opacity="0.55"/>
+<circle cx="246" cy="345.36" r="3.9" fill="#041017" stroke="#000000" stroke-width="0.8" opacity="0.92" stroke-opacity="0.45"/>
+<circle cx="418" cy="345.36" r="6.2" fill="url(#port-lay)" stroke="#24C4E4" stroke-width="1.0" opacity="0.98" stroke-opacity="0.55"/>
+<circle cx="418" cy="345.36" r="3.9" fill="#EAF6F4" stroke="#000000" stroke-width="0.8" opacity="0.92" stroke-opacity="0.45"/>
+<circle cx="416.9" cy="344.16" r="1.3" fill="#FFFFFF" opacity="0.82"/>
+</g>
+<g id="node-sty">
+<rect x="460" y="318" width="122" height="86" rx="10" fill="#000000" opacity="0.38" filter="url(#fblur7)"/>
+<rect x="458" y="312" width="126" height="86" rx="10" fill="url(#nodeBody-sty)" stroke="#1C98B2" stroke-width="1.2"/>
+<g clip-path="url(#nodeClip-sty)">
+<rect x="458" y="312" width="126" height="25" fill="url(#nodeHead-sty)"/>
+<rect x="458" y="312" width="126" height="25" fill="#FFFFFF" opacity="0.18"/>
+<rect x="458" y="312" width="126" height="86" fill="url(#nodeGlass-sty)"/>
+<rect x="466" y="317.5" width="14" height="14" rx="4.5" fill="#04121A" stroke="#FFFFFF" stroke-width="0.9" opacity="0.48" stroke-opacity="0.35"/>
+<text x="473" y="327.6" class="mono" font-size="8.4" font-weight="700" fill="#71D9ED" text-anchor="middle">F</text>
+<text x="485" y="327.6" class="mono" font-size="7.8" font-weight="700" fill="#040C11" letter-spacing="0.55">FUNCTION</text>
+<text x="469" y="355" class="ui" font-size="12.6" font-weight="700" fill="#EAF6F4">Card styles</text>
+<text x="469" y="372" class="ui" font-size="9.8" font-weight="400" fill="#86A9B5">Soft corners.</text>
+</g>
+<rect x="458" y="312" width="126" height="86" rx="10" fill="none" stroke="#1C98B2" stroke-width="1.2"/>
+<circle cx="458" cy="360.16" r="6.2" fill="url(#port-sty)" stroke="#24C4E4" stroke-width="1.0" opacity="0.98" stroke-opacity="0.55"/>
+<circle cx="458" cy="360.16" r="3.9" fill="#041017" stroke="#000000" stroke-width="0.8" opacity="0.92" stroke-opacity="0.45"/>
+<circle cx="584" cy="360.16" r="6.2" fill="url(#port-sty)" stroke="#24C4E4" stroke-width="1.0" opacity="0.98" stroke-opacity="0.55"/>
+<circle cx="584" cy="360.16" r="3.9" fill="#EAF6F4" stroke="#000000" stroke-width="0.8" opacity="0.92" stroke-opacity="0.45"/>
+<circle cx="582.9" cy="358.96000000000004" r="1.3" fill="#FFFFFF" opacity="0.82"/>
+</g>
+<g id="node-note">
+<rect x="114" y="468" width="186" height="86" rx="10" fill="#000000" opacity="0.38" filter="url(#fblur7)"/>
+<rect x="112" y="462" width="190" height="86" rx="10" fill="url(#nodeBody-note)" stroke="#8F84C1" stroke-width="1.2"/>
+<g clip-path="url(#nodeClip-note)">
+<rect x="112" y="462" width="190" height="25" fill="url(#nodeHead-note)"/>
+<rect x="112" y="462" width="190" height="25" fill="#FFFFFF" opacity="0.18"/>
+<rect x="112" y="462" width="190" height="86" fill="url(#nodeGlass-note)"/>
+<rect x="120" y="467.5" width="14" height="14" rx="4.5" fill="#04121A" stroke="#FFFFFF" stroke-width="0.9" opacity="0.48" stroke-opacity="0.35"/>
+<text x="127" y="477.6" class="mono" font-size="8.4" font-weight="700" fill="#D0C4F5" text-anchor="middle">N</text>
+<text x="139" y="477.6" class="mono" font-size="7.8" font-weight="700" fill="#030B0F" letter-spacing="0.55">NOTE</text>
+<circle cx="289" cy="474.5" r="2.4" fill="#B6A4F0" opacity="0.9"/>
+<text x="123" y="506" class="ui" font-size="12.6" font-weight="700" fill="#EAF6F4">Before you ship</text>
+<text x="123" y="522" class="ui" font-size="9.8" font-weight="400" fill="#86A9B5">Check keyboard focus</text>
+</g>
+<rect x="112" y="462" width="190" height="86" rx="10" fill="none" stroke="#8F84C1" stroke-width="1.2"/>
+<circle cx="112" cy="510.16" r="6.2" fill="url(#port-note)" stroke="#B6A4F0" stroke-width="1.0" opacity="0.98" stroke-opacity="0.55"/>
+<circle cx="112" cy="510.16" r="3.9" fill="#041017" stroke="#000000" stroke-width="0.8" opacity="0.92" stroke-opacity="0.45"/>
+<circle cx="302" cy="510.16" r="6.2" fill="url(#port-note)" stroke="#B6A4F0" stroke-width="1.0" opacity="0.98" stroke-opacity="0.55"/>
+<circle cx="302" cy="510.16" r="3.9" fill="#EAF6F4" stroke="#000000" stroke-width="0.8" opacity="0.92" stroke-opacity="0.45"/>
+<circle cx="300.9" cy="508.96000000000004" r="1.3" fill="#FFFFFF" opacity="0.82"/>
+</g>
+<circle cx="350" cy="478" r="2.6" fill="#B6A4F0"/>
+<text x="360" y="481.5" class="ui" font-size="10.2" font-weight="700" fill="#B6A4F0">No wire needed</text>
+<text x="350" y="498" class="ui" font-size="10.2" font-weight="400" fill="#86A9B5">Notes still join the same brief.</text>
+<text x="350" y="513" class="ui" font-size="10.2" font-weight="400" fill="#86A9B5" opacity="0.82">Unwired cards are never left out.</text>
+<line x1="90" y1="591" x2="113" y2="591" stroke="#24C4E4" stroke-width="2.2" opacity="0.95" stroke-linecap="round"/>
+<path d="M 108 586.8 L 114 591 L 108 595.2" fill="none" stroke="#71D9ED" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="126" y="594.5" class="ui" font-size="10.5" font-weight="500" fill="#EAF6F4">A wire is build order. The left card comes before the right.</text>
+<circle cx="94" cy="615" r="2.6" fill="#A6EE4F"/>
+<text x="126" y="618.5" class="ui" font-size="10.5" font-weight="500" fill="#A6EE4F">One model run handles the whole map, not one run per card.</text>
+<circle cx="94" cy="637" r="2.6" fill="#B6A4F0"/>
+<text x="126" y="640.5" class="ui" font-size="10.2" font-weight="500" fill="#C7D8E2">Applied proposals add ordinary cards. A canvas drawing adds one PNG.</text>
+</g>
+  <!-- 02 · Ordered brief and user confirmation -->
+  <g id="brief-and-confirm-panel">
+<rect x="648" y="178" width="348" height="480" rx="16" fill="url(#panelFill)" stroke="#9FD9EA" stroke-width="1" opacity="1" stroke-opacity="0.16"/>
+<rect x="649" y="179" width="346" height="46" rx="15" fill="url(#chromeSheen)" opacity="0.06"/>
+<text x="672" y="206" class="mono" font-size="10" font-weight="700" fill="#24C4E4" letter-spacing="1.5">02</text>
+<line x1="696" y1="202.5" x2="718" y2="202.5" stroke="#24C4E4" stroke-width="1" opacity="0.55" />
+<text x="726" y="206" class="mono" font-size="9.6" font-weight="700" fill="#86A9B5" letter-spacing="1.6">THE BRIEF</text>
+<text x="672" y="233" class="ui" font-size="19" font-weight="700" fill="#EAF6F4">One ordered brief</text>
+<rect x="668" y="250" width="308" height="208" rx="10" fill="#051118" stroke="#9FD9EA" stroke-width="1" opacity="1" stroke-opacity="0.14"/>
+<rect x="669" y="251" width="306" height="34" rx="9" fill="url(#wellTopShade)" opacity="0.9"/>
+<text x="686" y="272" class="mono" font-size="8.8" font-weight="700" fill="#24C4E4" letter-spacing="1.35">CODING BRIEF</text>
+<text x="958" y="272" class="mono" font-size="8.8" font-weight="500" fill="#86A9B5" text-anchor="end">build order</text>
+<line x1="686" y1="282" x2="958" y2="282" stroke="#9FD9EA" stroke-width="1" opacity="0.1" />
+<text x="686" y="303" class="mono" font-size="10" font-weight="700" fill="#86A9B5">1</text>
+<circle cx="708" cy="299.2" r="2.5" fill="#A6EE4F"/>
+<text x="718" y="303" class="ui" font-size="12.4" font-weight="700" fill="#EAF6F4">House rules</text>
+<text x="958" y="303" class="mono" font-size="8.2" font-weight="700" fill="#A6EE4F" text-anchor="end" letter-spacing="0.75">SYSTEM</text>
+<text x="686" y="330" class="mono" font-size="10" font-weight="700" fill="#86A9B5">2</text>
+<circle cx="708" cy="326.2" r="2.5" fill="#24C4E4"/>
+<text x="718" y="330" class="ui" font-size="12.4" font-weight="700" fill="#EAF6F4">Card layout</text>
+<text x="958" y="330" class="mono" font-size="8.2" font-weight="700" fill="#24C4E4" text-anchor="end" letter-spacing="0.75">FUNCTION</text>
+<text x="686" y="391" class="mono" font-size="10" font-weight="700" fill="#86A9B5">3</text>
+<circle cx="708" cy="387.2" r="2.5" fill="#24C4E4"/>
+<text x="718" y="391" class="ui" font-size="12.4" font-weight="700" fill="#EAF6F4">Card styles</text>
+<text x="958" y="391" class="mono" font-size="8.2" font-weight="700" fill="#24C4E4" text-anchor="end" letter-spacing="0.75">FUNCTION</text>
+<text x="686" y="417" class="mono" font-size="10" font-weight="700" fill="#86A9B5">4</text>
+<circle cx="708" cy="413.2" r="2.5" fill="#B6A4F0"/>
+<text x="718" y="417" class="ui" font-size="12.4" font-weight="700" fill="#EAF6F4">Before you ship</text>
+<text x="958" y="417" class="mono" font-size="8.2" font-weight="700" fill="#B6A4F0" text-anchor="end" letter-spacing="0.75">NOTE</text>
+<rect x="704" y="341" width="26" height="26" rx="5" fill="#04141B" stroke="#24C4E4" stroke-width="1" opacity="1" stroke-opacity="0.6"/>
+<rect x="707" y="344" width="20" height="20" rx="3" fill="#0A2631"/>
+<rect x="709.5" y="346.5" width="7.5" height="7.5" rx="2" fill="#24C4E4" opacity="0.9"/>
+<rect x="719" y="347" width="5.5" height="2" rx="1" fill="#EAF6F4" opacity="0.8"/>
+<rect x="719" y="350.2" width="4" height="1.4" rx="0.7" fill="#86A9B5" opacity="0.7"/>
+<rect x="709.5" y="356.5" width="10" height="1.6" rx="0.8" fill="#EAF6F4" opacity="0.72"/>
+<rect x="719.5" y="357.5" width="5" height="4" rx="1.8" fill="#A6EE4F"/>
+<text x="738" y="353" class="mono" font-size="10.2" font-weight="700" fill="#24C4E4">{{image:1}}</text>
+<text x="738" y="366" class="ui" font-size="9.3" font-weight="400" fill="#86A9B5">reference image, kept with this node</text>
+<line x1="704" y1="379" x2="958" y2="379" stroke="#9FD9EA" stroke-width="1" opacity="0.08" />
+<text x="686" y="437" class="ui" font-size="9.4" font-weight="400" fill="#86A9B5">One Markdown brief. One ordered image list.</text>
+<text x="686" y="451" class="ui" font-size="9.4" font-weight="400" fill="#86A9B5">A canvas drawing adds drawing.png as one more image.</text>
+<text x="672" y="492" class="mono" font-size="10" font-weight="700" fill="#A6EE4F" letter-spacing="1.5">03</text>
+<line x1="696" y1="488.5" x2="718" y2="488.5" stroke="#A6EE4F" stroke-width="1" opacity="0.55" />
+<text x="726" y="492" class="mono" font-size="9.6" font-weight="700" fill="#86A9B5" letter-spacing="1.6">YOUR YES</text>
+<text x="672" y="518" class="ui" font-size="18.5" font-weight="700" fill="#EAF6F4">You confirm the build</text>
+<text x="672" y="536" class="ui" font-size="9.8" font-weight="400" fill="#86A9B5">Build graph ▸ shows the exact prompt, images and tool note.</text>
+<rect x="668" y="548" width="308" height="92" rx="10" fill="#0A2029" stroke="#24C4E4" stroke-width="1" opacity="1" stroke-opacity="0.38"/>
+<circle cx="688" cy="565" r="7" fill="#A6EE4F" opacity="0.3" filter="url(#fblur4)"/>
+<circle cx="688" cy="565" r="2.5" fill="#A6EE4F"/>
+<text x="698" y="569" class="ui" font-size="11.6" font-weight="700" fill="#EAF6F4">Authorize graph build</text>
+<rect x="870" y="556" width="94" height="18" rx="9" fill="#9FD9EA" fill-opacity="0.1" stroke="#9FD9EA" stroke-width="1" stroke-opacity="0.35"/>
+<text x="917" y="568.4" class="mono" font-size="6.5" font-weight="700" fill="#B7CAD8" text-anchor="middle" letter-spacing="0.5">NOT SENT YET</text>
+<text x="686" y="588" class="ui" font-size="10.2" font-weight="400" fill="#86A9B5">Build access · 4 cards · 1 image</text>
+<text x="960" y="588" class="mono" font-size="7.4" font-weight="700" fill="#86A9B5" text-anchor="end" letter-spacing="0.4">NEW DEDICATED CHAT</text>
+<rect x="724" y="601" width="74" height="28" rx="5" fill="#06131A" opacity="0.42" filter="url(#fblur4)"/>
+<rect x="725" y="600" width="72" height="28" rx="5" fill="#FFFFFF" opacity="0.55"/>
+<rect x="724" y="599" width="74" height="28" rx="5" fill="#02090D" opacity="0.62"/>
+<rect x="724" y="598" width="74" height="28" rx="5" fill="url(#p1-silver-face)" stroke="#4F687C" stroke-width="1"/>
+<clipPath id="clip-p1-silver-btn-724-598"><rect x="725" y="599" width="72" height="26" rx="4"/></clipPath>
+<g clip-path="url(#clip-p1-silver-btn-724-598)">
+<path d="M 729.000 599.000 H 793.000 Q 797.000 599.000 797.000 603.000 V 604.000 Q 797.000 610.000 791.000 610.000 H 731.000 Q 725.000 610.000 725.000 604.000 V 603.000 Q 725.000 599.000 729.000 599.000 Z" fill="url(#p1-silver-gloss)"/>
+<path d="M 730.000 617.000 H 792.000 Q 797.000 617.000 797.000 622.000 V 621.000 Q 797.000 625.000 793.000 625.000 H 729.000 Q 725.000 625.000 725.000 621.000 V 622.000 Q 725.000 617.000 730.000 617.000 Z" fill="url(#p1-silver-bounce)"/>
+</g>
+<text x="761.0" y="616.1" class="mono" font-size="11.4" font-weight="700" fill="#0E222C" text-anchor="middle">Cancel</text>
+<rect x="804" y="598" width="160" height="32" rx="8" fill="#A6EE4F" opacity="0.26" filter="url(#fblur5)"/>
+<rect x="806" y="601" width="156" height="28" rx="5" fill="#06131A" opacity="0.42" filter="url(#fblur4)"/>
+<rect x="807" y="600" width="154" height="28" rx="5" fill="#FFFFFF" opacity="0.55"/>
+<rect x="806" y="599" width="156" height="28" rx="5" fill="#02090D" opacity="0.62"/>
+<rect x="806" y="598" width="156" height="28" rx="5" fill="url(#p1-lime-face)" stroke="#3B741C" stroke-width="1"/>
+<clipPath id="clip-p1-lime-btn-806-598"><rect x="807" y="599" width="154" height="26" rx="4"/></clipPath>
+<g clip-path="url(#clip-p1-lime-btn-806-598)">
+<path d="M 811.000 599.000 H 957.000 Q 961.000 599.000 961.000 603.000 V 604.000 Q 961.000 610.000 955.000 610.000 H 813.000 Q 807.000 610.000 807.000 604.000 V 603.000 Q 807.000 599.000 811.000 599.000 Z" fill="url(#p1-lime-gloss)"/>
+<path d="M 812.000 617.000 H 956.000 Q 961.000 617.000 961.000 622.000 V 621.000 Q 961.000 625.000 957.000 625.000 H 811.000 Q 807.000 625.000 807.000 621.000 V 622.000 Q 807.000 617.000 812.000 617.000 Z" fill="url(#p1-lime-bounce)"/>
+</g>
+<text x="884.0" y="616.1" class="mono" font-size="11.4" font-weight="700" fill="#10290F" text-anchor="middle">Authorize &amp; build ▸</text>
+</g>
+  <!-- 04 · Tool activity and workspace files -->
+  <g id="build-output-panel">
+<rect x="1020" y="178" width="316" height="480" rx="16" fill="url(#panelFill)" stroke="#9FD9EA" stroke-width="1" opacity="1" stroke-opacity="0.16"/>
+<rect x="1021" y="179" width="314" height="46" rx="15" fill="url(#chromeSheen)" opacity="0.06"/>
+<text x="1042" y="206" class="mono" font-size="10" font-weight="700" fill="#24C4E4" letter-spacing="1.5">04</text>
+<line x1="1066" y1="202.5" x2="1088" y2="202.5" stroke="#24C4E4" stroke-width="1" opacity="0.55" />
+<text x="1096" y="206" class="mono" font-size="9.6" font-weight="700" fill="#86A9B5" letter-spacing="1.6">THE BUILD</text>
+<text x="1042" y="233" class="ui" font-size="19" font-weight="700" fill="#EAF6F4">Tools make real files</text>
+<rect x="1042" y="252" width="160" height="26" rx="6" fill="#24C4E4" stroke="#24C4E4" stroke-width="1" opacity="0.1" stroke-opacity="0.36"/>
+<circle cx="1056" cy="265" r="7" fill="#A6EE4F" opacity="0.25" filter="url(#fblur4)"/>
+<circle cx="1056" cy="265" r="2.5" fill="#A6EE4F"/>
+<text x="1066" y="269" class="ui" font-size="11.2" font-weight="700" fill="#EAF6F4">One agent run</text>
+<text x="1316" y="269" class="mono" font-size="8.8" font-weight="500" fill="#86A9B5" text-anchor="end">access · build</text>
+<rect x="1042" y="290" width="274" height="142" rx="10" fill="#051118" stroke="#9FD9EA" stroke-width="1" opacity="1" stroke-opacity="0.14"/>
+<text x="1058" y="311" class="mono" font-size="8.4" font-weight="700" fill="#24C4E4" letter-spacing="1.3">TOOL ACTIVITY</text>
+<text x="1300" y="311" class="mono" font-size="8.4" font-weight="700" fill="#A6EE4F" text-anchor="end" letter-spacing="1.2">LIVE</text>
+<line x1="1058" y1="321" x2="1300" y2="321" stroke="#9FD9EA" stroke-width="1" opacity="0.1" />
+<text x="1058" y="340" class="mono" font-size="11" font-weight="700" fill="#24C4E4" opacity="0.8">›</text>
+<text x="1074" y="340" class="mono" font-size="10" font-weight="700" fill="#24C4E4">read</text>
+<text x="1126" y="340" class="mono" font-size="10" font-weight="500" fill="#EAF6F4">src/card.tsx</text>
+<text x="1058" y="366" class="mono" font-size="11" font-weight="700" fill="#24C4E4" opacity="0.8">›</text>
+<text x="1074" y="366" class="mono" font-size="10" font-weight="700" fill="#24C4E4">write</text>
+<text x="1126" y="366" class="mono" font-size="10" font-weight="500" fill="#EAF6F4">src/card.css</text>
+<circle cx="1264" cy="362.6" r="2.1" fill="#A6EE4F"/>
+<text x="1272" y="366" class="mono" font-size="8.8" font-weight="500" fill="#86A9B5">new</text>
+<text x="1058" y="392" class="mono" font-size="11" font-weight="700" fill="#24C4E4" opacity="0.8">›</text>
+<text x="1074" y="392" class="mono" font-size="10" font-weight="700" fill="#24C4E4">edit</text>
+<text x="1126" y="392" class="mono" font-size="10" font-weight="500" fill="#EAF6F4">src/card.tsx</text>
+<circle cx="1264" cy="388.6" r="2.1" fill="#A6EE4F"/>
+<text x="1272" y="392" class="mono" font-size="8.8" font-weight="500" fill="#86A9B5">edited</text>
+<text x="1058" y="418" class="mono" font-size="11" font-weight="700" fill="#24C4E4" opacity="0.8">›</text>
+<text x="1074" y="418" class="mono" font-size="10" font-weight="700" fill="#24C4E4">run</text>
+<text x="1126" y="418" class="mono" font-size="10" font-weight="500" fill="#EAF6F4">npm test</text>
+<circle cx="1264" cy="414.6" r="2.1" fill="#7DFFB2"/>
+<text x="1272" y="418" class="mono" font-size="8.8" font-weight="500" fill="#86A9B5">passed</text>
+<line x1="1179" y1="432" x2="1179" y2="452" stroke="#24C4E4" stroke-width="1.6" opacity="0.85" />
+<path d="M 1174.4 446.5 L 1179 453 L 1183.6 446.5" fill="none" stroke="#24C4E4" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1190" y="447" class="mono" font-size="9" font-weight="500" fill="#86A9B5">writes</text>
+<rect x="1042" y="458" width="274" height="138" rx="10" fill="#071821" stroke="#9FD9EA" stroke-width="1" opacity="1" stroke-opacity="0.2"/>
+<g clip-path="url(#workspaceClip)">
+<rect x="1042" y="458" width="274" height="30" fill="url(#chromeTray)"/>
+<rect x="1042" y="458" width="274" height="30" fill="#FFFFFF" opacity="0.18"/>
+</g>
+<rect x="1042" y="458" width="274" height="138" rx="10" fill="none" stroke="#4F6577" stroke-width="1" opacity="0.8" stroke-opacity="0.65"/>
+<path d="M 1056 469.5 h 6 l 2.2 2.6 h 8 v 9 h -16.2 Z" fill="#0E222C" opacity="0.82"/>
+<text x="1090" y="477.4" class="mono" font-size="10.4" font-weight="700" fill="#0E222C">~/Projects/your-app</text>
+<circle cx="1058" cy="508.4" r="2.5" fill="#A6EE4F"/>
+<text x="1068" y="512" class="mono" font-size="10.2" font-weight="500" fill="#EAF6F4">src/card.tsx</text>
+<text x="1302" y="512" class="mono" font-size="8.8" font-weight="500" fill="#86A9B5" text-anchor="end">edited</text>
+<circle cx="1058" cy="532.4" r="2.5" fill="#A6EE4F"/>
+<text x="1068" y="536" class="mono" font-size="10.2" font-weight="500" fill="#EAF6F4">src/card.css</text>
+<text x="1302" y="536" class="mono" font-size="8.8" font-weight="500" fill="#86A9B5" text-anchor="end">new</text>
+<circle cx="1058" cy="556.4" r="2.5" fill="#24C4E4"/>
+<text x="1068" y="560" class="mono" font-size="10.2" font-weight="500" fill="#EAF6F4">tests/card.test.ts</text>
+<text x="1302" y="560" class="mono" font-size="8.8" font-weight="500" fill="#86A9B5" text-anchor="end">added</text>
+<circle cx="1046" cy="620" r="2.4" fill="#A6EE4F"/>
+<text x="1054" y="623.5" class="ui" font-size="10.4" font-weight="500" fill="#EAF6F4">Files land in the folder you chose.</text>
+<text x="1042" y="641" class="ui" font-size="10.4" font-weight="400" fill="#86A9B5">Chat shows the text and each tool step.</text>
+</g>
+  <!-- Footer -->
+  <g id="plate-footer">
+    <line x1="64" y1="700" x2="1336" y2="700" stroke="#9FD9EA" stroke-width="1" opacity="0.1" />
+    <text x="64" y="726" class="mono" font-size="9.2" font-weight="700" fill="#86A9B5" letter-spacing="0.8" opacity="0.78">aero visual handbook</text>
+    <text x="700" y="726" class="mono" font-size="9.2" font-weight="500" fill="#86A9B5" text-anchor="middle" letter-spacing="0.8" opacity="0.78">Graph to build</text>
+    <text x="1336" y="726" class="mono" font-size="9.2" font-weight="500" fill="#86A9B5" text-anchor="end" letter-spacing="0.6" opacity="0.78">Editable SVG · 1400 × 760</text>
+  </g>
+
+</svg>

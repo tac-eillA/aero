@@ -1,0 +1,404 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  schedule:
+    # Weekly RustSec advisory refresh; the scheduled run only needs the audit
+    # job (the native matrix is skipped for schedule events).
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    name: RustSec advisory audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      # Fetch the official cargo-audit 0.23.0 release binary, verify its
+      # SHA-256, and audit Cargo.lock. Default cargo-audit behavior fails on
+      # vulnerabilities and reports warnings; reviewed unmaintained warnings
+      # are recorded transparently in docs/rustsec-audit.md. Do not add global
+      # --ignore flags or .cargo/audit.toml warning exemptions.
+      - name: Audit Cargo.lock with pinned cargo-audit 0.23.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          curl --proto '=https' --tlsv1.2 -fsSLo "$tmp/cargo-audit.tgz" \
+            https://github.com/rustsec/rustsec/releases/download/cargo-audit/v0.23.0/cargo-audit-x86_64-unknown-linux-gnu-v0.23.0.tgz
+          printf '%s  %s\n' \
+            'b77993532b253fcbf550996d7716465ec3d734d4e74e7f87bfb65a19add0fb59' \
+            "$tmp/cargo-audit.tgz" | sha256sum -c -
+          tar -xzf "$tmp/cargo-audit.tgz" -C "$tmp"
+          audit_bin="$tmp/cargo-audit-x86_64-unknown-linux-gnu-v0.23.0/cargo-audit"
+          "$audit_bin" --version
+          "$audit_bin" audit --file Cargo.lock --color never
+
+  native:
+    name: ${{ matrix.name }}
+    # Scheduled runs only refresh the advisory audit above; push, pull_request
+    # and workflow_dispatch still run all four native builds and smoke gates.
+    if: github.event_name != 'schedule'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x86_64
+            os: ubuntu-latest
+            rust: stable
+            arch: x86_64
+            prebuilt_nasm: "0"
+          - name: macos-arm64
+            os: macos-15
+            rust: stable
+            arch: arm64
+            prebuilt_nasm: "0"
+          - name: macos-x86_64
+            os: macos-15-intel
+            rust: stable
+            arch: x86_64
+            prebuilt_nasm: "0"
+          - name: windows-x86_64-msvc
+            os: windows-latest
+            rust: stable-x86_64-pc-windows-msvc
+            arch: x86_64
+            prebuilt_nasm: "1"
+
+    env:
+      CARGO_TERM_COLOR: always
+      RUST_BACKTRACE: "1"
+      # aws-lc-sys 0.48 reads AWS_LC_SYS_PREBUILT_NASM only on x86_64 Windows.
+      # "1" lets it use its bundled prebuilt NASM objects when NASM is absent
+      # from PATH; "0" leaves the variable inert on Linux and macOS.
+      AWS_LC_SYS_PREBUILT_NASM: ${{ matrix.prebuilt_nasm }}
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      # Debian/Ubuntu native packages needed to compile and link aero:
+      #   pkg-config + libfreetype-dev        -> freetype2 via zed-font-kit
+      #   libxkbcommon-dev, -x11-dev, xcb     -> xkbcommon crate's #[link] deps
+      #     (libxcb1-dev + libxcb-xkb-dev cover libxkbcommon-x11's libxcb deps)
+      #   build-essential, cmake, clang, perl -> aws-lc-sys (ureq -> rustls)
+      # libwayland-client, fontconfig, Vulkan, X11 and the portal are runtime
+      # dependencies (loaded via dlopen or at run time), not build packages.
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            pkg-config \
+            cmake \
+            clang \
+            perl \
+            libfreetype-dev \
+            libxkbcommon-dev \
+            libxkbcommon-x11-dev \
+            libxcb1-dev \
+            libxcb-xkb-dev
+
+      - name: Verify native architecture
+        run: |
+          machine=$(uname -m)
+          printf 'runner=%s arch=%s expected=%s\n' "${{ runner.os }}" "$machine" "${{ matrix.arch }}"
+          case "${{ matrix.arch }}" in
+            arm64)
+              [ "$machine" = "arm64" ] || [ "$machine" = "aarch64" ] || {
+                echo "expected an arm64 runner, got $machine" >&2
+                exit 1
+              }
+              ;;
+            x86_64)
+              [ "$machine" = "x86_64" ] || [ "$machine" = "amd64" ] || {
+                echo "expected an x86_64 runner, got $machine" >&2
+                exit 1
+              }
+              ;;
+            *)
+              echo "unknown expected architecture: ${{ matrix.arch }}" >&2
+              exit 1
+              ;;
+          esac
+
+      # gpui 0.2.2 build.rs compiles Metal shaders with
+      # `xcrun -sdk macosx metal` and `xcrun -sdk macosx metallib`, which ship
+      # with full Xcode rather than the standalone Command Line Tools.
+      - name: Verify macOS Metal toolchain
+        if: runner.os == 'macOS'
+        run: |
+          xcodebuild -version
+          xcrun --find metal
+          xcrun --find metallib
+
+      # gpui 0.2.2 compiles its HLSL shaders with fxc.exe for release builds
+      # (debug builds skip them). It looks on PATH and then at one hard-coded
+      # SDK version, so export the runner's actual x64 fxc.exe explicitly.
+      - name: Locate Windows SDK fxc.exe for GPUI release shaders
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $fxcPath = $null
+          $kitsBin = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
+          $onPath = Get-Command fxc.exe -CommandType Application -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+          if ($null -ne $onPath) {
+            $fxcPath = $onPath.Path
+          } else {
+            if (Test-Path -LiteralPath $kitsBin) {
+              $fxc = Get-ChildItem -LiteralPath $kitsBin -Filter 'fxc.exe' -Recurse -File -ErrorAction SilentlyContinue |
+                Where-Object { $_.Directory.Name -eq 'x64' } |
+                Sort-Object FullName -Descending |
+                Select-Object -First 1
+              if ($null -ne $fxc) { $fxcPath = $fxc.FullName }
+            }
+          }
+          if ([string]::IsNullOrWhiteSpace($fxcPath)) {
+            throw "fxc.exe was not found on PATH or under $kitsBin (Windows 11 SDK is required for GPUI release builds)"
+          }
+          Write-Host "Using GPUI_FXC_PATH=$fxcPath"
+          "GPUI_FXC_PATH=$fxcPath" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      # Use the runner's rustup rather than a third-party toolchain action.
+      # On Windows the explicit host toolchain keeps the build on MSVC, which
+      # provides the Visual Studio linker and the bundled gpui manifest via
+      # rc.exe (embed-resource).
+      - name: Install Rust toolchain
+        run: |
+          rustup toolchain install "${{ matrix.rust }}" --profile minimal
+          rustup default "${{ matrix.rust }}"
+          rustc -vV
+          cargo --version
+
+      # Cache only downloaded Cargo registry/git sources (not target build
+      # artifacts). Pull-request runs restore from caches but never save, so
+      # untrusted PR jobs cannot write cache entries; pushes and manual runs
+      # save on a miss for the exact Cargo.lock hash.
+      - name: Restore Cargo download cache
+        id: cargo-cache
+        uses: actions/cache/restore@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            cargo-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Check
+        run: cargo check --locked --all-targets
+
+      # Release matters on Windows (fxc.exe compiles GPUI's HLSL shaders) and
+      # on macOS (release Metal shaders and the binary the packager ships).
+      - name: Build (release)
+        run: cargo build --release --locked
+
+      - name: Test
+        run: cargo test --locked
+
+      - name: Save Cargo download cache
+        if: github.event_name != 'pull_request' && steps.cargo-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
+
+      # Smoke gates package the just-built release binary into disposable
+      # directory only; nothing is uploaded, published or deployed.
+      - name: Smoke-test Linux desktop install and uninstall
+        if: runner.os == 'Linux'
+        run: sh scripts/check-linux-packaging.sh target/release/aero
+
+      # The macOS packager fixture suite uses mock macOS tools and GNU-style
+      # shell utilities, so it runs on Linux; the macOS job keeps the real
+      # native package and ad hoc signature smoke below.
+      - name: Test macOS packager with isolated fixtures
+        if: runner.os == 'Linux'
+        shell: bash
+        run: bash scripts/test-package-macos.sh
+
+      - name: Smoke-test macOS app bundle and signature
+        if: runner.os == 'macOS'
+        run: |
+          dist=$(mktemp -d "${RUNNER_TEMP}/aero-macos-smoke.XXXXXX")
+          trap 'rm -rf -- "$dist"' EXIT
+          AERO_BUNDLE_WHISPER=0 DIST_DIR="$dist" scripts/package-macos.sh target/release/aero
+          app="$dist/aero.app"
+          test -x "$app/Contents/MacOS/aero"
+          test -f "$app/Contents/Info.plist"
+          test -f "$app/Contents/PkgInfo"
+          test -s "$app/Contents/Resources/aero.icns"
+          test -f "$app/Contents/Resources/THIRD_PARTY_NOTICES.txt"
+          test ! -e "$app/Contents/Helpers/whisper-cli"
+          plutil -lint "$app/Contents/Info.plist"
+          codesign --verify --deep --strict --verbose=2 "$app"
+
+      - name: Test Windows packager with isolated fixtures (pwsh)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          if ! command -v pwsh >/dev/null 2>&1; then
+            echo "error: pwsh is required for tests/package-windows.Tests.ps1" >&2
+            exit 1
+          fi
+          pwsh -NoProfile -NonInteractive -File tests/package-windows.Tests.ps1
+
+      - name: Test Windows packager with isolated fixtures (Windows PowerShell 5.1)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          if ! command -v powershell >/dev/null 2>&1; then
+            echo "error: Windows PowerShell 5.1 (powershell) is required for tests/package-windows.Tests.ps1" >&2
+            exit 1
+          fi
+          powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tests/package-windows.Tests.ps1
+
+      - name: Smoke-test Windows portable package and PE imports
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $dist = Join-Path $env:RUNNER_TEMP ("aero-win-smoke-" + [Guid]::NewGuid().ToString("N"))
+          New-Item -ItemType Directory -Path $dist -Force | Out-Null
+          try {
+            & powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package-windows.ps1 -BundleWhisper 0 -OutDir $dist
+            if ($LASTEXITCODE -ne 0) { throw "package-windows.ps1 failed with exit code $LASTEXITCODE" }
+
+            $match = Select-String -LiteralPath Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1
+            if ($null -eq $match) { throw "could not read version from Cargo.toml" }
+            $version = $match.Matches[0].Groups[1].Value
+            $baseName = "aero-$version-windows-x64"
+            $appDir = Join-Path $dist $baseName
+            $zipPath = Join-Path $dist ($baseName + ".zip")
+            if (-not (Test-Path -LiteralPath $appDir -PathType Container)) { throw "missing packaged app dir: $appDir" }
+            if (-not (Test-Path -LiteralPath $zipPath -PathType Leaf)) { throw "missing packaged zip: $zipPath" }
+
+            $expectedFiles = @("aero.exe", "third_party_notices.txt")
+            $appFiles = @(Get-ChildItem -LiteralPath $appDir -Recurse -Force |
+              Where-Object { -not $_.PSIsContainer } |
+              ForEach-Object { $_.FullName.Substring($appDir.Length + 1).Replace('\', '/').ToLowerInvariant() } |
+              Sort-Object)
+            if (($appFiles -join "|") -ne ($expectedFiles -join "|")) {
+              throw ("unexpected app dir contents: " + ($appFiles -join ", "))
+            }
+
+            $unzipDir = Join-Path $dist "unzipped"
+            Expand-Archive -LiteralPath $zipPath -DestinationPath $unzipDir -Force
+            $zipApp = Join-Path $unzipDir $baseName
+            if (-not (Test-Path -LiteralPath $zipApp -PathType Container)) { throw "zip lacks top-level app dir: $baseName" }
+            $zipFiles = @(Get-ChildItem -LiteralPath $zipApp -Recurse -Force |
+              Where-Object { -not $_.PSIsContainer } |
+              ForEach-Object { $_.FullName.Substring($zipApp.Length + 1).Replace('\', '/').ToLowerInvariant() } |
+              Sort-Object)
+            if (($zipFiles -join "|") -ne ($expectedFiles -join "|")) {
+              throw ("unexpected zip contents: " + ($zipFiles -join ", "))
+            }
+            foreach ($name in @("aero.exe", "THIRD_PARTY_NOTICES.txt")) {
+              $appHash = (Get-FileHash -LiteralPath (Join-Path $appDir $name) -Algorithm SHA256).Hash
+              $zipHash = (Get-FileHash -LiteralPath (Join-Path $zipApp $name) -Algorithm SHA256).Hash
+              if ($appHash -ne $zipHash) { throw "zip file differs from app dir: $name" }
+            }
+
+            function Get-PeImportNames([string]$Path) {
+              $bytes = [System.IO.File]::ReadAllBytes($Path)
+              if ($bytes.Length -lt 64 -or $bytes[0] -ne 0x4D -or $bytes[1] -ne 0x5A) {
+                throw "not a PE file: $Path"
+              }
+              $pe = [int][BitConverter]::ToUInt32($bytes, 0x3C)
+              if ($pe -lt 0 -or $pe + 24 -gt $bytes.Length) { throw "invalid PE header offset: $Path" }
+              if ($bytes[$pe] -ne 0x50 -or $bytes[$pe + 1] -ne 0x45 -or $bytes[$pe + 2] -ne 0 -or $bytes[$pe + 3] -ne 0) {
+                throw "missing PE signature: $Path"
+              }
+              $sectionCount = [int][BitConverter]::ToUInt16($bytes, $pe + 6)
+              $optionalSize = [int][BitConverter]::ToUInt16($bytes, $pe + 20)
+              $optional = $pe + 24
+              if ($optional + $optionalSize -gt $bytes.Length) { throw "truncated PE optional header" }
+              $magic = [BitConverter]::ToUInt16($bytes, $optional)
+              if ($magic -eq 0x20B) { $dataDirs = $optional + 112 }
+              elseif ($magic -eq 0x10B) { $dataDirs = $optional + 96 }
+              else { throw ("unknown PE optional-header magic: 0x{0:X4}" -f $magic) }
+              if ($dataDirs + 16 -gt $optional + $optionalSize) { throw "PE optional header lacks the import directory entry" }
+              $importRva = [BitConverter]::ToUInt32($bytes, $dataDirs + 8)
+
+              $sections = New-Object System.Collections.ArrayList
+              $sectionTable = $optional + $optionalSize
+              for ($i = 0; $i -lt $sectionCount; $i++) {
+                $s = $sectionTable + ($i * 40)
+                if ($s + 40 -gt $bytes.Length) { throw "truncated PE section table" }
+                [void]$sections.Add([pscustomobject]@{
+                  VirtualSize = [BitConverter]::ToUInt32($bytes, $s + 8)
+                  VirtualAddress = [BitConverter]::ToUInt32($bytes, $s + 12)
+                  RawSize = [BitConverter]::ToUInt32($bytes, $s + 16)
+                  RawPointer = [BitConverter]::ToUInt32($bytes, $s + 20)
+                })
+              }
+              $rvaToOffset = {
+                param([uint32]$Rva)
+                foreach ($section in $sections) {
+                  $span = [Math]::Max([int64]$section.VirtualSize, [int64]$section.RawSize)
+                  $start = [int64]$section.VirtualAddress
+                  if ([int64]$Rva -ge $start -and [int64]$Rva -lt ($start + $span)) {
+                    $offset = [int64]$section.RawPointer + ([int64]$Rva - $start)
+                    if ($offset -lt 0 -or $offset -ge $bytes.Length) { throw ("PE RVA out of file bounds: 0x{0:X}" -f $Rva) }
+                    return [int]$offset
+                  }
+                }
+                throw ("PE RVA not mapped to a section: 0x{0:X}" -f $Rva)
+              }
+              if ($importRva -eq 0) { return @() }
+              $offset = & $rvaToOffset $importRva
+              $names = New-Object System.Collections.Generic.List[string]
+              while ($true) {
+                if ($offset + 20 -gt $bytes.Length) { throw "truncated PE import directory" }
+                $originalFirstThunk = [BitConverter]::ToUInt32($bytes, $offset)
+                $timestamp = [BitConverter]::ToUInt32($bytes, $offset + 4)
+                $forwarder = [BitConverter]::ToUInt32($bytes, $offset + 8)
+                $nameRva = [BitConverter]::ToUInt32($bytes, $offset + 12)
+                $firstThunk = [BitConverter]::ToUInt32($bytes, $offset + 16)
+                if ($originalFirstThunk -eq 0 -and $timestamp -eq 0 -and $forwarder -eq 0 -and $nameRva -eq 0 -and $firstThunk -eq 0) { break }
+                $nameOffset = & $rvaToOffset $nameRva
+                $end = $nameOffset
+                while ($end -lt $bytes.Length -and $bytes[$end] -ne 0) { $end++ }
+                if ($end -ge $bytes.Length) { throw "unterminated PE import DLL name" }
+                $name = [System.Text.Encoding]::ASCII.GetString($bytes, $nameOffset, $end - $nameOffset)
+                if (-not $names.Contains($name)) { [void]$names.Add($name) }
+                $offset += 20
+              }
+              return @($names | Sort-Object)
+            }
+
+            $imports = @(Get-PeImportNames (Join-Path $appDir "aero.exe"))
+            if ($imports.Count -eq 0) { throw "aero.exe has no PE import table" }
+            Write-Host ("aero.exe PE imports: " + ($imports -join ", "))
+            $vcRuntime = @($imports | Where-Object { $_ -match '(?i)^vcruntime\d+(_\d+)?\.dll$' })
+            if ($vcRuntime.Count -eq 0) {
+              throw "aero.exe does not import the release VC++ runtime (VCRUNTIME140*.dll); update the documented Windows runtime prerequisite"
+            }
+            $debugRuntime = @($imports | Where-Object { $_ -match '(?i)^(ucrtbased|vcruntime\d+(_\d+)?d|msvcp\d+(_\d+)?d|concrt\d+d|vcomp\d+d|vccorlib\d+d|mfc\d+u?d)\.dll$' })
+            if ($debugRuntime.Count -gt 0) {
+              throw ("aero.exe imports a debug MSVC runtime: " + ($debugRuntime -join ", "))
+            }
+            $msvcRuntime = @($imports | Where-Object { $_ -match '(?i)^(vcruntime\d+(_\d+)?|msvcp\d+(_\d+)?|concrt\d+|vcomp\d+|ucrtbase|api-ms-win-crt-[^/]+)\.dll$' })
+            Write-Host ("MSVC/Universal CRT imports: " + ($msvcRuntime -join ", "))
+          } finally {
+            Remove-Item -LiteralPath $dist -Recurse -Force -ErrorAction SilentlyContinue
+          }
