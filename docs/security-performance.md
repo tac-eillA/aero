@@ -2,7 +2,7 @@
 
 This audit covers the redesigned Linux release, its security controls and the limits of the local tests. The [native window comparison](#post-redesign-native-window-audit) uses [48 recorded runs](performance-runs.csv). A separate follow-up compact Chat memory soak appears after those results and is not part of the 48 runs or the CSV. Earlier component benchmarks appear separately below. Results apply to the tested fixtures and environment. External tools, providers and other platforms can behave differently.
 
-The visual handbook is available as [interactive HTML](design.html) and a [printable PDF](design.pdf). The [dependency advisory record](rustsec-audit.md) lists the separate supply-chain checks.
+The field guide is available as [interactive HTML](design.html) and a [printable PDF](design.pdf). The [dependency advisory record](rustsec-audit.md) lists the separate supply-chain checks.
 
 ## Synthetic measurement summary
 

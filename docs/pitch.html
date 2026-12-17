@@ -1,0 +1,1179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="aero pitch deck. Rough ideas, taken seriously.">
+<meta name="color-scheme" content="dark">
+<title>aero — rough ideas, taken seriously</title>
+<style>
+  @page { size: 1600px 900px; margin: 0; }
+
+  :root {
+    --ink: #0a0911;
+    --chart: #ddff47;
+    --cream: #f4efe4;
+    --violet: #5b3cff;
+    --violet-deep: #2a17b8;
+    --night: #05040a;
+    --sans: "Helvetica Neue", Helvetica, Arial, "Liberation Sans", sans-serif;
+    --serif: "Palatino Linotype", Palatino, "Book Antiqua", Georgia, "Times New Roman", serif;
+    --mono: "SFMono-Regular", "Cascadia Mono", "Liberation Mono", Consolas, monospace;
+    --bar-h: 64px;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: var(--night);
+    overflow: hidden;
+  }
+
+  body {
+    font-family: var(--sans);
+    color: var(--cream);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: geometricPrecision;
+  }
+
+  /* ---------- Viewer ---------- */
+
+  .stage {
+    position: fixed;
+    inset: 0 0 var(--bar-h) 0;
+    overflow: hidden;
+    touch-action: pan-y;
+    -webkit-user-select: none;
+    user-select: none;
+    background:
+      radial-gradient(70% 90% at 78% 28%, rgba(91, 60, 255, 0.10), transparent 62%),
+      var(--night);
+  }
+
+  .deck {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 1600px;
+    height: 900px;
+    transform: translate(-50%, -50%) scale(var(--scale, 0.5));
+    transform-origin: center center;
+  }
+
+  .slide {
+    position: relative;
+    width: 1600px;
+    height: 900px;
+    overflow: hidden;
+    background: var(--ink);
+    color: var(--cream);
+    display: none;
+    isolation: isolate;
+  }
+
+  .slide.is-active { display: block; }
+
+  :where(.slide) :where(h1, h2, p, figure) { margin: 0; }
+
+  .slide img {
+    -webkit-user-drag: none;
+    user-select: none;
+  }
+
+  .notes { display: none !important; }
+
+  .sr-only {
+    position: absolute !important;
+    width: 1px; height: 1px;
+    margin: -1px; padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .chrome {
+    position: fixed;
+    left: 0; right: 0; bottom: 0;
+    height: var(--bar-h);
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    padding: 0 24px;
+    background: #08070e;
+    border-top: 1px solid #201c2e;
+    color: #d8d3c9;
+    font-family: var(--sans);
+    font-size: 13px;
+    letter-spacing: 0.01em;
+  }
+
+  .chrome-brand {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    min-width: 150px;
+    color: var(--cream);
+  }
+
+  .chrome-brand strong {
+    font-size: 21px;
+    font-weight: 700;
+    letter-spacing: -0.045em;
+    line-height: 1;
+  }
+
+  .chrome-brand strong::after {
+    content: ".";
+    color: var(--chart);
+  }
+
+  .chrome-progress {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .chrome-dots {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .chrome-dots li { display: flex; }
+
+  .chrome-dots a {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 32px;
+    text-decoration: none;
+    color: inherit;
+    border-radius: 4px;
+  }
+
+  .chrome-dots a::before {
+    content: "";
+    display: block;
+    width: 18px;
+    height: 3px;
+    border-radius: 2px;
+    background: #322d44;
+    transition: background 140ms ease, width 140ms ease;
+  }
+
+  .chrome-dots a:hover::before { background: #8b859d; }
+
+  .chrome-dots a[aria-current="step"]::before {
+    width: 26px;
+    background: var(--chart);
+  }
+
+  .chrome-count {
+    font-variant-numeric: tabular-nums;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: #b9b3c8;
+    min-width: 58px;
+    letter-spacing: 0.02em;
+  }
+
+  .chrome-hint {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: #8b859d;
+    font-size: 12px;
+    min-width: 150px;
+    justify-content: flex-end;
+  }
+
+  .chrome-hint kbd {
+    display: inline-grid;
+    place-items: center;
+    min-width: 24px;
+    height: 22px;
+    padding: 0 5px;
+    border: 1px solid #37314b;
+    border-radius: 5px;
+    color: #d8d3c9;
+    font-family: var(--mono);
+    font-size: 11px;
+    line-height: 1;
+  }
+
+  .chrome-nav {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .nav-btn {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 38px;
+    padding: 0 15px;
+    border: 1px solid #3a3450;
+    border-radius: 999px;
+    background: #0f0d18;
+    color: var(--cream);
+    font: 600 13px/1 var(--sans);
+    letter-spacing: 0.01em;
+    cursor: pointer;
+    transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+  }
+
+  .nav-btn:hover:not(:disabled) {
+    background: var(--chart);
+    border-color: var(--chart);
+    color: var(--ink);
+  }
+
+  .nav-btn:active:not(:disabled) { transform: translateY(1px); }
+
+  .nav-btn:disabled {
+    opacity: 0.34;
+    cursor: default;
+  }
+
+  .nav-btn .arr { font-size: 15px; line-height: 1; }
+
+  .chrome a:focus-visible,
+  .chrome button:focus-visible {
+    outline: 2px solid var(--chart);
+    outline-offset: 3px;
+  }
+
+  /* ---------- Shared display type ---------- */
+
+  .display {
+    font-family: var(--sans);
+    font-weight: 700;
+    letter-spacing: -0.062em;
+    line-height: 0.86;
+  }
+
+  .serif {
+    font-family: var(--serif);
+    font-weight: 400;
+    font-style: italic;
+    letter-spacing: -0.025em;
+  }
+
+  /* Positioned product crops. Each image keeps its native pixels. */
+  .crop {
+    position: relative;
+    overflow: hidden;
+    flex: none;
+  }
+
+  .crop img {
+    position: absolute;
+    display: block;
+    max-width: none;
+    width: calc(1320px * var(--k));
+    height: auto;
+    left: calc(var(--x) * var(--k) * -1);
+    top: calc(var(--y) * var(--k) * -1);
+  }
+
+  /* ---------- 1. Opener ---------- */
+
+  .s1 {
+    background:
+      radial-gradient(46% 62% at 80% 44%, rgba(82, 54, 255, 0.22), transparent 72%),
+      radial-gradient(36% 38% at 12% 96%, rgba(221, 255, 71, 0.055), transparent 70%),
+      var(--ink);
+  }
+
+  .s1-art {
+    position: absolute;
+    z-index: 1;
+    top: 0;
+    right: 0;
+    width: 912px;
+    height: 821px;
+    object-fit: contain;
+    pointer-events: none;
+  }
+
+  .s1-tag {
+    position: absolute;
+    z-index: 2;
+    top: 82px;
+    left: 84px;
+    font-size: 63px;
+    line-height: 0.99;
+    letter-spacing: -0.04em;
+    font-weight: 700;
+    color: var(--cream);
+  }
+
+  .s1-tag em {
+    display: block;
+    font-family: var(--serif);
+    font-weight: 400;
+    font-style: italic;
+    font-size: 1.07em;
+    letter-spacing: -0.028em;
+    line-height: 0.98;
+    margin-left: -4px;
+  }
+
+  .s1-tag .end { color: var(--chart); }
+
+  .s1-desc {
+    position: absolute;
+    z-index: 2;
+    top: 566px;
+    left: 88px;
+    display: flex;
+    align-items: center;
+    gap: 17px;
+    font-size: 26px;
+    font-weight: 500;
+    letter-spacing: -0.012em;
+    color: var(--cream);
+  }
+
+  .s1-desc::before {
+    content: "";
+    display: block;
+    width: 44px;
+    height: 3px;
+    background: var(--chart);
+    flex: none;
+  }
+
+  .s1-word {
+    position: absolute;
+    z-index: 2;
+    left: 52px;
+    bottom: 28px;
+    font-size: 356px;
+    font-weight: 700;
+    line-height: 0.76;
+    letter-spacing: -0.072em;
+    color: var(--cream);
+    white-space: nowrap;
+  }
+
+  /* ---------- 2. Linkboard ---------- */
+
+  .s2 { background: var(--chart); color: var(--ink); }
+
+  .s2-day {
+    position: absolute;
+    z-index: 2;
+    left: 66px;
+    top: 62px;
+    font-size: 224px;
+    font-weight: 700;
+    line-height: 0.8;
+    letter-spacing: -0.078em;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+
+  .s2-now {
+    position: absolute;
+    z-index: 2;
+    left: 86px;
+    top: 244px;
+    font-family: var(--serif);
+    font-style: italic;
+    font-weight: 400;
+    font-size: 124px;
+    line-height: 0.9;
+    letter-spacing: -0.035em;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+
+  .s2-body {
+    position: absolute;
+    z-index: 2;
+    left: 88px;
+    top: 418px;
+    width: 500px;
+    font-size: 32px;
+    font-weight: 500;
+    line-height: 1.3;
+    letter-spacing: -0.018em;
+    color: var(--ink);
+  }
+
+  .s2-answer {
+    position: absolute;
+    z-index: 2;
+    left: 88px;
+    top: 598px;
+    width: 560px;
+    font-size: 46px;
+    font-weight: 700;
+    line-height: 1.08;
+    letter-spacing: -0.035em;
+    color: var(--ink);
+  }
+
+  .s2-stop {
+    display: inline-block;
+    margin-top: 10px;
+    padding: 0.05em 0.26em 0.13em 0.2em;
+    border-radius: 9px;
+    background: var(--ink);
+    color: var(--chart);
+    white-space: nowrap;
+  }
+
+  .s2-frame {
+    position: absolute;
+    z-index: 3;
+    left: 684px;
+    top: 282px;
+    width: 856px;
+    padding: 12px;
+    background: var(--ink);
+    border-radius: 24px;
+    box-shadow: 18px 20px 0 var(--violet);
+    transform: rotate(-2.4deg);
+    transform-origin: center;
+  }
+
+  .s2-shot {
+    --k: 1.2;
+    --x: 285px;
+    --y: 321px;
+    width: calc(690px * var(--k));
+    height: calc(388px * var(--k));
+    border-radius: 13px;
+    background: #0e0d17;
+  }
+
+  /* ---------- 3. Box it ---------- */
+
+  .s3 {
+    background:
+      radial-gradient(42% 60% at 82% 76%, rgba(91, 60, 255, 0.20), transparent 72%),
+      var(--ink);
+  }
+
+  .s3-head {
+    position: absolute;
+    z-index: 3;
+    left: 64px;
+    top: 52px;
+    display: flex;
+    align-items: baseline;
+    gap: 25px;
+    white-space: nowrap;
+    line-height: 0.86;
+  }
+
+  .s3-box-it {
+    font-size: 171px;
+    font-weight: 700;
+    letter-spacing: -0.068em;
+    color: var(--cream);
+  }
+
+  .s3-tap {
+    font-family: var(--serif);
+    font-style: italic;
+    font-weight: 400;
+    font-size: 190px;
+    letter-spacing: -0.042em;
+    color: var(--chart);
+  }
+
+  .s3-copy {
+    position: absolute;
+    z-index: 3;
+    left: 80px;
+    top: 332px;
+    width: 374px;
+    font-size: 42px;
+    font-weight: 500;
+    line-height: 1.16;
+    letter-spacing: -0.033em;
+    color: var(--cream);
+  }
+
+  .s3-copy strong {
+    display: block;
+    font-weight: 700;
+    color: var(--cream);
+  }
+
+  .s3-copy .last {
+    display: block;
+    margin-top: 22px;
+    font-weight: 700;
+    color: var(--chart);
+  }
+
+  .s3-box {
+    position: absolute;
+    z-index: 1;
+    left: 468px;
+    top: 278px;
+    width: 1074px;
+    height: 586px;
+    border: 5px solid var(--chart);
+    border-radius: 28px 19px 34px 22px / 24px 30px 22px 32px;
+    transform: rotate(-1.5deg);
+    transform-origin: center;
+  }
+
+  .s3-frame {
+    position: absolute;
+    z-index: 2;
+    left: 496px;
+    top: 300px;
+    padding: 9px;
+    background: #0c0b14;
+    border: 1px solid rgba(244, 239, 228, 0.16);
+    border-radius: 18px;
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
+    transform: rotate(0.35deg);
+  }
+
+  .s3-shot {
+    --k: 1.3;
+    --x: 232px;
+    --y: 196px;
+    width: calc(778px * var(--k));
+    height: calc(410px * var(--k));
+    border-radius: 10px;
+    background: #0e0d17;
+  }
+
+  /* ---------- 4. Append? ---------- */
+
+  .s4 { background: #f2ede2; color: var(--ink); }
+
+  .s4-title {
+    position: absolute;
+    z-index: 2;
+    left: 54px;
+    top: 28px;
+    font-family: var(--serif);
+    font-style: italic;
+    font-weight: 400;
+    font-size: 164px;
+    line-height: 0.9;
+    letter-spacing: -0.055em;
+    color: var(--violet);
+    white-space: nowrap;
+  }
+
+  .s4-mark {
+    position: relative;
+    display: inline-block;
+    z-index: 0;
+  }
+
+  .s4-mark::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    left: -0.03em;
+    right: -0.1em;
+    bottom: 0.06em;
+    height: 0.3em;
+    background: var(--chart);
+    transform: skewX(-13deg) rotate(-1.4deg);
+    transform-origin: left center;
+  }
+
+  .s4-copy {
+    position: absolute;
+    z-index: 4;
+    left: 78px;
+    top: 288px;
+    width: 382px;
+  }
+
+  .s4-lead {
+    font-size: 41px;
+    font-weight: 700;
+    line-height: 1.02;
+    letter-spacing: -0.04em;
+    color: var(--ink);
+  }
+
+  .s4-body {
+    margin-top: 24px;
+    font-size: 28px;
+    font-weight: 500;
+    line-height: 1.3;
+    letter-spacing: -0.017em;
+    color: #262232;
+  }
+
+  .s4-frame {
+    position: absolute;
+    z-index: 2;
+    left: 480px;
+    top: 240px;
+    width: 1076px;
+    padding: 10px;
+    background: var(--ink);
+    border-radius: 22px;
+    box-shadow: 18px 20px 0 var(--violet);
+    transform: rotate(1.15deg);
+    transform-origin: center;
+  }
+
+  .s4-shot {
+    --k: 0.8;
+    --x: 0px;
+    --y: 120px;
+    width: calc(1320px * var(--k));
+    height: calc(720px * var(--k));
+    border-radius: 13px;
+    background: #0e0d17;
+  }
+
+  /* ---------- 5. The brief ---------- */
+
+  .s5 {
+    background:
+      radial-gradient(52% 70% at 8% 8%, rgba(255, 255, 255, 0.10), transparent 68%),
+      linear-gradient(155deg, #6042ff 0%, var(--violet) 48%, #4b2cf0 100%);
+    color: var(--cream);
+  }
+
+  .s5-head {
+    position: absolute;
+    z-index: 2;
+    left: 76px;
+    top: 68px;
+    width: 690px;
+    font-size: 121px;
+    font-weight: 700;
+    line-height: 0.91;
+    letter-spacing: -0.065em;
+    color: var(--cream);
+  }
+
+  .s5-head em {
+    display: inline-block;
+    font-family: var(--serif);
+    font-style: italic;
+    font-weight: 400;
+    font-size: 1.12em;
+    letter-spacing: -0.04em;
+    line-height: 0.82;
+    color: var(--chart);
+    margin-left: -5px;
+  }
+
+  .s5-body {
+    position: absolute;
+    z-index: 2;
+    left: 82px;
+    top: 478px;
+    width: 660px;
+    font-size: 34px;
+    font-weight: 500;
+    line-height: 1.28;
+    letter-spacing: -0.024em;
+    color: var(--cream);
+  }
+
+  .s5-body strong { font-weight: 700; color: #fffdf6; }
+
+  .s5-ask {
+    position: absolute;
+    z-index: 2;
+    left: 82px;
+    top: 696px;
+    display: inline-flex;
+    align-items: center;
+    gap: 14px;
+    font-size: 34px;
+    font-weight: 700;
+    letter-spacing: -0.024em;
+    color: var(--chart);
+  }
+
+  .s5-ask::before {
+    content: "→";
+    display: inline-block;
+    font-family: var(--sans);
+    font-style: normal;
+    font-weight: 400;
+    font-size: 42px;
+    line-height: 0.8;
+    transform: translateY(-2px);
+  }
+
+  .s5-frame {
+    position: absolute;
+    z-index: 3;
+    left: 800px;
+    top: 24px;
+    padding: 0;
+    background: var(--ink);
+    border-radius: 23px;
+    overflow: hidden;
+    box-shadow: 18px 20px 0 var(--violet-deep), 0 28px 70px rgba(10, 9, 17, 0.34);
+    transform: rotate(1.1deg);
+    transform-origin: center;
+  }
+
+  .s5-shot {
+    --k: 1.01;
+    --x: 292px;
+    --y: 18px;
+    width: calc(734px * var(--k));
+    height: calc(822px * var(--k));
+    border-radius: 23px;
+    background: #0e0d17;
+  }
+
+  /* ---------- 6. Invitation ---------- */
+
+  .s6 {
+    background:
+      radial-gradient(54% 80% at 82% 42%, rgba(86, 60, 255, 0.26), transparent 70%),
+      radial-gradient(32% 42% at 96% 88%, rgba(221, 255, 71, 0.07), transparent 72%),
+      var(--ink);
+  }
+
+  .s6-art {
+    position: absolute;
+    z-index: 1;
+    top: -148px;
+    right: -252px;
+    width: 1240px;
+    height: 1116px;
+    object-fit: contain;
+    pointer-events: none;
+  }
+
+  .s6-title {
+    position: absolute;
+    z-index: 2;
+    left: 62px;
+    top: 150px;
+    color: var(--cream);
+    white-space: nowrap;
+  }
+
+  .s6-try {
+    display: block;
+    font-family: var(--serif);
+    font-style: italic;
+    font-weight: 400;
+    font-size: 286px;
+    line-height: 0.74;
+    letter-spacing: -0.045em;
+    margin-left: -6px;
+  }
+
+  .s6-aero {
+    display: block;
+    margin-top: 24px;
+    font-family: var(--sans);
+    font-weight: 700;
+    font-size: 296px;
+    line-height: 0.76;
+    letter-spacing: -0.075em;
+    color: var(--chart);
+  }
+
+  .s6-copy {
+    position: absolute;
+    z-index: 3;
+    left: 80px;
+    top: 728px;
+    width: 590px;
+    font-size: 33px;
+    font-weight: 500;
+    line-height: 1.24;
+    letter-spacing: -0.024em;
+    color: var(--cream);
+  }
+
+  .s6-copy strong {
+    font-weight: 700;
+    color: #fffdf6;
+    box-shadow: inset 0 -0.32em 0 rgba(221, 255, 71, 0.26);
+  }
+
+  /* ---------- Small screens ---------- */
+
+  @media (max-width: 760px) {
+    :root { --bar-h: 58px; }
+    .chrome { padding: 0 12px; gap: 8px; }
+    .chrome-brand { display: none; }
+    .chrome-hint { display: none; }
+    .chrome-progress { gap: 8px; flex: 1; }
+    .chrome-dots { gap: 0; }
+    .chrome-dots a { width: 24px; height: 44px; }
+    .chrome-dots a::before { width: 13px; }
+    .chrome-dots a[aria-current="step"]::before { width: 19px; }
+    .chrome-count { display: none; }
+    .nav-btn { min-width: 44px; min-height: 44px; padding: 0 11px; }
+    .nav-btn .nav-label { display: none; }
+  }
+
+  @media (max-width: 1100px) {
+    .chrome-hint { display: none; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+  }
+
+  /* ---------- Print: six full-bleed pages, no viewer chrome ---------- */
+
+  @media print {
+    html, body {
+      width: 1600px !important;
+      height: auto !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      overflow: visible !important;
+      background: var(--ink) !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
+    .stage {
+      position: static !important;
+      display: block !important;
+      width: 1600px !important;
+      height: auto !important;
+      inset: auto !important;
+      overflow: visible !important;
+      background: none !important;
+      touch-action: auto !important;
+    }
+
+    .deck {
+      position: static !important;
+      left: auto !important;
+      top: auto !important;
+      display: block !important;
+      width: 1600px !important;
+      height: auto !important;
+      transform: none !important;
+    }
+
+    .slide,
+    .slide.is-active,
+    .slide[hidden] {
+      display: block !important;
+      width: 1600px !important;
+      height: 900px !important;
+      margin: 0 !important;
+      overflow: hidden !important;
+      break-inside: avoid !important;
+      page-break-inside: avoid !important;
+      break-after: page !important;
+      page-break-after: always !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
+    .slide:last-child {
+      break-after: auto !important;
+      page-break-after: auto !important;
+    }
+
+    .slide * {
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
+    .chrome, .notes { display: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<main class="stage" id="stage" aria-label="aero pitch deck">
+  <div class="deck" id="deck" role="group" aria-roledescription="slide deck" aria-label="Six slides">
+
+    <!-- 1 -->
+    <section class="slide s1 is-active" id="s1" role="group" aria-roledescription="slide" aria-label="1 of 6, aero">
+      <img class="s1-art" src="pitch/ink.svg" width="1000" height="900" alt="Luminous iridescent ribbon sculpture curling into a loose loop, glowing in electric blue, cyan and violet." draggable="false">
+      <h1 class="s1-word">aero</h1>
+      <p class="s1-tag"><em>Rough ideas,</em>taken seriously<span class="end">.</span></p>
+      <p class="s1-desc">Turn a sketch into a coding brief for your AI agent.</p>
+      <aside class="notes">
+        <p>Most software starts as a scribble or a sentence in a notes app. Aero gives that idea a place to take shape, from a first sketch to a coding brief you can read before an agent touches anything. The product views in this deck are illustrative captures from the scripted Linkboard demo.</p>
+      </aside>
+    </section>
+
+    <!-- 2 -->
+    <section class="slide s2" id="s2" role="group" aria-roledescription="slide" aria-label="2 of 6, Linkboard expiry">
+      <h2 class="s2-day">Day 31.</h2>
+      <p class="s2-now">Now what?</p>
+      <p class="s2-body">You're building Linkboard, a link shortener. What should happen when a link expires?</p>
+      <p class="s2-answer">After 30 days,<br><span class="s2-stop">stop the redirect.</span></p>
+      <figure class="s2-frame">
+        <div class="crop s2-shot">
+          <img src="screens/graph.png" width="1320" height="860" alt="Four Linkboard graph cards from the scripted demo. Slug generation and Link registry sit above Project guardrails and Checks before you finish, joined by curved wires." draggable="false">
+        </div>
+      </figure>
+      <aside class="notes">
+        <p>Think about the last short link you clicked and what should happen to it on day 31. Linkboard keeps that rule simple by stopping the redirect after thirty days.</p>
+      </aside>
+    </section>
+
+    <!-- 3 -->
+    <section class="slide s3" id="s3" role="group" aria-roledescription="slide" aria-label="3 of 6, box it and double-tap">
+      <h2 class="s3-head"><span class="s3-box-it">Box it.</span><span class="s3-tap">Tap twice.</span></h2>
+      <p class="s3-copy"><strong>Double-tap sends the sketch you select.</strong> <span class="last">The rest of your canvas stays out.</span></p>
+      <div class="s3-box" aria-hidden="true"></div>
+      <figure class="s3-frame">
+        <div class="crop s3-shot">
+          <img src="screens/capture.png" width="1320" height="860" alt="The Aero sketch pad from the scripted demo. A thin marquee box encloses a cyan arrow sketch, and a bar above reads Double-tap inside to send." draggable="false">
+        </div>
+      </figure>
+      <aside class="notes">
+        <p>Draw a quick box around the part of the canvas that matters. Double-tap inside it, and the model receives that tight crop right away, with no marquee, surrounding graph, prior chat or memory attached.</p>
+      </aside>
+    </section>
+
+    <!-- 4 -->
+    <section class="slide s4" id="s4" role="group" aria-roledescription="slide" aria-label="4 of 6, review the proposal">
+      <h2 class="s4-title">A plan you can <span class="s4-mark">edit.</span></h2>
+      <div class="s4-copy">
+        <p class="s4-lead">The plan includes an expiry check.</p>
+        <p class="s4-body">Send a follow-up to shape it, or append it to your graph when you're ready.</p>
+      </div>
+      <figure class="s4-frame">
+        <div class="crop s4-shot">
+          <img src="screens/selection.png" width="1320" height="860" alt="The scripted demo's capture review screen. A tight submitted crop sits beside four proposed nodes, Local only, Check URL scheme, Issue short link and Expiry check, with a follow-up instruction box. The footer says nothing is built and offers an Append 4 nodes to graph button." draggable="false">
+        </div>
+      </figure>
+      <aside class="notes">
+        <p>The sketch comes back as a plan, and this time the Expiry check from day 31 is right there in the list. Send a follow-up instruction if you want a revised plan, then use Append to merge the four nodes and wires into your graph as one undoable edit without building anything yet.</p>
+      </aside>
+    </section>
+
+    <!-- 5 -->
+    <section class="slide s5" id="s5" role="group" aria-roledescription="slide" aria-label="5 of 6, authorize the brief">
+      <h2 class="s5-head">Every Build waits for <em>a yes.</em></h2>
+      <p class="s5-body">Check the <strong>30-day rule</strong> in the brief.<br>Authorize <strong>Build</strong> when you're ready<br>for the agent to edit files.</p>
+      <p class="s5-ask">Ask only reads.</p>
+      <figure class="s5-frame">
+        <div class="crop s5-shot">
+          <img src="screens/preview.png" width="1320" height="860" alt="The scripted demo's Authorize graph build dialog, marked NOT SENT YET. It lists the trusted workspace, local model, attached images, a workspace-write tool warning, the exact brief including the 30-day Linkboard expiry rule, and an Authorize &amp; build button." draggable="false">
+        </div>
+      </figure>
+      <aside class="notes">
+        <p>Use Ask to review the plan with read-only access. Before you authorize Build, check the folder, the attached images and the 30-day rule. Build can change files and run commands. In this Pi example, those commands run with your own privileges, without a sandbox.</p>
+      </aside>
+    </section>
+
+    <!-- 6 -->
+    <section class="slide s6" id="s6" role="group" aria-roledescription="slide" aria-label="6 of 6, try aero">
+      <img class="s6-art" src="pitch/ink.svg" width="1000" height="900" alt="Overscale crop of the iridescent ribbon sculpture, its glowing loop filling the right side in electric blue, cyan and violet." draggable="false">
+      <h2 class="s6-title"><span class="s6-try">Try</span><span class="s6-aero">aero.</span></h2>
+      <p class="s6-copy">Bring a half-formed idea and a model<br>you trust, local or connected.<br><strong>Keep the final say.</strong></p>
+      <aside class="notes">
+        <p>Bring Aero a small, real frustration and try the first steps with the model you already use. Local or connected, the point is that you decide what gets built.</p>
+      </aside>
+    </section>
+
+  </div>
+</main>
+
+<nav class="chrome" aria-label="Slide controls">
+  <div class="chrome-brand" aria-hidden="true"><strong>aero</strong></div>
+  <div class="chrome-progress">
+    <ul class="chrome-dots" aria-label="Jump to slide">
+      <li><a href="#s1" data-dot aria-label="Slide 1, aero"></a></li>
+      <li><a href="#s2" data-dot aria-label="Slide 2, Linkboard expiry"></a></li>
+      <li><a href="#s3" data-dot aria-label="Slide 3, box it and double-tap"></a></li>
+      <li><a href="#s4" data-dot aria-label="Slide 4, review the proposal"></a></li>
+      <li><a href="#s5" data-dot aria-label="Slide 5, authorize the brief"></a></li>
+      <li><a href="#s6" data-dot aria-label="Slide 6, try aero"></a></li>
+    </ul>
+    <span class="chrome-count" data-current aria-live="polite" aria-atomic="true">01 / 06</span>
+  </div>
+  <div class="chrome-hint" aria-hidden="true"><kbd>←</kbd><kbd>→</kbd><span>to move</span></div>
+  <div class="chrome-nav">
+    <button class="nav-btn" type="button" data-prev aria-label="Previous slide"><span class="arr" aria-hidden="true">←</span><span class="nav-label">Prev</span></button>
+    <button class="nav-btn" type="button" data-next aria-label="Next slide"><span class="nav-label">Next</span><span class="arr" aria-hidden="true">→</span></button>
+  </div>
+</nav>
+
+<script>
+(() => {
+  "use strict";
+
+  const stage = document.getElementById("stage");
+  const deck = document.getElementById("deck");
+  const slides = Array.from(deck.querySelectorAll(".slide"));
+  const dots = Array.from(document.querySelectorAll("[data-dot]"));
+  const prevBtn = document.querySelector("[data-prev]");
+  const nextBtn = document.querySelector("[data-next]");
+  const counter = document.querySelector("[data-current]");
+  let index = 0;
+
+  const pad = (n) => String(n).padStart(2, "0");
+
+  function fit() {
+    const w = stage.clientWidth;
+    const h = stage.clientHeight;
+    if (!w || !h) return;
+    const scale = Math.min(w / 1600, h / 900);
+    deck.style.setProperty("--scale", String(Math.max(scale, 0.05)));
+  }
+
+  function slideFromHash() {
+    let id = location.hash.replace(/^#/, "");
+    try { id = decodeURIComponent(id); } catch (err) { /* keep the raw hash */ }
+    const found = slides.findIndex((slide) => slide.id === id);
+    return found >= 0 ? found : 0;
+  }
+
+  function paint() {
+    slides.forEach((slide, i) => {
+      const active = i === index;
+      slide.hidden = !active;
+      slide.classList.toggle("is-active", active);
+    });
+    dots.forEach((dot, i) => {
+      if (i === index) dot.setAttribute("aria-current", "step");
+      else dot.removeAttribute("aria-current");
+    });
+    prevBtn.disabled = index === 0;
+    nextBtn.disabled = index === slides.length - 1;
+    counter.textContent = pad(index + 1) + " / " + pad(slides.length);
+  }
+
+  function go(target, options) {
+    const opts = options || {};
+    const next = Math.max(0, Math.min(slides.length - 1, target));
+    index = next;
+    paint();
+    const hash = "#" + slides[index].id;
+    if (location.hash !== hash) {
+      try {
+        if (opts.history) history.pushState({ slide: hash }, "", hash);
+        else history.replaceState({ slide: hash }, "", hash);
+      } catch (err) {
+        location.hash = hash;
+      }
+    }
+  }
+
+  function syncFromLocation(options) {
+    go(slideFromHash(), { history: false, ...(options || {}) });
+  }
+
+  prevBtn.addEventListener("click", () => go(index - 1, { history: true }));
+  nextBtn.addEventListener("click", () => go(index + 1, { history: true }));
+
+  dots.forEach((dot, i) => {
+    dot.addEventListener("click", (event) => {
+      event.preventDefault();
+      go(i, { history: true });
+    });
+  });
+
+  window.addEventListener("keydown", (event) => {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+    const el = event.target;
+    if (el instanceof HTMLElement && el.closest("input, textarea, select, [contenteditable='true']")) return;
+    if (el instanceof HTMLButtonElement && (event.key === " " || event.key === "Enter")) return;
+
+    switch (event.key) {
+      case "ArrowRight":
+      case "ArrowDown":
+      case "PageDown":
+        event.preventDefault();
+        go(index + 1, { history: true });
+        break;
+      case "ArrowLeft":
+      case "ArrowUp":
+      case "PageUp":
+        event.preventDefault();
+        go(index - 1, { history: true });
+        break;
+      case " ":
+        event.preventDefault();
+        go(index + (event.shiftKey ? -1 : 1), { history: true });
+        break;
+      case "Home":
+        event.preventDefault();
+        go(0, { history: true });
+        break;
+      case "End":
+        event.preventDefault();
+        go(slides.length - 1, { history: true });
+        break;
+      default:
+        break;
+    }
+  });
+
+  // One-finger horizontal swipe. Vertical gestures stay with the browser.
+  let tracking = false;
+  let pointerId = null;
+  let startX = 0;
+  let startY = 0;
+
+  stage.addEventListener("pointerdown", (event) => {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    tracking = true;
+    pointerId = event.pointerId;
+    startX = event.clientX;
+    startY = event.clientY;
+  });
+
+  stage.addEventListener("pointerup", (event) => {
+    if (!tracking || event.pointerId !== pointerId) return;
+    tracking = false;
+    pointerId = null;
+    const dx = event.clientX - startX;
+    const dy = event.clientY - startY;
+    if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+      go(index + (dx < 0 ? 1 : -1), { history: true });
+    }
+  });
+
+  stage.addEventListener("pointercancel", () => {
+    tracking = false;
+    pointerId = null;
+  });
+
+  window.addEventListener("hashchange", () => syncFromLocation());
+  window.addEventListener("popstate", () => syncFromLocation());
+  window.addEventListener("resize", fit);
+  window.addEventListener("orientationchange", fit);
+  if ("ResizeObserver" in window) new ResizeObserver(fit).observe(stage);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+
+  window.addEventListener("beforeprint", () => {
+    slides.forEach((slide) => { slide.hidden = false; });
+  });
+  window.addEventListener("afterprint", paint);
+
+  fit();
+  syncFromLocation();
+  requestAnimationFrame(fit);
+})();
+</script>
+</body>
+</html>

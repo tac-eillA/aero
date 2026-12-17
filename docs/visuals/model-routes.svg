@@ -11,12 +11,12 @@
 <rect x="0" y="0" width="1400" height="760" fill="#08090D"/>
 <text x="48" y="41" class="ui" font-size="18" font-weight="700" fill="#E9ECF3">aero</text>
 <circle cx="100.1" cy="38.48" r="2.5" fill="#9D8FFF"/>
-<text x="122" y="40" class="mono" font-size="11.5" font-weight="700" fill="#8F97AA" letter-spacing="1">VISUAL HANDBOOK  /  MODEL ROUTES</text>
+<text x="122" y="40" class="mono" font-size="11.5" font-weight="700" fill="#8F97AA" letter-spacing="1">FIELD GUIDE  /  MODEL ROUTES</text>
 <rect x="1076.32" y="23" width="275.68" height="25" rx="12.5" fill="#0E1015" stroke="#2C3342" stroke-width="1"/>
 <circle cx="1089.32" cy="35.5" r="2.4" fill="#8F97AA"/>
 <text x="1097.32" y="39.5" class="mono" font-size="11.5" font-weight="700" fill="#8F97AA" letter-spacing="0.6">ARCHITECTURE PLATE · EDITABLE SVG</text>
 <text x="48" y="93" class="ui" font-size="30" font-weight="700" fill="#E9ECF3" letter-spacing="-0.3">One door, three routes</text>
-<text x="48" y="119" class="ui" font-size="13" fill="#A7AEC0">Graph, Chat and tool-free proposals send one request through aero to the route you choose. Each route runs tools in one shared workspace.</text>
+<text x="48" y="119" class="ui" font-size="13" fill="#A7AEC0">Choose which runtime handles each request. Ask is read-only. Build needs your approval. Capture and Dictate proposals use no tools.</text>
 <line x1="48" y1="140" x2="1352" y2="140" stroke="#1F242F" stroke-width="1"/>
 <rect x="48" y="158" width="984" height="542" rx="10" fill="#12151C" stroke="#1F242F" stroke-width="1"/>
 <text x="68" y="182" class="mono" font-size="11.5" font-weight="700" fill="#8F97AA" letter-spacing="0.8">THIS COMPUTER</text>
@@ -100,7 +100,7 @@
 <text x="102" y="640" class="ui" font-size="12.5" font-weight="700" fill="#E9ECF3">Workspace</text>
 <text x="191.56" y="640" class="mono" font-size="11.5" fill="#A7AEC0">~/Projects/your-app</text>
 <text x="494" y="640" class="mono" font-size="11.5" font-weight="700" fill="#8F97AA" text-anchor="end" letter-spacing="0.5">SHARED FOLDER</text>
-<text x="82" y="662" class="ui" font-size="12" fill="#A7AEC0">All three routes run tools in this folder as your user.</text>
+<text x="82" y="662" class="ui" font-size="12" fill="#A7AEC0">Ask can read this folder. An authorized Build can edit files.</text>
 <rect x="520" y="618" width="492" height="66" rx="8" fill="#181C25" stroke="#2C3342" stroke-width="1"/>
 <g transform="translate(534 628) scale(0.81)"><path d="M5.5 7.2 V5.2 a2.5 2.5 0 0 1 5 0 V7.2" fill="none" stroke="#9D8FFF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><rect x="3.5" y="7.2" width="9" height="6.2" rx="1.6" fill="none" stroke="#9D8FFF" stroke-width="1.5"/></g>
 <text x="553" y="640" class="mono" font-size="11.5" font-weight="700" fill="#8F97AA" letter-spacing="0.5">STAYS ON THIS COMPUTER</text>
@@ -147,7 +147,7 @@
 <line x1="1062" y1="564" x2="687" y2="564" stroke="#6FCFB3" stroke-width="1.6" stroke-linecap="round"/>
 <polygon points="686,564 692.5,559.97 692.5,568.03" fill="#6FCFB3"/>
 <line x1="48" y1="716" x2="1352" y2="716" stroke="#1F242F" stroke-width="1"/>
-<text x="48" y="738" class="mono" font-size="11.5" fill="#8F97AA" letter-spacing="0.7">aero visual handbook</text>
+<text x="48" y="738" class="mono" font-size="11.5" fill="#8F97AA" letter-spacing="0.7">aero field guide</text>
 <text x="700" y="738" class="mono" font-size="11.5" fill="#8F97AA" text-anchor="middle" letter-spacing="0.7">Graphite Desk · Model routes</text>
 <text x="1352" y="738" class="mono" font-size="11.5" fill="#8F97AA" text-anchor="end" letter-spacing="0.4">Editable SVG · 1400 × 760</text>
 </svg>

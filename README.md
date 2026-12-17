@@ -1,6 +1,6 @@
 # aero
 
-![aero Graph tab with the Linkboard starter graph](docs/screens/graph.png)
+![aero Graph tab with the customized Linkboard MVP demo](docs/screens/graph.png)
 
 aero is a native Rust desktop agent and visual graph studio for Linux, macOS and Windows. You choose a folder, shape a graph of Functions, Systems and Notes, and compile it into one reviewable brief. Runs route through agent CLIs you already have installed and configured.
 
@@ -10,13 +10,13 @@ aero has no account or sign-in of its own. Graph editing, sketching, image attac
 
 - [SETUP.md](SETUP.md) covers native prerequisites, Nix, runtime notes, agent CLI setup and offline speech.
 - [packaging/README.md](packaging/README.md) covers desktop assets, Linux install layout, macOS `.app`, Windows portable packages, script variables and optional speech bundling.
-- [docs/design.html](docs/design.html) and [docs/design.pdf](docs/design.pdf) are the offline visual handbook.
+- [docs/design.html](docs/design.html) and [docs/design.pdf](docs/design.pdf) are the offline field guide.
 - [docs/verification.md](docs/verification.md) is the acceptance matrix, focused test commands, opt-in tests and native-only checklist.
 - [docs/security-performance.md](docs/security-performance.md) covers security boundaries, resource limits, measured evidence caveats and reproduction notes.
 - [docs/rustsec-audit.md](docs/rustsec-audit.md) records the pinned dependency advisory baseline, reviewed unmaintained warnings and remediation tracking.
 - [tests/native_ui/README.md](tests/native_ui/README.md) covers the opt-in Linux Xvfb window smoke, its prerequisites, options and tested scope.
 
-The offline handbook in `docs/design.html` and `docs/design.pdf` and the explanatory plates in `docs/visuals/` accompany the app. The 14 screenshot files in `docs/screens/` keep their existing filenames. The running app and source are authoritative for the current layout and wording.
+The field guide follows Linkboard from a sketch to an authorized build. Open an image in the HTML edition to inspect any of the 14 native captures and seven diagrams at full size. The source repository also includes a six-slide introduction in `docs/pitch.html` and `docs/pitch.pdf`.
 
 ## Quick start
 
@@ -152,7 +152,7 @@ Type in the composer with `Enter` for a new line and `Ctrl/Cmd+Enter` or `Send` 
 
 ## Linkboard walkthrough
 
-Linkboard is the sample small, dependency-free Rust URL shortener used in the screenshots and handbook. The built-in starter graph already contains the first pieces.
+Linkboard is the sample small, dependency-free Rust URL shortener used in the screenshots and field guide. The field guide uses a customized canvas. This walkthrough starts with the built-in graph, which leaves the Note unwired.
 
 1. **Open a trusted workspace.** Click the workspace selector in the header and choose `Choose folder…`, or pick a recent folder. Use a folder you trust agents to read and edit. Until a workspace is selected, edits stay in a private local draft. aero remembers the last workspace and active canvas. On `Canvas 1` the starter graph has System **Project guardrails**, Functions **Slug generation** and **Link registry**, an unwired Note **Checks before you finish**, wires from guardrails to both Functions and from Slug generation to Link registry, and a starter build instruction.
 2. **Pick a route and apply.** Use `Local via Pi` with a running compatible server, `Configured Pi models`, `OpenCode` or `ChatGPT via Codex`. Choose a concrete vision-capable model for any image or sketch work.
@@ -257,7 +257,7 @@ Graph files are capped at 128 MiB, 8,192 nodes, 16,384 wires and 4,096 stored im
 
 A compiled brief is capped at 8 MiB. Workflow preparation caps selected raw workflow text plus input values at 4 MiB, the expanded prompt at 8 MiB, and placeholders at 256 distinct names of at most 128 bytes each. Images are PNG, JPEG or WebP up to 20 MiB and 40 megapixels each with a plain display file name of at most 255 bytes. One picker selection is capped at 64 files and 64 MiB. One build or action sends at most 16 images and 64 MiB total including the canvas drawing, and OpenCode caps each image at 10 MiB. Build previews run a metadata-only preflight before compile, so over-limit builds are refused before sending with nothing dropped. Captured region PNGs render graph content at 2 pixels per graph unit, capped at 2,400 pixels per side and 4 megapixels, with bounded visible cards, connections, decoded thumbnail pixels, raster work and ink samples. Exact limits, stream and parser caps, and failure behavior are in [docs/security-performance.md](docs/security-performance.md).
 
-See the offline visual handbook at [docs/design.html](docs/design.html) or [docs/design.pdf](docs/design.pdf), the manual acceptance matrix and native-only checklist at [docs/verification.md](docs/verification.md), and the security and measurement notes at [docs/security-performance.md](docs/security-performance.md).
+See the offline field guide at [docs/design.html](docs/design.html) or [docs/design.pdf](docs/design.pdf), the manual acceptance matrix and native-only checklist at [docs/verification.md](docs/verification.md), and the security and measurement notes at [docs/security-performance.md](docs/security-performance.md).
 
 ## Verification
 
@@ -294,7 +294,7 @@ The three `AERO_PI_E2E` tests require the real `pi` CLI on an absolute path and 
 
 - [SETUP.md](SETUP.md) native build prerequisites on Linux, macOS and Windows, Nix, runtime requirements, agent CLIs, microphone and Whisper setup.
 - [packaging/README.md](packaging/README.md) packaging assets, script variables, Linux install/uninstall layout, macOS bundle and Windows portable package details.
-- [docs/design.html](docs/design.html) and [docs/design.pdf](docs/design.pdf) offline visual handbook with the 14 screenshots in `docs/screens/` under their existing filenames.
+- [docs/design.html](docs/design.html) and [docs/design.pdf](docs/design.pdf) offline field guide with the 14 screenshots in `docs/screens/` under their existing filenames.
 - [docs/verification.md](docs/verification.md) acceptance matrix, focused test filters, opt-in tests including the isolated real OpenCode v2.5.0 permission regression, and native-only checks.
 - [docs/security-performance.md](docs/security-performance.md) security guardrails, resource limits, synthetic measurement caveats and reproduction notes.
 - [docs/rustsec-audit.md](docs/rustsec-audit.md) RustSec advisory baseline for `Cargo.lock`, reviewed warnings and remediation tracking.

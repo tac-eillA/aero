@@ -2,7 +2,7 @@
 
 Project name is **`aero`** (lowercase) in code, UI, state paths and identifiers.
 Paths below are relative to the repository root, and the repo can be moved freely.
-Related reading: [README.md](README.md) is the product guide, the offline visual handbook is [docs/design.html](docs/design.html) with [docs/design.pdf](docs/design.pdf), [docs/verification.md](docs/verification.md) is the acceptance and test guide, [docs/security-performance.md](docs/security-performance.md) describes guardrails and measured evidence, and [docs/rustsec-audit.md](docs/rustsec-audit.md) records the RustSec advisory baseline. The 14 screenshots in `docs/screens/` keep their existing filenames.
+Related reading: [README.md](README.md) is the product guide, the offline field guide is [docs/design.html](docs/design.html) with [docs/design.pdf](docs/design.pdf), [docs/verification.md](docs/verification.md) is the acceptance and test guide, [docs/security-performance.md](docs/security-performance.md) describes guardrails and measured evidence, and [docs/rustsec-audit.md](docs/rustsec-audit.md) records the RustSec advisory baseline. The 14 screenshots in `docs/screens/` keep their existing filenames.
 
 ## Requirements
 
