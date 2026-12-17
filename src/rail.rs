@@ -20,7 +20,8 @@
 //!   emitted; `node_id: None` pins the whole workflow and `Some(id)` pins one
 //!   Function node.
 //! * Give the rail full height (`h_full()`) in a flex row; it sizes its own
-//!   width (`178px` expanded, `42px` collapsed).
+//!   width (`184px` expanded, `46px` collapsed, auto-collapsed below
+//!   `1120px` client width until the user toggles it).
 //!
 //! Dialogs are real, focusable overlays (create/rename/duplicate canvas, pin
 //! an action, confirm delete) rendered as deferred window-level surfaces, so
@@ -29,11 +30,11 @@
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, AnyView, App, AppContext as _, Background, BoxShadow, ClickEvent, Context, Div,
-    ElementId, Entity, EventEmitter, Focusable as _, FontWeight, Hsla, InteractiveElement as _,
-    IntoElement, KeyDownEvent, MouseButton, ParentElement as _, Pixels, Render, ScrollHandle,
-    SharedString, Size, Stateful, StatefulInteractiveElement as _, Styled, Subscription, Window,
-    anchored, deferred, div, linear_color_stop, linear_gradient, point, px, relative, rgb,
+    AnyElement, AnyView, App, AppContext as _, BoxShadow, ClickEvent, Context, Div, ElementId,
+    Entity, EventEmitter, FocusHandle, Focusable as _, FontWeight, Hsla, InteractiveElement as _,
+    IntoElement, KeyDownEvent, KeyUpEvent, MouseButton, ParentElement as _, Pixels, Render,
+    ScrollHandle, SharedString, Size, Stateful, StatefulInteractiveElement as _, Styled,
+    Subscription, TextRun, Window, anchored, black, deferred, div, font, point, px, relative, rgb,
 };
 use gpui_component::ActiveTheme as _;
 use gpui_component::input::{Escape as InputEscape, Input, InputEvent, InputState};
@@ -42,34 +43,32 @@ use gpui_component::tooltip::Tooltip;
 use uuid::Uuid;
 
 use crate::graph::{Graph, NodeId, NodeKind};
+use crate::icons::{UiIcon, icon};
 use crate::skin::{self, Tone};
 use aero::canvases::CanvasBook;
+use aero::design as d;
 
 // ---------------------------------------------------------------------------
 // Metrics
 // ---------------------------------------------------------------------------
 
 /// Expanded rail width in logical pixels.
-pub const EXPANDED_WIDTH: f32 = 178.0;
+pub const EXPANDED_WIDTH: f32 = 184.0;
 /// Collapsed rail width in logical pixels.
-pub const COLLAPSED_WIDTH: f32 = 42.0;
+pub const COLLAPSED_WIDTH: f32 = 46.0;
 
-/// Height of the chrome cap that holds the collapse / expand key.
-const CAP_HEIGHT: f32 = 30.0;
-/// Height of a bay's section header row (holds the `+ Add` / `+ Pin` key).
+/// Height of a bay's section header row (holds the Add / Pin key).
 const BAY_HEADER_HEIGHT: f32 = 28.0;
 /// Height of the active canvas tab.
 const TAB_ACTIVE_HEIGHT: f32 = 40.0;
 /// Height of an inactive canvas tab.
 const TAB_IDLE_HEIGHT: f32 = 36.0;
 /// Vertical gap between canvas tabs.
-const TAB_GAP: f32 = 3.0;
+const TAB_GAP: f32 = 2.0;
 /// Height of one pinned-action row.
 const ACTION_ROW_HEIGHT: f32 = 44.0;
 /// Vertical gap between pinned-action rows.
-const ACTION_ROW_GAP: f32 = 4.0;
-/// Height of the per-canvas manage keys (Rename / Duplicate / Delete).
-const MANAGE_KEY_HEIGHT: f32 = 26.0;
+const ACTION_ROW_GAP: f32 = 2.0;
 /// Side length of a collapsed canvas tile.
 const MINI_TAB_SIZE: f32 = 34.0;
 /// Height of a collapsed action key.
@@ -78,22 +77,16 @@ const MINI_RUN_HEIGHT: f32 = 28.0;
 // Expanded-width layout arithmetic. The rail owns its width, so the text
 // columns have deterministic widths; giving the truncating text an explicit
 // width is what makes GPUI truncate with an ellipsis reliably.
-/// Horizontal padding inside the rail casing (expanded).
-const BODY_PAD: f32 = 5.0;
-/// Padding inside a dark bay well.
-const BAY_PAD: f32 = 4.0;
+/// Horizontal padding inside the rail panel (expanded).
+const BODY_PAD: f32 = 8.0;
 /// Right padding on a scrolling list (leaves the overlay scrollbar room).
-const LIST_PR: f32 = 3.0;
-/// Inner width of a bay (inside casing, well border and bay padding).
-const BAY_INNER_WIDTH: f32 = EXPANDED_WIDTH - 2.0 - 2.0 * BODY_PAD - 2.0 - 2.0 * BAY_PAD;
-/// Width of a canvas tab / action row inside its scrolling list.
-const ROW_WIDTH: f32 = BAY_INNER_WIDTH - LIST_PR;
-/// Horizontal padding inside a canvas tab.
-const TAB_PAD_X: f32 = 7.0;
-/// Gap between a tab's pip and its text column.
-const TAB_PIP_GAP: f32 = 6.0;
+const LIST_PR: f32 = 2.0;
+/// Width of a canvas tab / action row inside the padded rail panel.
+const ROW_WIDTH: f32 = EXPANDED_WIDTH - 2.0 - 2.0 * BODY_PAD - LIST_PR;
+/// Horizontal padding inside a canvas tab (plus its 1px border).
+const TAB_PAD_X: f32 = 10.0;
 /// Width available to a tab's name and meta lines.
-const TAB_TEXT_WIDTH: f32 = ROW_WIDTH - 2.0 - 2.0 * TAB_PAD_X - 8.0 - TAB_PIP_GAP;
+const TAB_TEXT_WIDTH: f32 = ROW_WIDTH - 2.0 * TAB_PAD_X - 2.0;
 /// Horizontal padding inside an action row.
 const ACTION_PAD_X: f32 = 2.0;
 /// Gap between an action row's run key, text and unpin key.
@@ -101,34 +94,32 @@ const ACTION_GAP: f32 = 4.0;
 /// Width of an action row's square transport key.
 const RUN_KEY_WIDTH: f32 = 28.0;
 /// Width of the unpin key.
-const UNPIN_WIDTH: f32 = 24.0;
+const UNPIN_WIDTH: f32 = 28.0;
 /// Width available to an action's name and its meta line.
 const ACTION_TEXT_WIDTH: f32 =
     ROW_WIDTH - 2.0 - 2.0 * ACTION_PAD_X - RUN_KEY_WIDTH - UNPIN_WIDTH - 2.0 * ACTION_GAP;
-/// Fixed width of the ASK / BUILD chip so meta text truncates consistently.
-const META_CHIP_WIDTH: f32 = 30.0;
-
-// ---------------------------------------------------------------------------
-// Local ink derived from the shared skin palette
-// ---------------------------------------------------------------------------
+/// Gap between an action's meta label and its measured Ask/Build badge.
+const ACTION_META_GAP: f32 = 4.0;
+/// Dot + internal spacing inside an action's Ask/Build access badge.
+const ACTION_MODE_LEAD_WIDTH: f32 = 8.0;
+/// Share of the expanded rail's height the canvas bay may occupy while
+/// pinned actions are present, so the Actions header and list always retain
+/// visible space and their own scrollbar.
+const CANVAS_BAY_MAX_FRACTION: f32 = 0.44;
+/// Share of the collapsed rail body the canvas tile list may occupy while
+/// action run keys are present, leaving the action list independently
+/// scrollable even with many canvases.
+const COLLAPSED_CANVAS_MAX_FRACTION: f32 = 0.52;
 
 /// Longest canvas or action name accepted by the canvas book. Validated here
 /// too so over-long names produce an inline field error instead of a silently
 /// rejected parent operation.
 const MAX_NAME_CHARS: usize = 80;
 
-/// Error text on dark LCD glass.
-const ALERT_ON_DARK: u32 = 0xFFB4AA;
-/// Error field rim and destructive hover accent.
-const ALERT_BORDER: u32 = 0xFF8A80;
-/// Destructive fill used by the delete confirmation and the delete key hover.
-const DANGER_RED: u32 = 0xC9453B;
-/// Destructive key lens for the delete confirmation header.
-const DANGER_LED: u32 = 0xFF6A5A;
-/// Amber "explicit authorization" ink for the Build permission warning.
-const WARN: u32 = 0xF2B84B;
-/// Warm text on dark glass for the Build warning.
-const WARN_ON_DARK: u32 = 0xFFE2A8;
+/// Footer strip surface for modal dialogs.
+const DIALOG_FOOTER: u32 = 0x14171E;
+/// Modal card hairline border.
+const DIALOG_BORDER: u32 = 0x343B4A;
 
 // ---------------------------------------------------------------------------
 // Public events
@@ -353,9 +344,25 @@ pub struct Rail {
     counts: NodeCounts,
 
     // UI-only state.
-    collapsed: bool,
+    /// Explicit expand/collapse choice made by the user. `None` follows the
+    /// viewport default (collapsed below `d::COMPACT_WIDTH`, expanded above).
+    collapsed_override: Option<bool>,
+    /// Whether the last render saw a compact viewport.
+    compact: bool,
+    /// Last viewport size seen by `render`, used to re-anchor both scroll
+    /// lists on the active canvas after a window resize.
+    last_viewport_size: Size<Pixels>,
     dialog: Option<Dialog>,
     dialog_input: Entity<InputState>,
+    /// Fixed dialog focus handles: close/submit are the tab-order boundaries
+    /// used by the scoped focus trap; Cancel receives initial focus for the
+    /// destructive confirmation. All are explicit tab stops.
+    dialog_focus: FocusHandle,
+    dialog_close_focus: FocusHandle,
+    dialog_cancel_focus: FocusHandle,
+    dialog_submit_focus: FocusHandle,
+    /// Focus before the modal opened, restored when the dialog is dismissed.
+    restore_focus: Option<FocusHandle>,
     /// Text last written into the name field programmatically. GPUI delivers
     /// the resulting `InputEvent::Change` after the current update cycle, so
     /// the subscriber recognises (and ignores) that one echo instead of
@@ -364,6 +371,7 @@ pub struct Rail {
     tabs_scroll: ScrollHandle,
     actions_scroll: ScrollHandle,
     collapsed_scroll: ScrollHandle,
+    collapsed_actions_scroll: ScrollHandle,
     dialog_scroll: ScrollHandle,
     function_scroll: ScrollHandle,
     _subscriptions: Vec<Subscription>,
@@ -380,6 +388,10 @@ impl Rail {
         cx: &mut Context<Self>,
     ) -> Self {
         let dialog_input = cx.new(|cx| InputState::new(window, cx).placeholder("Name"));
+        let dialog_focus = cx.focus_handle();
+        let dialog_close_focus = cx.focus_handle().tab_stop(true);
+        let dialog_cancel_focus = cx.focus_handle().tab_stop(true);
+        let dialog_submit_focus = cx.focus_handle().tab_stop(true);
 
         let mut this = Self {
             canvases: Vec::new(),
@@ -387,13 +399,24 @@ impl Rail {
             actions: Vec::new(),
             functions: Vec::new(),
             counts: NodeCounts::default(),
-            collapsed: false,
+            collapsed_override: None,
+            compact: false,
+            last_viewport_size: Size {
+                width: px(0.),
+                height: px(0.),
+            },
             dialog: None,
             dialog_input: dialog_input.clone(),
+            dialog_focus,
+            dialog_close_focus,
+            dialog_cancel_focus,
+            dialog_submit_focus,
+            restore_focus: None,
             programmatic_text: None,
             tabs_scroll: ScrollHandle::new(),
             actions_scroll: ScrollHandle::new(),
             collapsed_scroll: ScrollHandle::new(),
+            collapsed_actions_scroll: ScrollHandle::new(),
             dialog_scroll: ScrollHandle::new(),
             function_scroll: ScrollHandle::new(),
             _subscriptions: Vec::new(),
@@ -406,6 +429,7 @@ impl Rail {
             this.on_dialog_input_event(event, cx);
         });
         this._subscriptions.push(subscription);
+        this._subscriptions.push(dialog_tab_scope(cx));
         this
     }
 
@@ -576,8 +600,9 @@ impl Rail {
             }
             InputEvent::Focus | InputEvent::Blur => cx.notify(),
             InputEvent::PressEnter { .. } => {
-                // Enter is handled by the dialog card's key listener, which
-                // has access to the window needed to close the overlay.
+                // The visible name field submits on key-up while it still owns
+                // focus, so closing the dialog can never let the same Enter
+                // release activate a restored trigger underneath it.
             }
         }
     }
@@ -604,15 +629,31 @@ impl Rail {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let text_form = dialog.is_text_form();
+        // Remember where focus came from before moving it into the modal. Skip
+        // any stale dialog-owned handle so dismissing never lands on hidden
+        // modal chrome.
+        self.restore_focus = window.focused(cx).filter(|handle| {
+            *handle != self.dialog_input.focus_handle(cx)
+                && *handle != self.dialog_focus
+                && *handle != self.dialog_close_focus
+                && *handle != self.dialog_cancel_focus
+                && *handle != self.dialog_submit_focus
+        });
         self.set_input_text(value, placeholder, window, cx);
         self.dialog_scroll.set_offset(point(px(0.), px(0.)));
         self.function_scroll.set_offset(point(px(0.), px(0.)));
         self.dialog = Some(dialog);
-        // Every dialog renders the name field (visually hidden for the delete
-        // confirmation) and focuses it, so Enter/Escape keep working even
-        // after clicking the non-focusable segmented keys.
-        self.dialog_input
-            .update(cx, |input, cx| input.focus(window, cx));
+        if text_form {
+            // Text forms and Pin open on their name field, which is the only
+            // intentional Enter-to-submit context.
+            self.dialog_input
+                .update(cx, |input, cx| input.focus(window, cx));
+        } else {
+            // The destructive confirmation starts on Cancel; the delete button
+            // needs a deliberate Tab/click rather than a reflexive Enter.
+            window.focus(&self.dialog_cancel_focus);
+        }
         cx.notify();
     }
 
@@ -651,18 +692,25 @@ impl Rail {
     /// Drop the dialog during app exit/close without needing a Window.
     pub fn close_dialog_for_exit(&mut self, cx: &mut Context<Self>) {
         if self.dialog.take().is_some() {
+            self.restore_focus = None;
             self.dialog_scroll.set_offset(point(px(0.), px(0.)));
             self.function_scroll.set_offset(point(px(0.), px(0.)));
             cx.notify();
         }
     }
 
-    /// Close the dialog, release focus, and reset its scroll offsets.
+    /// Close the dialog, restore the focus that opened it, and reset scroll.
     fn finish_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.dialog = None;
+        let restore = self.restore_focus.take();
         self.dialog_scroll.set_offset(point(px(0.), px(0.)));
         self.function_scroll.set_offset(point(px(0.), px(0.)));
-        window.blur();
+        match restore {
+            Some(handle) if handle != self.dialog_input.focus_handle(cx) => {
+                window.focus(&handle);
+            }
+            _ => window.blur(),
+        }
         cx.notify();
     }
 
@@ -703,17 +751,35 @@ impl Rail {
         if self.dialog.is_none() {
             return;
         }
-        match event.keystroke.key.as_str() {
-            "escape" => {
-                cx.stop_propagation();
-                self.cancel_dialog(window, cx);
-            }
-            "enter" => {
-                cx.stop_propagation();
-                self.submit_dialog(window, cx);
-            }
-            _ => {}
+        if event.keystroke.key == "escape" {
+            cx.stop_propagation();
+            self.cancel_dialog(window, cx);
         }
+    }
+
+    /// Enter submits only when it is released in the visible name field. The
+    /// key-up boundary means the restored focus target cannot receive the
+    /// same Enter release as a click.
+    fn on_dialog_text_key_up(
+        &mut self,
+        event: &KeyUpEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.dialog.is_none() {
+            return;
+        }
+        if event.keystroke.key != "enter"
+            || event.keystroke.modifiers.secondary()
+            || event.keystroke.modifiers.alt
+        {
+            return;
+        }
+        if !self.dialog_input.focus_handle(cx).is_focused(window) {
+            return;
+        }
+        cx.stop_propagation();
+        self.submit_dialog(window, cx);
     }
 
     // -- Opened from the rail surface ---------------------------------------
@@ -740,7 +806,8 @@ impl Rail {
     }
 
     fn toggle_collapsed(&mut self, cx: &mut Context<Self>) {
-        self.collapsed = !self.collapsed;
+        let next = !effective_collapsed(self.compact, self.collapsed_override);
+        self.collapsed_override = Some(next);
         self.scroll_to_active();
         cx.notify();
     }
@@ -1039,74 +1106,12 @@ impl Rail {
     // Expanded rendering
     // -----------------------------------------------------------------------
 
-    /// Dark glass cap strip: brand LED + title + the collapse/expand key.
-    /// Self-contained on dark LCD ink so it stays legible on any casing.
-    fn render_cap(&self, collapsed: bool, cx: &mut Context<Self>) -> Div {
-        let cap = div()
-            .flex_none()
-            .h(px(CAP_HEIGHT))
-            .w_full()
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap(px(6.))
-            .rounded(px(6.))
-            .border_1()
-            .border_color(alpha(skin::AQUA, 0.30))
-            .bg(vgrad(
-                mix(skin::LCD, skin::AQUA, 0.26),
-                mix(skin::DEEP, skin::AQUA, 0.08),
-            ))
-            .shadow(vec![
-                shade(alpha(skin::DEEP, 0.45), 0., 1., 2., 0.),
-                shade(alpha(skin::PAPER, 0.30), 0., 1., 0., 0.),
-            ]);
-
-        if collapsed {
-            cap.flex().justify_center().child(
-                skin::button("aero-rail-expand", "»", Tone::Dark)
-                    .rail_tip(self.dialog.is_none(), tip("Expand the canvas rail"))
-                    .on_click(
-                        cx.listener(|this, _: &ClickEvent, _window, cx| this.toggle_collapsed(cx)),
-                    ),
-            )
-        } else {
-            let mono = cx.theme().mono_font_family.clone();
-            cap.flex()
-                .flex_row()
-                .px(px(7.))
-                .child(skin::led(skin::AQUA))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w(px(0.))
-                        .truncate()
-                        .font_family(mono)
-                        .text_size(px(9.5))
-                        .font_weight(FontWeight::BOLD)
-                        .line_height(px(12.))
-                        .text_color(color(skin::PAPER))
-                        .child("CANVAS RAIL"),
-                )
-                .child(
-                    skin::button("aero-rail-collapse", "«", Tone::Dark)
-                        .rail_tip(
-                            self.dialog.is_none(),
-                            tip("Collapse the rail for more canvas room"),
-                        )
-                        .on_click(cx.listener(|this, _: &ClickEvent, _window, cx| {
-                            this.toggle_collapsed(cx)
-                        })),
-                )
-        }
-    }
-
     fn render_bay_header(
         &self,
         title: &'static str,
         count: usize,
-        accent: u32,
-        add_button: Stateful<Div>,
+        action: Stateful<Div>,
+        trailing: Option<Stateful<Div>>,
         cx: &App,
     ) -> Div {
         div()
@@ -1117,20 +1122,29 @@ impl Rail {
             .flex_row()
             .items_center()
             .gap(px(5.))
-            .child(skin::led(accent))
+            .child(
+                div()
+                    .flex_none()
+                    .font_family(cx.theme().font_family.clone())
+                    .text_size(px(12.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .line_height(px(16.))
+                    .text_color(rgb(d::SECONDARY))
+                    .child(title),
+            )
             .child(
                 div()
                     .flex_none()
                     .font_family(mono_family(cx))
-                    .text_size(px(9.5))
-                    .font_weight(FontWeight::BOLD)
-                    .line_height(px(12.))
-                    .text_color(mix(skin::PAPER, skin::AQUA, 0.25))
-                    .child(title),
+                    .text_size(px(11.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .line_height(px(15.))
+                    .text_color(rgb(d::TERTIARY))
+                    .child(count.to_string()),
             )
-            .child(count_pill(count, cx))
             .child(div().flex_1())
-            .child(add_button)
+            .child(action)
+            .when_some(trailing, |this, trailing| this.child(trailing))
     }
 
     fn render_canvas_bay(&self, cx: &mut Context<Self>) -> Div {
@@ -1138,8 +1152,8 @@ impl Rail {
         let mut list = div()
             .id("aero-rail-canvas-list")
             .relative()
-            .flex_1()
-            .min_h_0()
+            .flex_auto()
+            .min_h(px(0.))
             .w_full()
             .flex()
             .flex_col()
@@ -1153,10 +1167,11 @@ impl Rail {
                 div()
                     .flex_none()
                     .py(px(8.))
-                    .text_size(px(11.))
-                    .line_height(px(15.5))
-                    .text_color(color(skin::MUTED))
-                    .child("No canvases yet. Use + Add to create the first one."),
+                    .px(px(2.))
+                    .text_size(px(11.5))
+                    .line_height(px(16.))
+                    .text_color(rgb(d::SECONDARY))
+                    .child("No canvases yet. Use Add to create the first one."),
             );
         }
         for (index, canvas) in self.canvases.iter().enumerate() {
@@ -1164,25 +1179,41 @@ impl Rail {
         }
         // Overlay scrollbar: fades in while scrolling and stays out of the
         // way at rest, so the narrow rows keep their full width.
-        list = list.child(scroll_overlay(&self.tabs_scroll, ScrollbarShow::Scrolling));
+        // Keep the scrollbar visible whenever this list actually overflows so
+        // many canvases clearly advertise that they scroll independently.
+        list = list.child(scroll_overlay(&self.tabs_scroll, ScrollbarShow::Always));
 
-        let add = skin::button("aero-rail-add", "+ Add", Tone::Aqua)
-            .rail_tip(self.dialog.is_none(), tip("Create a new canvas"))
+        let keys_free = self.dialog.is_none();
+        let add = compact_button("aero-rail-add", UiIcon::Plus, "Add", true)
+            .rail_focus(keys_free)
+            .rail_tip(keys_free, tip("Create a new canvas"))
             .on_click(cx.listener(|this, _: &ClickEvent, _window, cx| {
                 this.request_dialog(RailDialogRequest::CreateCanvas, cx)
             }));
+        let collapse =
+            skin::icon_button("aero-rail-collapse", UiIcon::PanelLeft, Tone::Quiet, true)
+                .rail_focus(keys_free)
+                .rail_tip(keys_free, tip("Collapse rail for more canvas room"))
+                .on_click(
+                    cx.listener(|this, _: &ClickEvent, _window, cx| this.toggle_collapsed(cx)),
+                );
 
-        skin::well()
-            .flex_1()
-            .min_h_0()
+        let has_actions = !self.actions.is_empty();
+        div()
             .w_full()
             .flex()
             .flex_col()
             .gap(px(4.))
-            .px(px(BAY_PAD))
-            .pt(px(BAY_PAD))
-            .pb(px(BAY_PAD))
-            .child(self.render_bay_header("CANVASES", self.canvases.len(), skin::AQUA, add, cx))
+            .overflow_hidden()
+            .min_h(px(0.))
+            .when(!has_actions, |this| this.flex_1())
+            .when(has_actions, |this| {
+                // Bound the canvas bay to a share of the rail's finite height.
+                // Small lists stay at their natural height; long lists cap here
+                // and scroll inside, leaving the Actions bay visible below.
+                this.flex_initial().max_h(relative(CANVAS_BAY_MAX_FRACTION))
+            })
+            .child(self.render_bay_header("Canvases", self.canvases.len(), add, Some(collapse), cx))
             .child(list)
             .child(self.render_manage_strip(cx))
     }
@@ -1211,128 +1242,96 @@ impl Rail {
         };
         let id = canvas.id;
 
-        let mut tab = div()
+        let tab = div()
             .id(("aero-rail-tab", index))
+            .rail_focus(self.dialog.is_none())
             .relative()
             .flex_none()
             .w_full()
+            .h(px(if active {
+                TAB_ACTIVE_HEIGHT
+            } else {
+                TAB_IDLE_HEIGHT
+            }))
             .flex()
             .flex_row()
             .items_center()
-            .gap(px(TAB_PIP_GAP))
             .px(px(TAB_PAD_X))
-            .rounded(px(5.))
+            .rounded(px(d::RADIUS_CONTROL))
             .border_1()
             .cursor_pointer()
+            .focus(|style| {
+                style
+                    .border_color(rgb(d::FOCUS))
+                    .shadow(vec![ring_shadow(d::FOCUS, 0.28, 2.)])
+            })
             .rail_tip(self.dialog.is_none(), tip(tooltip_text))
             .on_click(
                 cx.listener(move |this, _: &ClickEvent, _window, cx| this.select_canvas(id, cx)),
+            );
+
+        let (tab, name_color, meta_color) = if active {
+            (
+                tab.bg(rgb(d::SELECTED))
+                    .border_color(rgb(d::ACCENT_BORDER))
+                    .hover(|style| style.border_color(rgb(d::ACCENT)))
+                    .active(|style| style.bg(rgb(d::SELECTED_PRESSED)))
+                    .child(
+                        // 2px iris marker on the leading edge.
+                        div()
+                            .absolute()
+                            .left(px(0.))
+                            .top(px(8.))
+                            .bottom(px(8.))
+                            .w(px(2.))
+                            .rounded_full()
+                            .bg(rgb(d::ACCENT)),
+                    ),
+                d::TEXT,
+                d::ACCENT_TEXT,
             )
-            .when(active, |this| this.h(px(TAB_ACTIVE_HEIGHT)))
-            .when(!active, |this| this.h(px(TAB_IDLE_HEIGHT)));
-
-        if active {
-            tab = tab
-                .border_color(mix(skin::AQUA, skin::DEEP, 0.52))
-                .bg(tab_glass_bg())
-                .text_color(color(skin::INK))
-                .shadow(vec![
-                    shade(alpha(skin::AQUA, 0.38), 0., 0., 9., 0.),
-                    shade(alpha(skin::DEEP, 0.55), 0., 2., 3., -1.),
-                    shade(alpha(skin::PAPER, 0.50), 0., 1., 0., 0.),
-                ])
-                .child(
-                    // Live indicator strip on the leading edge.
-                    div()
-                        .absolute()
-                        .left(px(0.))
-                        .top(px(6.))
-                        .bottom(px(6.))
-                        .w(px(3.))
-                        .rounded_full()
-                        .bg(vgrad(mix(skin::LIME, skin::PAPER, 0.45), color(skin::LIME)))
-                        .shadow(vec![shade(alpha(skin::LIME, 0.65), 0., 0., 6., 0.)]),
-                )
-                .child(skin::led(skin::LIME))
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .flex_1()
-                        .min_w(px(0.))
-                        .gap(px(1.))
-                        .child(fixed_truncate_line(
-                            name,
-                            TAB_TEXT_WIDTH,
-                            ui_font,
-                            12.5,
-                            FontWeight::BOLD,
-                            15.,
-                            color(skin::INK),
-                        ))
-                        .child(fixed_truncate_line(
-                            meta.to_uppercase(),
-                            TAB_TEXT_WIDTH,
-                            mono,
-                            8.5,
-                            FontWeight::BOLD,
-                            11.,
-                            alpha(skin::INK, 0.74),
-                        )),
-                );
         } else {
-            tab = tab
-                .border_color(alpha(skin::AQUA, 0.24))
-                .bg(vgrad(
-                    mix(skin::LCD, skin::AQUA, 0.24),
-                    mix(skin::DEEP, skin::AQUA, 0.08),
-                ))
-                .text_color(color(skin::PAPER))
-                .hover(|style| {
-                    style
-                        .border_color(alpha(skin::AQUA, 0.72))
-                        .bg(vgrad(
-                            mix(skin::LCD, skin::AQUA, 0.40),
-                            mix(skin::DEEP, skin::AQUA, 0.20),
-                        ))
-                        .shadow(vec![shade(alpha(skin::AQUA, 0.22), 0., 0., 8., 0.)])
-                })
-                .active(|style| {
-                    style.bg(vgrad(
-                        mix(skin::LCD, skin::DEEP, 0.20),
-                        mix(skin::DEEP, skin::AQUA, 0.06),
-                    ))
-                })
-                .child(recessed_pip())
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .flex_1()
-                        .min_w(px(0.))
-                        .gap(px(1.))
-                        .child(fixed_truncate_line(
-                            name,
-                            TAB_TEXT_WIDTH,
-                            ui_font,
-                            12.,
-                            FontWeight::SEMIBOLD,
-                            15.,
-                            alpha(skin::PAPER, 0.95),
-                        ))
-                        .child(fixed_truncate_line(
-                            meta.to_uppercase(),
-                            TAB_TEXT_WIDTH,
-                            mono,
-                            8.5,
-                            FontWeight::BOLD,
-                            11.,
-                            color(skin::MUTED),
-                        )),
-                );
-        }
+            (
+                tab.bg(rgb(d::PANEL))
+                    .border_color(rgb(d::PANEL))
+                    .hover(|style| style.bg(rgb(d::HOVER)).border_color(rgb(d::HOVER)))
+                    .active(|style| style.bg(rgb(d::RAISED))),
+                d::SECONDARY,
+                d::TERTIARY,
+            )
+        };
 
-        tab.into_any_element()
+        tab.child(
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w(px(0.))
+                .gap(px(1.))
+                .child(fixed_truncate_line(
+                    name,
+                    TAB_TEXT_WIDTH,
+                    ui_font,
+                    12.,
+                    if active {
+                        FontWeight::SEMIBOLD
+                    } else {
+                        FontWeight::MEDIUM
+                    },
+                    16.,
+                    rgb(name_color),
+                ))
+                .child(fixed_truncate_line(
+                    meta,
+                    TAB_TEXT_WIDTH,
+                    mono,
+                    11.,
+                    FontWeight::MEDIUM,
+                    14.,
+                    rgb(meta_color),
+                )),
+        )
+        .into_any_element()
     }
 
     fn render_manage_strip(&self, cx: &mut Context<Self>) -> Div {
@@ -1342,106 +1341,98 @@ impl Rail {
             .as_ref()
             .map(|canvas| display_canvas_name(&canvas.name))
             .unwrap_or_else(|| "canvas".to_string());
+        let has_active = active.is_some();
+        let keys_free = self.dialog.is_none();
 
         // Rename
-        let mut rename = glass_key(
-            "aero-rail-rename",
-            "Rename",
-            KeyTone::Glass,
-            active.is_some(),
-            cx,
-        );
-        if active.is_some() {
+        let mut rename =
+            skin::icon_button("aero-rail-rename", UiIcon::Pencil, Tone::Quiet, has_active)
+                .rail_focus(has_active && keys_free);
+        if has_active {
             rename = rename
-                .rail_tip(self.dialog.is_none(), tip(format!("Rename “{name}”")))
+                .rail_tip(keys_free, tip(format!("Rename “{name}”")))
                 .on_click(cx.listener(|this, _: &ClickEvent, _window, cx| {
                     this.request_dialog(RailDialogRequest::RenameCanvas, cx)
                 }));
         } else {
-            rename = rename.rail_tip(self.dialog.is_none(), tip("No canvas to rename"));
+            rename = rename.rail_tip(keys_free, tip("No canvas to rename"));
         }
 
         // Duplicate
-        let mut duplicate = glass_key(
-            "aero-rail-duplicate",
-            "Duplicate",
-            KeyTone::Glass,
-            active.is_some(),
-            cx,
-        );
-        if active.is_some() {
+        let mut duplicate =
+            skin::icon_button("aero-rail-duplicate", UiIcon::Copy, Tone::Quiet, has_active)
+                .rail_focus(has_active && keys_free);
+        if has_active {
             duplicate = duplicate
                 .rail_tip(
-                    self.dialog.is_none(),
+                    keys_free,
                     tip(format!("Duplicate “{name}” into a new canvas")),
                 )
                 .on_click(cx.listener(|this, _: &ClickEvent, _window, cx| {
                     this.request_dialog(RailDialogRequest::DuplicateCanvas, cx)
                 }));
         } else {
-            duplicate = duplicate.rail_tip(self.dialog.is_none(), tip("No canvas to duplicate"));
+            duplicate = duplicate.rail_tip(keys_free, tip("No canvas to duplicate"));
         }
 
         // Delete: disabled while only one canvas exists so the last canvas
         // can never be wiped.
-        let can_delete = active.is_some() && count > 1;
-        let mut delete = glass_key(
-            "aero-rail-delete",
-            "Delete",
-            KeyTone::Danger,
-            can_delete,
-            cx,
-        );
+        let can_delete = has_active && count > 1;
+        let mut delete = danger_icon_key("aero-rail-delete", UiIcon::Trash, can_delete)
+            .rail_focus(can_delete && keys_free);
         if can_delete {
             delete = delete
-                .rail_tip(self.dialog.is_none(), tip(format!("Delete “{name}”…")))
+                .rail_tip(keys_free, tip(format!("Delete “{name}”…")))
                 .on_click(cx.listener(|this, _: &ClickEvent, _window, cx| {
                     this.request_dialog(RailDialogRequest::DeleteCanvas, cx)
                 }));
         } else {
             delete = delete.rail_tip(
-                self.dialog.is_none(),
+                keys_free,
                 tip("Keep at least one canvas — the last canvas can't be deleted"),
             );
         }
 
+        // No fixed height here: the three keys are full 28x28 hit targets, so
+        // the strip grows to 28px + its 6px top padding + the hairline.
         div()
             .flex_none()
             .w_full()
             .flex()
             .flex_row()
             .items_center()
-            .gap(px(3.))
-            .pt(px(4.))
+            .gap(px(2.))
+            .pt(px(6.))
             .border_t_1()
-            .border_color(alpha(skin::AQUA, 0.16))
+            .border_color(rgb(d::LINE_SUBTLE))
             .child(rename)
             .child(duplicate)
+            .child(div().flex_1())
             .child(delete)
     }
 
-    fn render_actions_bay(&self, cx: &mut Context<Self>) -> Div {
+    fn render_actions_bay(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let empty = self.actions.is_empty();
-        let pin = skin::button("aero-rail-pin", "+ Pin", Tone::Lime)
+        let keys_free = self.dialog.is_none();
+        let pin = compact_button("aero-rail-pin", UiIcon::Pin, "Pin", true)
+            .rail_focus(keys_free)
             .rail_tip(
-                self.dialog.is_none(),
+                keys_free,
                 tip("Pin this workflow or one Function as a reusable action"),
             )
             .on_click(cx.listener(|this, _: &ClickEvent, _window, cx| {
                 this.request_dialog(RailDialogRequest::PinAction, cx)
             }));
 
-        let mut bay = skin::well()
+        let mut bay = div()
             .w_full()
             .flex()
             .flex_col()
             .gap(px(4.))
-            .px(px(BAY_PAD))
-            .pt(px(BAY_PAD))
-            .pb(px(BAY_PAD))
+            .overflow_hidden()
             .when(empty, |this| this.flex_none())
-            .when(!empty, |this| this.flex_1().min_h_0())
-            .child(self.render_bay_header("ACTIONS", self.actions.len(), skin::LIME, pin, cx));
+            .when(!empty, |this| this.flex_1().min_h(px(0.)))
+            .child(self.render_bay_header("Actions", self.actions.len(), pin, None, cx));
 
         if empty {
             bay = bay.child(
@@ -1450,24 +1441,26 @@ impl Rail {
                     .w_full()
                     .flex()
                     .flex_col()
-                    .gap(px(2.))
-                    .px(px(5.))
-                    .pt(px(1.))
+                    .gap(px(3.))
+                    .px(px(2.))
+                    .pt(px(2.))
                     .pb(px(4.))
                     .child(
                         div()
-                            .text_size(px(11.5))
+                            .text_size(px(12.))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .line_height(px(15.))
-                            .text_color(alpha(skin::PAPER, 0.90))
+                            .line_height(px(16.))
+                            .text_color(rgb(d::SECONDARY))
                             .child("No pinned actions yet"),
                     )
                     .child(
                         div()
-                            .text_size(px(10.5))
-                            .line_height(px(14.5))
-                            .text_color(color(skin::MUTED))
-                            .child("Use + Pin to save this workflow or one Function for one-click runs."),
+                            .text_size(px(11.5))
+                            .line_height(px(16.))
+                            .text_color(rgb(d::TERTIARY))
+                            .child(
+                                "Use Pin to save this workflow or one Function for one-click runs.",
+                            ),
                     ),
             );
             return bay;
@@ -1476,8 +1469,8 @@ impl Rail {
         let mut list = div()
             .id("aero-rail-action-list")
             .relative()
-            .flex_1()
-            .min_h_0()
+            .flex_auto()
+            .min_h(px(0.))
             .w_full()
             .flex()
             .flex_col()
@@ -1487,12 +1480,9 @@ impl Rail {
             .track_scroll(&self.actions_scroll);
 
         for (index, action) in self.actions.iter().enumerate() {
-            list = list.child(self.render_action_row(index, action, cx));
+            list = list.child(self.render_action_row(index, action, window, cx));
         }
-        list = list.child(scroll_overlay(
-            &self.actions_scroll,
-            ScrollbarShow::Scrolling,
-        ));
+        list = list.child(scroll_overlay(&self.actions_scroll, ScrollbarShow::Always));
         bay.child(list)
     }
 
@@ -1500,6 +1490,7 @@ impl Rail {
         &self,
         index: usize,
         action: &ActionSummary,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let ui_font = cx.theme().font_family.clone();
@@ -1523,54 +1514,63 @@ impl Rail {
             format!("Run “{name}” — {scope} on “{canvas_label}” · {mode}").into()
         };
 
+        let keys_free = self.dialog.is_none();
         let run_id = action.id;
-        let run_key = skin::button(("aero-rail-run", index), "▸", Tone::Aqua)
-            .w(px(RUN_KEY_WIDTH))
-            .px(px(0.))
-            .rail_tip(self.dialog.is_none(), tip(format!("Run “{name}”")))
+        let run_key = run_key(("aero-rail-run", index), action.build, missing)
+            .rail_focus(keys_free)
+            .rail_tip(keys_free, tip(format!("Run “{name}”")))
             .on_click(
                 cx.listener(move |this, _: &ClickEvent, _window, cx| this.run_action(run_id, cx)),
             );
 
         let unpin_id = action.id;
-        let unpin =
-            div()
-                .id(("aero-rail-unpin", index))
-                .flex_none()
-                .w(px(UNPIN_WIDTH))
-                .h(px(28.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(4.))
-                .cursor_pointer()
-                .font_family(mono.clone())
-                .text_size(px(13.))
-                .font_weight(FontWeight::BOLD)
-                .text_color(alpha(skin::MUTED, 0.95))
-                .hover(|style| {
-                    style
-                        .bg(alpha(DANGER_RED, 0.55))
-                        .text_color(color(0xFFF2EF))
-                })
-                .active(|style| style.bg(alpha(DANGER_RED, 0.72)))
-                .rail_tip(
-                    self.dialog.is_none(),
-                    tip(format!("Unpin “{name}” from the action list")),
-                )
-                .on_click(cx.listener(move |this, _: &ClickEvent, _window, cx| {
-                    this.unpin_action(unpin_id, cx)
-                }))
-                .child("×");
-
-        let mode_color: (Hsla, Hsla, Hsla) = if action.build {
-            (color(WARN_ON_DARK), alpha(WARN, 0.12), alpha(WARN, 0.52))
-        } else {
-            (
-                mix(skin::AQUA, skin::PAPER, 0.30),
-                alpha(skin::AQUA, 0.13),
-                alpha(skin::AQUA, 0.44),
+        let unpin = danger_icon_key(("aero-rail-unpin", index), UiIcon::Unpin, true)
+            .rail_focus(keys_free)
+            .rail_tip(
+                keys_free,
+                tip(format!("Unpin “{name}” from the action list")),
             )
+            .on_click(cx.listener(move |this, _: &ClickEvent, _window, cx| {
+                this.unpin_action(unpin_id, cx)
+            }));
+
+        let mode_color = if action.build { d::WARNING } else { d::ACCENT };
+        let mode_text_color = if action.build {
+            d::WARNING
+        } else {
+            d::ACCENT_TEXT
+        };
+        // Measure the real mono badge and give the label the exact remaining
+        // budget, rather than reserving fixed Ask/Build columns that hard-clip
+        // "Linkboard" on Build rows.
+        let mode_text_width = f32::from(measure_text(
+            window,
+            cx,
+            mode,
+            11.0,
+            FontWeight::SEMIBOLD,
+            true,
+        ))
+        .ceil();
+        let mode_badge_width = ACTION_MODE_LEAD_WIDTH + mode_text_width;
+        let meta_label_width = (ACTION_TEXT_WIDTH - ACTION_META_GAP - mode_badge_width)
+            .floor()
+            .max(0.0);
+        let meta_label = elide_text(
+            window,
+            cx,
+            &action_meta_label(missing, &canvas_label),
+            px(meta_label_width),
+            11.0,
+            FontWeight::MEDIUM,
+            true,
+        );
+        let meta_color = if missing {
+            d::DANGER
+        } else if on_active {
+            d::SECONDARY
+        } else {
+            d::TERTIARY
         };
 
         div()
@@ -1585,15 +1585,11 @@ impl Rail {
             .flex_row()
             .items_center()
             .gap(px(ACTION_GAP))
-            .rounded(px(5.))
+            .rounded(px(d::RADIUS_CONTROL))
             .border_1()
-            .border_color(alpha(skin::AQUA, 0.16))
-            .bg(vgrad(alpha(skin::PAPER, 0.075), alpha(skin::PAPER, 0.02)))
-            .hover(|style| {
-                style
-                    .border_color(alpha(skin::AQUA, 0.52))
-                    .bg(vgrad(alpha(skin::AQUA, 0.16), alpha(skin::AQUA, 0.04)))
-            })
+            .border_color(rgb(d::PANEL))
+            .bg(rgb(d::PANEL))
+            .hover(|style| style.border_color(rgb(d::HOVER)).bg(rgb(d::HOVER)))
             .child(run_key)
             .child(
                 div()
@@ -1608,11 +1604,11 @@ impl Rail {
                         ui_font,
                         12.,
                         FontWeight::SEMIBOLD,
-                        15.,
+                        16.,
                         if missing {
-                            color(ALERT_ON_DARK)
+                            rgb(d::DANGER)
                         } else {
-                            color(skin::PAPER)
+                            rgb(d::TEXT)
                         },
                     ))
                     .child(
@@ -1620,41 +1616,40 @@ impl Rail {
                             .flex()
                             .flex_row()
                             .items_center()
-                            .gap(px(4.))
+                            .gap(px(ACTION_META_GAP))
                             .w(px(ACTION_TEXT_WIDTH))
                             .child(fixed_truncate_line(
-                                action_meta_label(missing, &canvas_label),
-                                ACTION_TEXT_WIDTH - 4.0 - META_CHIP_WIDTH,
+                                meta_label,
+                                meta_label_width,
                                 mono.clone(),
-                                8.5,
-                                FontWeight::BOLD,
                                 11.,
-                                if missing {
-                                    color(ALERT_ON_DARK)
-                                } else if on_active {
-                                    alpha(skin::AQUA, 0.92)
-                                } else {
-                                    color(skin::MUTED)
-                                },
+                                FontWeight::MEDIUM,
+                                14.,
+                                rgb(meta_color),
                             ))
                             .child(
                                 div()
                                     .flex_none()
-                                    .w(px(META_CHIP_WIDTH))
-                                    .h(px(14.))
                                     .flex()
+                                    .flex_row()
                                     .items_center()
-                                    .justify_center()
-                                    .rounded(px(3.))
-                                    .border_1()
-                                    .border_color(mode_color.2)
-                                    .bg(mode_color.1)
-                                    .font_family(mono)
-                                    .text_size(px(8.))
-                                    .font_weight(FontWeight::BOLD)
-                                    .line_height(px(10.))
-                                    .text_color(mode_color.0)
-                                    .child(if action.build { "BUILD" } else { "ASK" }),
+                                    .gap(px(3.))
+                                    .child(
+                                        div()
+                                            .flex_none()
+                                            .size(px(5.))
+                                            .rounded_full()
+                                            .bg(rgb(mode_color)),
+                                    )
+                                    .child(
+                                        div()
+                                            .font_family(mono)
+                                            .text_size(px(11.))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .line_height(px(14.))
+                                            .text_color(rgb(mode_text_color))
+                                            .child(if action.build { "Build" } else { "Ask" }),
+                                    ),
                             ),
                     ),
             )
@@ -1662,10 +1657,10 @@ impl Rail {
             .into_any_element()
     }
 
-    fn render_expanded(&self, cx: &mut Context<Self>) -> Div {
+    fn render_expanded(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         skin::panel()
             .flex_1()
-            .min_h_0()
+            .min_h(px(0.))
             .w_full()
             .flex()
             .flex_col()
@@ -1675,15 +1670,20 @@ impl Rail {
                     .flex()
                     .flex_col()
                     .flex_1()
-                    .min_h_0()
+                    .min_h(px(0.))
                     .w_full()
-                    .gap(px(5.))
                     .px(px(BODY_PAD))
-                    .pt(px(BODY_PAD))
-                    .pb(px(BODY_PAD))
-                    .child(self.render_cap(false, cx))
+                    .py(px(BODY_PAD))
                     .child(self.render_canvas_bay(cx))
-                    .child(self.render_actions_bay(cx)),
+                    .child(
+                        div()
+                            .flex_none()
+                            .w_full()
+                            .h(px(1.))
+                            .my(px(8.))
+                            .bg(rgb(d::LINE_SUBTLE)),
+                    )
+                    .child(self.render_actions_bay(window, cx)),
             )
     }
 
@@ -1693,58 +1693,102 @@ impl Rail {
 
     fn render_collapsed(&self, cx: &mut Context<Self>) -> Div {
         let active_index = self.active_index();
-        let mono = cx.theme().mono_font_family.clone();
+        let has_actions = !self.actions.is_empty();
+        let keys_free = self.dialog.is_none();
 
-        let mut list = div()
+        let expand = skin::icon_button("aero-rail-expand", UiIcon::PanelLeft, Tone::Quiet, true)
+            .rail_focus(keys_free)
+            .rail_tip(keys_free, tip("Expand the canvas rail"))
+            .on_click(cx.listener(|this, _: &ClickEvent, _window, cx| this.toggle_collapsed(cx)));
+
+        // Canvas tiles and action run keys are separate bounded scrollers in
+        // the collapsed rail too: with many canvases the action keys keep
+        // visible space below instead of disappearing past the last tile.
+        let mut canvases = div()
             .id("aero-rail-collapsed-list")
             .relative()
-            .flex_1()
-            .min_h_0()
+            .min_h(px(0.))
             .w_full()
             .flex()
             .flex_col()
             .items_center()
             .gap(px(4.))
-            .pb(px(2.))
             .overflow_y_scroll()
-            .track_scroll(&self.collapsed_scroll);
+            .track_scroll(&self.collapsed_scroll)
+            .when(has_actions, |this| {
+                this.flex_initial()
+                    .max_h(relative(COLLAPSED_CANVAS_MAX_FRACTION))
+            })
+            .when(!has_actions, |this| this.flex_1());
 
         for (index, canvas) in self.canvases.iter().enumerate() {
-            list = list.child(self.render_mini_tab(index, canvas, active_index == Some(index), cx));
+            canvases = canvases.child(self.render_mini_tab(
+                index,
+                canvas,
+                active_index == Some(index),
+                cx,
+            ));
         }
 
         // Compact add key.
-        list = list.child(
-            mini_key("aero-rail-mini-add", "+", MiniTone::Add, &mono)
+        canvases = canvases.child(
+            skin::icon_button("aero-rail-mini-add", UiIcon::Plus, Tone::Secondary, true)
+                .rail_focus(keys_free)
                 .w(px(MINI_TAB_SIZE))
                 .h(px(MINI_RUN_HEIGHT))
-                .rail_tip(self.dialog.is_none(), tip("New canvas"))
+                .rail_tip(keys_free, tip("New canvas"))
                 .on_click(cx.listener(|this, _: &ClickEvent, _window, cx| {
                     this.request_dialog(RailDialogRequest::CreateCanvas, cx)
                 })),
         );
-
-        if !self.actions.is_empty() {
-            list = list.child(
-                div()
-                    .flex_none()
-                    .w(px(22.))
-                    .h(px(1.))
-                    .my(px(1.))
-                    .bg(alpha(skin::PAPER, 0.20)),
-            );
-            for (index, action) in self.actions.iter().enumerate() {
-                list = list.child(self.render_mini_action(index, action, &mono, cx));
-            }
-        }
-        list = list.child(scroll_overlay(
+        canvases = canvases.child(scroll_overlay(
             &self.collapsed_scroll,
-            ScrollbarShow::Scrolling,
+            ScrollbarShow::Always,
         ));
+
+        let mut body = div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h(px(0.))
+            .w_full()
+            .gap(px(4.))
+            .child(canvases);
+        if has_actions {
+            let mut actions = div()
+                .id("aero-rail-collapsed-actions")
+                .relative()
+                .flex_1()
+                .min_h(px(0.))
+                .w_full()
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap(px(4.))
+                .overflow_y_scroll()
+                .track_scroll(&self.collapsed_actions_scroll);
+            for (index, action) in self.actions.iter().enumerate() {
+                actions = actions.child(self.render_mini_action(index, action, cx));
+            }
+            actions = actions.child(scroll_overlay(
+                &self.collapsed_actions_scroll,
+                ScrollbarShow::Always,
+            ));
+            body = body
+                .child(
+                    div()
+                        .flex_none()
+                        .w_full()
+                        .flex()
+                        .justify_center()
+                        .child(div().w(px(20.)).h(px(1.)).bg(rgb(d::LINE_SUBTLE))),
+                )
+                .child(actions);
+        }
 
         skin::panel()
             .flex_1()
-            .min_h_0()
+            .min_h(px(0.))
             .w_full()
             .flex()
             .flex_col()
@@ -1754,14 +1798,31 @@ impl Rail {
                     .flex()
                     .flex_col()
                     .flex_1()
-                    .min_h_0()
+                    .min_h(px(0.))
                     .w_full()
-                    .gap(px(4.))
-                    .px(px(3.))
-                    .pt(px(4.))
-                    .pb(px(3.))
-                    .child(self.render_cap(true, cx))
-                    .child(list),
+                    .px(px(5.))
+                    .pt(px(6.))
+                    .pb(px(6.))
+                    .child(
+                        div()
+                            .flex_none()
+                            .w_full()
+                            .h(px(30.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(expand),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
+                            .w_full()
+                            .flex()
+                            .justify_center()
+                            .my(px(4.))
+                            .child(div().w(px(20.)).h(px(1.)).bg(rgb(d::LINE_SUBTLE))),
+                    )
+                    .child(body),
             )
     }
 
@@ -1787,71 +1848,67 @@ impl Rail {
         .into();
         let id = canvas.id;
 
-        let mut tile = div()
+        let tile = div()
             .id(("aero-rail-mini-tab", index))
+            .rail_focus(self.dialog.is_none())
             .relative()
             .flex_none()
             .size(px(MINI_TAB_SIZE))
             .flex()
             .items_center()
             .justify_center()
-            .rounded(px(6.))
+            .rounded(px(d::RADIUS_CONTROL))
             .border_1()
-            .font_family(mono)
-            .text_size(px(12.))
-            .font_weight(FontWeight::BOLD)
-            .line_height(px(14.))
             .cursor_pointer()
+            .font_family(mono)
+            .text_size(px(11.5))
+            .font_weight(FontWeight::SEMIBOLD)
+            .line_height(px(14.))
+            .focus(|style| {
+                style
+                    .border_color(rgb(d::FOCUS))
+                    .shadow(vec![ring_shadow(d::FOCUS, 0.28, 2.)])
+            })
             .rail_tip(self.dialog.is_none(), tip(tooltip_text))
             .on_click(
                 cx.listener(move |this, _: &ClickEvent, _window, cx| this.select_canvas(id, cx)),
-            )
-            .child(format!("{}", index + 1));
+            );
 
-        if active {
-            tile = tile
-                .border_color(mix(skin::AQUA, skin::DEEP, 0.52))
-                .bg(tab_glass_bg())
-                .text_color(color(skin::INK))
-                .shadow(vec![
-                    shade(alpha(skin::AQUA, 0.38), 0., 0., 9., 0.),
-                    shade(alpha(skin::DEEP, 0.55), 0., 2., 3., -1.),
-                    shade(alpha(skin::PAPER, 0.50), 0., 1., 0., 0.),
-                ])
+        let tile = if active {
+            tile.bg(rgb(d::SELECTED))
+                .border_color(rgb(d::ACCENT_BORDER))
+                .text_color(rgb(d::ACCENT_TEXT))
+                .hover(|style| style.border_color(rgb(d::ACCENT)))
+                .active(|style| style.bg(rgb(d::SELECTED_PRESSED)))
                 .child(
                     div()
                         .absolute()
                         .left(px(0.))
-                        .top(px(6.))
-                        .bottom(px(6.))
-                        .w(px(2.5))
+                        .top(px(7.))
+                        .bottom(px(7.))
+                        .w(px(2.))
                         .rounded_full()
-                        .bg(vgrad(mix(skin::LIME, skin::PAPER, 0.45), color(skin::LIME)))
-                        .shadow(vec![shade(alpha(skin::LIME, 0.65), 0., 0., 6., 0.)]),
-                );
+                        .bg(rgb(d::ACCENT)),
+                )
         } else {
-            tile = tile
-                .border_color(alpha(skin::AQUA, 0.24))
-                .bg(vgrad(
-                    mix(skin::LCD, skin::AQUA, 0.24),
-                    mix(skin::DEEP, skin::AQUA, 0.08),
-                ))
-                .text_color(alpha(skin::PAPER, 0.95))
+            tile.bg(rgb(d::PANEL))
+                .border_color(rgb(d::LINE_SUBTLE))
+                .text_color(rgb(d::SECONDARY))
                 .hover(|style| {
-                    style.border_color(alpha(skin::AQUA, 0.72)).bg(vgrad(
-                        mix(skin::LCD, skin::AQUA, 0.40),
-                        mix(skin::DEEP, skin::AQUA, 0.20),
-                    ))
-                });
-        }
-        tile.into_any_element()
+                    style
+                        .bg(rgb(d::HOVER))
+                        .border_color(rgb(d::LINE_STRONG))
+                        .text_color(rgb(d::TEXT))
+                })
+                .active(|style| style.bg(rgb(d::RAISED)))
+        };
+        tile.child(format!("{}", index + 1)).into_any_element()
     }
 
     fn render_mini_action(
         &self,
         index: usize,
         action: &ActionSummary,
-        mono: &SharedString,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let name = display_action_name(&action.name);
@@ -1876,13 +1933,9 @@ impl Rail {
             format!("Run “{name}” — {scope} on “{canvas_label}” · {mode}").into()
         };
         let id = action.id;
-        let tone = if action.build {
-            MiniTone::Build
-        } else {
-            MiniTone::Run
-        };
 
-        mini_key(("aero-rail-mini-run", index), "▸", tone, mono)
+        run_key(("aero-rail-mini-run", index), action.build, missing)
+            .rail_focus(self.dialog.is_none())
             .w(px(MINI_TAB_SIZE))
             .h(px(MINI_RUN_HEIGHT))
             .rail_tip(self.dialog.is_none(), tip(tooltip_text))
@@ -1899,26 +1952,24 @@ impl Rail {
     /// (long names, many Functions, Build's longer warning) gets extra room;
     /// shorter windows clamp via `max_h` and the body scrolls.
     fn dialog_card_height(&self, dialog: &Dialog) -> f32 {
-        // Chrome outside the body: panel frame (12) + header (36) + footer (48).
-        const CHROME: f32 = 96.0;
+        // Chrome outside the body: header (48) + footer (56).
+        const CHROME: f32 = 104.0;
         let body = match dialog {
-            Dialog::CreateCanvas { .. } => 102.0,
-            Dialog::RenameCanvas { .. } => 118.0,
-            Dialog::DuplicateCanvas { .. } => 142.0,
-            Dialog::ConfirmDelete { .. } => 224.0,
+            Dialog::CreateCanvas { .. } => 116.0,
+            Dialog::RenameCanvas { .. } => 148.0,
+            Dialog::DuplicateCanvas { .. } => 184.0,
+            Dialog::ConfirmDelete { .. } => 264.0,
             Dialog::PinAction(pin) => {
-                // Scope + name + access + {{name}} hint blocks, with a little
-                // slack for wrapped notes and the longer Build warning.
-                let mut body = if pin.build { 372.0 } else { 354.0 };
+                let mut body = if pin.build { 508.0 } else { 480.0 };
                 if let PinScope::Function(_) = pin.scope {
                     let count = self.functions.len();
-                    let rows = count.min(4) as f32;
                     let list_height = if count == 0 {
-                        46.0
+                        48.0
                     } else {
-                        (rows * 30.0 + (rows - 1.0) * 3.0).min(122.0)
+                        let rows = count.min(4) as f32;
+                        (rows * 32.0 + (rows - 1.0) * 4.0).min(134.0)
                     };
-                    body += 6.0 + list_height;
+                    body += 8.0 + list_height;
                 }
                 body
             }
@@ -1935,12 +1986,12 @@ impl Rail {
         let Some(dialog) = self.dialog.as_ref() else {
             return div().into_any_element();
         };
-        let (title, accent, width): (&'static str, u32, f32) = match dialog {
-            Dialog::CreateCanvas { .. } => ("New canvas", skin::AQUA, 384.),
-            Dialog::RenameCanvas { .. } => ("Rename canvas", skin::AQUA, 384.),
-            Dialog::DuplicateCanvas { .. } => ("Duplicate canvas", skin::AQUA, 400.),
-            Dialog::PinAction(_) => ("Pin action", skin::LIME, 440.),
-            Dialog::ConfirmDelete { .. } => ("Delete canvas?", DANGER_LED, 420.),
+        let (title, dot_hex, width): (&'static str, u32, f32) = match dialog {
+            Dialog::CreateCanvas { .. } => ("New canvas", d::ACCENT, 440.),
+            Dialog::RenameCanvas { .. } => ("Rename canvas", d::ACCENT, 440.),
+            Dialog::DuplicateCanvas { .. } => ("Duplicate canvas", d::ACCENT, 440.),
+            Dialog::PinAction(_) => ("Pin action", d::ACCENT, 520.),
+            Dialog::ConfirmDelete { .. } => ("Delete canvas?", d::DANGER, 480.),
         };
         let height = self.dialog_card_height(dialog);
 
@@ -1952,39 +2003,35 @@ impl Rail {
             .flex()
             .items_center()
             .justify_center()
-            .p(px(16.))
-            .bg(alpha(0x020A10, 0.68))
+            .p(px(12.))
+            .bg(alpha(0x040608, 0.72))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_scroll_wheel(|_, _, cx| cx.stop_propagation());
 
-        let card = skin::panel()
+        let card = div()
+            .track_focus(&self.dialog_focus)
             .relative()
             .flex()
             .flex_col()
             .w(px(width))
+            .max_w(viewport.width - px(24.))
             .h(px(height))
-            .max_w(relative(0.96))
-            .max_h(viewport.height - px(40.0))
-            .p(px(5.))
-            .rounded(px(10.))
+            .max_h(viewport.height - px(48.))
+            .rounded(px(d::RADIUS_MODAL))
+            .bg(rgb(d::OVERLAY))
+            .border_1()
+            .border_color(rgb(DIALOG_BORDER))
+            .overflow_hidden()
+            .shadow(vec![shade(alpha(0x000000, 0.48), 0., 18., 48., 0.)])
             .occlude()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_action(
                 cx.listener(|this, _: &InputEscape, window, cx| this.cancel_dialog(window, cx)),
             )
             .on_key_down(cx.listener(Self::on_dialog_key_down))
-            .child(
-                skin::well()
-                    .w_full()
-                    .flex_1()
-                    .min_h_0()
-                    .flex()
-                    .flex_col()
-                    .overflow_hidden()
-                    .child(self.render_dialog_header(title, accent, cx))
-                    .child(self.render_dialog_body(dialog, window, cx))
-                    .child(self.render_dialog_footer(dialog, cx)),
-            );
+            .child(self.render_dialog_header(title, dot_hex, cx))
+            .child(self.render_dialog_body(dialog, window, cx))
+            .child(self.render_dialog_footer(dialog, cx));
 
         scrim.child(card).into_any_element()
     }
@@ -1992,60 +2039,40 @@ impl Rail {
     fn render_dialog_header(
         &self,
         title: &'static str,
-        accent: u32,
+        dot_hex: u32,
         cx: &mut Context<Self>,
     ) -> Div {
-        let mono = cx.theme().mono_font_family.clone();
         div()
             .flex_none()
-            .h(px(36.))
+            .h(px(48.))
             .w_full()
-            .px(px(10.))
+            .px(px(16.))
             .flex()
             .flex_row()
             .items_center()
-            .gap(px(7.))
+            .gap(px(10.))
             .border_b_1()
-            .border_color(alpha(skin::AQUA, 0.18))
-            .bg(vgrad(alpha(skin::AQUA, 0.16), alpha(skin::AQUA, 0.02)))
-            .child(skin::led(accent))
+            .border_color(rgb(d::LINE_SUBTLE))
+            .child(skin::led(dot_hex))
             .child(
                 div()
                     .flex_1()
                     .min_w(px(0.))
                     .truncate()
-                    .font_family(mono)
-                    .text_size(px(11.))
-                    .font_weight(FontWeight::BOLD)
-                    .line_height(px(14.))
-                    .text_color(color(skin::PAPER))
-                    .child(title.to_uppercase()),
+                    .font_family(cx.theme().font_family.clone())
+                    .text_size(px(14.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .line_height(px(19.))
+                    .text_color(rgb(d::TEXT))
+                    .child(title),
             )
             .child(
-                div()
-                    .id("aero-rail-dialog-close")
-                    .flex_none()
-                    .size(px(24.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded(px(4.))
-                    .cursor_pointer()
-                    .font_family(cx.theme().mono_font_family.clone())
-                    .text_size(px(14.))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(color(skin::MUTED))
-                    .hover(|style| {
-                        style
-                            .bg(alpha(skin::PAPER, 0.12))
-                            .text_color(color(skin::PAPER))
-                    })
-                    .active(|style| style.bg(alpha(skin::DEEP, 0.7)))
-                    .rail_tip(self.dialog.is_none(), tip("Close (Esc)"))
+                skin::icon_button("aero-rail-dialog-close", UiIcon::Close, Tone::Quiet, true)
+                    .track_focus(&self.dialog_close_focus)
+                    .tooltip(tip("Close (Esc)"))
                     .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                         this.cancel_dialog(window, cx)
-                    }))
-                    .child("×"),
+                    })),
             )
     }
 
@@ -2100,49 +2127,20 @@ impl Rail {
             } => self.render_delete_form(*canvas_id, name, cx),
         };
 
-        let mut content = div().flex().flex_col().gap(px(9.)).p(px(12.)).child(inner);
-        if !dialog.is_text_form() {
-            // The delete confirmation has no visible text field, but keeping
-            // the name input mounted (at 1px, transparent) gives the dialog a
-            // real focused "Input" context: Escape propagates as InputEscape
-            // and Enter bubbles through the card's key listener, while typed
-            // characters land harmlessly in a field that is reset on every
-            // open.
-            content = content.child(
-                div()
-                    .absolute()
-                    .top(px(0.))
-                    .left(px(0.))
-                    .w(px(1.))
-                    .h(px(1.))
-                    .overflow_hidden()
-                    .opacity(0.0)
-                    .child(
-                        Input::new(&self.dialog_input)
-                            .appearance(false)
-                            .bordered(false)
-                            .focus_bordered(false)
-                            .cleanable(false)
-                            .w(px(1.))
-                            .h(px(1.))
-                            .px(px(0.)),
-                    ),
-            );
-        }
+        let content = div().flex().flex_col().gap(px(10.)).p(px(16.)).child(inner);
 
+        // No hidden input is mounted for ConfirmDelete: Cancel owns initial
+        // focus and the only tab stops in the card are its visible controls.
         div()
             .id("aero-rail-dialog-body")
             .relative()
             .flex_1()
-            .min_h_0()
+            .min_h(px(0.))
             .w_full()
             .overflow_y_scroll()
             .track_scroll(&self.dialog_scroll)
             .child(content)
-            .child(scroll_overlay(
-                &self.dialog_scroll,
-                ScrollbarShow::Scrolling,
-            ))
+            .child(scroll_overlay(&self.dialog_scroll, ScrollbarShow::Always))
             .into_any_element()
     }
 
@@ -2153,15 +2151,17 @@ impl Rail {
         hint: &'static str,
         error: Option<&str>,
         window: &Window,
-        cx: &App,
+        cx: &mut Context<Self>,
     ) -> Div {
-        let mut form = div().flex().flex_col().gap(px(6.)).w_full();
+        let mut form = div().flex().flex_col().gap(px(8.)).w_full();
         if let Some(intro) = intro {
             form = form.child(
                 div()
-                    .text_size(px(12.))
-                    .line_height(px(17.5))
-                    .text_color(alpha(skin::PAPER, 0.90))
+                    .w_full()
+                    .font_family(cx.theme().font_family.clone())
+                    .text_size(px(12.5))
+                    .line_height(px(18.))
+                    .text_color(rgb(d::SECONDARY))
                     .child(intro),
             );
         }
@@ -2176,123 +2176,131 @@ impl Rail {
     }
 
     fn render_dialog_footer(&self, dialog: &Dialog, cx: &mut Context<Self>) -> Div {
-        let (hint, hint_color, primary, tone): (String, Hsla, &'static str, Tone) = match dialog {
-            Dialog::CreateCanvas { .. } => (
-                "Enter creates · Esc cancels".to_string(),
-                color(skin::MUTED),
-                "Create canvas",
-                Tone::Aqua,
-            ),
-            Dialog::RenameCanvas { .. } => (
-                "Enter saves · Esc cancels".to_string(),
-                color(skin::MUTED),
-                "Save name",
-                Tone::Aqua,
-            ),
-            Dialog::DuplicateCanvas { .. } => (
-                "Enter duplicates · Esc cancels".to_string(),
-                color(skin::MUTED),
-                "Duplicate",
-                Tone::Aqua,
-            ),
-            Dialog::PinAction(pin) => (
-                if pin.build {
-                    "Enter pins with Build · Esc cancels".to_string()
-                } else {
-                    "Enter pins with Ask · Esc cancels".to_string()
-                },
-                if pin.build {
-                    color(WARN_ON_DARK)
-                } else {
-                    color(skin::MUTED)
-                },
-                "Pin action",
-                Tone::Aqua,
-            ),
-            Dialog::ConfirmDelete { .. } => (
-                "This can't be undone.".to_string(),
-                color(ALERT_ON_DARK),
-                "Delete canvas",
-                Tone::Danger,
-            ),
-        };
+        let (hint, hint_color, primary, tone): (&'static str, u32, &'static str, Tone) =
+            match dialog {
+                Dialog::CreateCanvas { .. } => (
+                    "Enter creates · Esc cancels",
+                    d::TERTIARY,
+                    "Create canvas",
+                    Tone::Primary,
+                ),
+                Dialog::RenameCanvas { .. } => (
+                    "Enter saves · Esc cancels",
+                    d::TERTIARY,
+                    "Save name",
+                    Tone::Primary,
+                ),
+                Dialog::DuplicateCanvas { .. } => (
+                    "Enter duplicates · Esc cancels",
+                    d::TERTIARY,
+                    "Duplicate",
+                    Tone::Primary,
+                ),
+                Dialog::PinAction(pin) => (
+                    if pin.build {
+                        "Enter pins with Build · Esc cancels"
+                    } else {
+                        "Enter pins with Ask · Esc cancels"
+                    },
+                    if pin.build { d::WARNING } else { d::TERTIARY },
+                    "Pin action",
+                    Tone::Primary,
+                ),
+                Dialog::ConfirmDelete { .. } => (
+                    "This can't be undone.",
+                    d::DANGER,
+                    "Delete canvas",
+                    Tone::Destructive,
+                ),
+            };
         let mono = cx.theme().mono_font_family.clone();
 
         div()
             .flex_none()
             .w_full()
-            .h(px(48.))
-            .px(px(10.))
+            .h(px(56.))
+            .px(px(16.))
             .flex()
             .flex_row()
             .items_center()
-            .gap(px(6.))
+            .gap(px(8.))
             .border_t_1()
-            .border_color(alpha(skin::AQUA, 0.18))
-            .bg(alpha(skin::DEEP, 0.45))
+            .border_color(rgb(d::LINE_SUBTLE))
+            .bg(rgb(DIALOG_FOOTER))
             .child(
                 div()
                     .flex_1()
                     .min_w(px(0.))
                     .truncate()
                     .font_family(mono)
-                    .text_size(px(8.7))
+                    .text_size(px(11.))
                     .font_weight(FontWeight::MEDIUM)
-                    .line_height(px(11.))
-                    .text_color(hint_color)
+                    .line_height(px(15.))
+                    .text_color(rgb(hint_color))
                     .child(hint),
             )
             .child(
-                skin::button("aero-rail-dialog-cancel", "Cancel", Tone::Silver).on_click(
-                    cx.listener(|this, _: &ClickEvent, window, cx| this.cancel_dialog(window, cx)),
-                ),
+                skin::button("aero-rail-dialog-cancel", "Cancel", Tone::Secondary)
+                    .track_focus(&self.dialog_cancel_focus)
+                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                        this.cancel_dialog(window, cx)
+                    })),
             )
             .child(
-                skin::button("aero-rail-dialog-submit", primary, tone).on_click(
-                    cx.listener(|this, _: &ClickEvent, window, cx| this.submit_dialog(window, cx)),
-                ),
+                skin::button("aero-rail-dialog-submit", primary, tone)
+                    .track_focus(&self.dialog_submit_focus)
+                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                        this.submit_dialog(window, cx)
+                    })),
             )
     }
 
-    fn dialog_text_field(&self, window: &Window, invalid: bool, cx: &App) -> Div {
+    fn dialog_text_field(&self, window: &Window, invalid: bool, cx: &mut Context<Self>) -> Div {
         let focused = self.dialog_input.focus_handle(cx).is_focused(window);
         let border = if invalid {
-            color(ALERT_BORDER)
+            d::DANGER
         } else if focused {
-            color(skin::AQUA)
+            d::ACCENT_FILL
         } else {
-            alpha(skin::EDGE, 0.95)
+            d::LINE
         };
         let ui_font = cx.theme().font_family.clone();
-
-        div()
+        let mut field = div()
             .w_full()
             .h(px(32.))
             .flex()
             .items_center()
-            .rounded(px(6.))
+            .rounded(px(d::RADIUS_CONTROL))
             .border_1()
-            .border_color(border)
-            .bg(color(skin::DEEP))
-            .shadow(if focused {
-                vec![shade(alpha(skin::AQUA, 0.30), 0., 0., 8., 0.)]
-            } else {
-                vec![]
-            })
+            .border_color(rgb(border))
+            .bg(rgb(d::SUNKEN))
             .overflow_hidden()
-            .child(
-                Input::new(&self.dialog_input)
-                    .appearance(false)
-                    .bordered(false)
-                    .focus_bordered(false)
-                    .cleanable(false)
-                    .w_full()
-                    .h(px(30.))
-                    .px(px(8.))
-                    .text_size(px(13.))
-                    .font_family(ui_font)
-                    .text_color(color(skin::PAPER)),
-            )
+            .hover(|style| {
+                style.border_color(rgb(if invalid {
+                    d::DANGER
+                } else if focused {
+                    d::ACCENT_FILL
+                } else {
+                    d::LINE_STRONG
+                }))
+            })
+            .on_key_up(cx.listener(Self::on_dialog_text_key_up));
+        if focused {
+            field = field.shadow(vec![ring_shadow(d::FOCUS, 0.28, 2.)]);
+        }
+        field.child(
+            Input::new(&self.dialog_input)
+                .appearance(false)
+                .bordered(false)
+                .focus_bordered(false)
+                .cleanable(false)
+                .w_full()
+                .h(px(30.))
+                .px(px(10.))
+                .text_size(px(13.))
+                .font_family(ui_font)
+                .text_color(rgb(d::TEXT)),
+        )
     }
 
     fn render_pin_form(&self, pin: &PinState, window: &Window, cx: &mut Context<Self>) -> Div {
@@ -2304,81 +2312,79 @@ impl Rail {
         let whole_selected = pin.scope == PinScope::Whole;
 
         // ---- Scope ---------------------------------------------------------
+        let whole_card = radio_card(
+            "aero-rail-pin-whole",
+            whole_selected,
+            true,
+            "Whole canvas",
+            "Every node on the canvas",
+            false,
+        )
+        .rail_focus(true)
+        .tooltip(tip("Run every node on the active canvas"))
+        .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+            this.set_pin_scope(PinScope::Whole, window, cx)
+        }));
+        let function_card = radio_card(
+            "aero-rail-pin-function",
+            !whole_selected,
+            has_functions,
+            "One Function",
+            "Function + its prerequisites",
+            false,
+        );
+        let function_card = if has_functions {
+            function_card
+                .rail_focus(true)
+                .tooltip(tip("Run one Function plus the nodes wired into it"))
+                .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                    let target = match this.dialog.as_ref() {
+                        Some(Dialog::PinAction(current)) => match current.scope {
+                            PinScope::Function(id) => PinScope::Function(id),
+                            PinScope::Whole => match this.functions.first() {
+                                Some(function) => PinScope::Function(function.id),
+                                None => return,
+                            },
+                        },
+                        _ => return,
+                    };
+                    this.set_pin_scope(target, window, cx);
+                }))
+        } else {
+            function_card.tooltip(tip("No Function nodes on the active canvas yet"))
+        };
         let scope_keys = div()
             .flex()
             .flex_row()
-            .gap(px(6.))
+            .gap(px(8.))
             .w_full()
-            .child(
-                skin::button(
-                    "aero-rail-pin-whole",
-                    "Whole canvas",
-                    if whole_selected {
-                        Tone::Active
-                    } else {
-                        Tone::Dark
-                    },
-                )
-                .flex_1()
-                .rail_tip(
-                    self.dialog.is_none(),
-                    tip("Run every node on the active canvas"),
-                )
-                .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                    this.set_pin_scope(PinScope::Whole, window, cx)
-                })),
-            )
-            .child(
-                skin::button(
-                    "aero-rail-pin-function",
-                    "One Function",
-                    if whole_selected {
-                        Tone::Dark
-                    } else {
-                        Tone::Active
-                    },
-                )
-                .flex_1()
-                .when(has_functions, |button| {
-                    button
-                        .rail_tip(
-                            self.dialog.is_none(),
-                            tip("Run one Function plus the nodes wired into it"),
-                        )
-                        .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                            let target = match this.dialog.as_ref() {
-                                Some(Dialog::PinAction(current)) => match current.scope {
-                                    PinScope::Function(id) => PinScope::Function(id),
-                                    PinScope::Whole => match this.functions.first() {
-                                        Some(function) => PinScope::Function(function.id),
-                                        None => return,
-                                    },
-                                },
-                                _ => return,
-                            };
-                            this.set_pin_scope(target, window, cx);
-                        }))
-                })
-                .when(!has_functions, |button| {
-                    button.opacity(0.42).rail_tip(
-                        self.dialog.is_none(),
-                        tip("No Function nodes on the active canvas yet"),
-                    )
-                }),
-            );
+            .child(whole_card)
+            .child(function_card);
 
         let scope_note: AnyElement = if whole_selected && self.counts.total() == 0 {
             div()
-                .text_size(px(11.))
-                .line_height(px(15.5))
-                .text_color(color(WARN_ON_DARK))
-                .child("This canvas has no nodes yet. Add a node on the canvas before pinning it.")
+                .w_full()
+                .flex()
+                .flex_row()
+                .items_start()
+                .gap(px(6.))
+                .child(div().flex_none().mt(px(1.5)).child(icon(UiIcon::Warning, 14., rgb(d::WARNING))))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.))
+                        .text_size(px(11.5))
+                        .line_height(px(17.))
+                        .text_color(rgb(d::WARNING))
+                        .child("This canvas has no nodes yet. Add a node on the canvas before pinning it."),
+                )
                 .into_any_element()
         } else if whole_selected {
             div()
-                .text_size(px(11.))
-                .line_height(px(15.5))
-                .text_color(alpha(skin::PAPER, 0.86))
+                .w_full()
+                .text_size(px(11.5))
+                .line_height(px(17.))
+                .text_color(rgb(d::SECONDARY))
                 .child(format!(
                     "Runs the whole canvas — {}.",
                     counts_summary(self.counts)
@@ -2386,9 +2392,10 @@ impl Rail {
                 .into_any_element()
         } else {
             div()
-                .text_size(px(11.))
-                .line_height(px(15.5))
-                .text_color(alpha(skin::PAPER, 0.86))
+                .w_full()
+                .text_size(px(11.5))
+                .line_height(px(17.))
+                .text_color(rgb(d::SECONDARY))
                 .child("Runs the selected Function plus every prerequisite wired into it. Unrelated nodes stay out.")
                 .into_any_element()
         };
@@ -2396,7 +2403,7 @@ impl Rail {
         let mut scope_block = div()
             .flex()
             .flex_col()
-            .gap(px(6.))
+            .gap(px(8.))
             .w_full()
             .child(field_label(
                 format!("Pin from “{canvas_label}” · active canvas"),
@@ -2412,7 +2419,7 @@ impl Rail {
         let mut name_block = div()
             .flex()
             .flex_col()
-            .gap(px(5.))
+            .gap(px(6.))
             .w_full()
             .child(field_label("Action name", cx))
             .child(self.dialog_text_field(window, pin.error.is_some(), cx));
@@ -2428,60 +2435,51 @@ impl Rail {
 
         // ---- Access --------------------------------------------------------
         let ask_selected = !pin.build;
-        let access_block =
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(6.))
-                .w_full()
-                .child(field_label("Access when this action runs", cx))
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .gap(px(6.))
-                        .w_full()
-                        .child(
-                            skin::button(
-                                "aero-rail-pin-ask",
-                                "Ask (default)",
-                                if ask_selected {
-                                    Tone::Active
-                                } else {
-                                    Tone::Dark
-                                },
-                            )
-                            .flex_1()
-                            .rail_tip(
-                                self.dialog.is_none(),
-                                tip("Read-only run: answer in chat, no workspace edits"),
-                            )
-                            .on_click(cx.listener(
-                                |this, _: &ClickEvent, _w, cx| this.set_pin_build(false, cx),
-                            )),
-                        )
-                        .child(
-                            skin::button(
-                                "aero-rail-pin-build",
-                                "Build",
-                                if pin.build { Tone::Active } else { Tone::Dark },
-                            )
-                            .flex_1()
-                            .rail_tip(
-                                self.dialog.is_none(),
-                                tip("Explicitly authorize workspace edits when this action runs"),
-                            )
-                            .on_click(cx.listener(
-                                |this, _: &ClickEvent, _w, cx| this.set_pin_build(true, cx),
-                            )),
-                        ),
-                )
-                .child(permission_panel(pin.build, cx));
+        let ask_card = radio_card(
+            "aero-rail-pin-ask",
+            ask_selected,
+            true,
+            "Ask (default)",
+            "Read-only · answers in chat",
+            false,
+        )
+        .rail_focus(true)
+        .tooltip(tip("Read-only run: answer in chat, no workspace edits"))
+        .on_click(cx.listener(|this, _: &ClickEvent, _w, cx| this.set_pin_build(false, cx)));
+        let build_card = radio_card(
+            "aero-rail-pin-build",
+            pin.build,
+            true,
+            "Build",
+            "Workspace edits · full tools",
+            true,
+        )
+        .rail_focus(true)
+        .tooltip(tip(
+            "Explicitly authorize workspace edits when this action runs",
+        ))
+        .on_click(cx.listener(|this, _: &ClickEvent, _w, cx| this.set_pin_build(true, cx)));
+        let access_block = div()
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .w_full()
+            .child(field_label("Access when this action runs", cx))
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .gap(px(8.))
+                    .w_full()
+                    .child(ask_card)
+                    .child(build_card),
+            )
+            .child(permission_panel(pin.build, cx));
 
         div()
             .flex()
             .flex_col()
-            .gap(px(10.))
+            .gap(px(14.))
             .w_full()
             .child(scope_block)
             .child(name_block)
@@ -2491,17 +2489,16 @@ impl Rail {
 
     fn render_function_list(&self, selected: NodeId, cx: &mut Context<Self>) -> AnyElement {
         let ui_font = cx.theme().font_family.clone();
-        let mono = cx.theme().mono_font_family.clone();
 
         let mut list = div()
             .id("aero-rail-function-list")
             .relative()
             .flex_none()
             .w_full()
-            .max_h(px(122.))
+            .max_h(px(130.))
             .flex()
             .flex_col()
-            .gap(px(3.))
+            .gap(px(4.))
             .pr(px(6.))
             .overflow_y_scroll()
             .track_scroll(&self.function_scroll);
@@ -2511,15 +2508,15 @@ impl Rail {
                 div()
                     .flex_none()
                     .w_full()
-                    .px(px(8.))
-                    .py(px(7.))
-                    .rounded(px(5.))
+                    .px(px(10.))
+                    .py(px(8.))
+                    .rounded(px(d::RADIUS_CONTROL))
                     .border_1()
-                    .border_color(alpha(skin::PAPER, 0.14))
-                    .bg(alpha(skin::DEEP, 0.45))
-                    .text_size(px(11.))
-                    .line_height(px(15.5))
-                    .text_color(alpha(skin::PAPER, 0.82))
+                    .border_color(rgb(d::LINE_SUBTLE))
+                    .bg(rgb(d::SUNKEN))
+                    .text_size(px(11.5))
+                    .line_height(px(17.))
+                    .text_color(rgb(d::SECONDARY))
                     .child(
                         "No Function nodes on this canvas yet. Add one, or pin the whole canvas.",
                     ),
@@ -2532,84 +2529,70 @@ impl Rail {
             let id = function.id;
             let row = div()
                 .id(("aero-rail-function", index))
+                .rail_focus(true)
                 .flex_none()
                 .w_full()
-                .h(px(30.))
-                .px(px(7.))
+                .h(px(32.))
+                .px(px(8.))
                 .flex()
                 .flex_row()
                 .items_center()
-                .gap(px(6.))
-                .rounded(px(5.))
+                .gap(px(8.))
+                .rounded(px(d::RADIUS_CONTROL))
                 .border_1()
                 .cursor_pointer()
-                .rail_tip(
-                    self.dialog.is_none(),
-                    tip(format!("Pin “{title}” and its prerequisites")),
-                )
+                .focus(|style| {
+                    style
+                        .border_color(rgb(d::FOCUS))
+                        .shadow(vec![ring_shadow(d::FOCUS, 0.28, 2.)])
+                })
+                .tooltip(tip(format!("Pin “{title}” and its prerequisites")))
                 .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                     this.set_pin_scope(PinScope::Function(id), window, cx)
                 }))
                 .when(is_selected, |this| {
-                    this.border_color(alpha(skin::AQUA, 0.82))
-                        .bg(alpha(skin::AQUA, 0.20))
-                        .shadow(vec![shade(alpha(skin::AQUA, 0.22), 0., 0., 7., 0.)])
+                    this.border_color(rgb(d::ACCENT_BORDER))
+                        .bg(rgb(d::SELECTED))
+                        .hover(|style| style.border_color(rgb(d::ACCENT)))
+                        .active(|style| style.bg(rgb(d::SELECTED_PRESSED)))
                 })
                 .when(!is_selected, |this| {
-                    this.border_color(alpha(skin::PAPER, 0.13))
-                        .bg(alpha(skin::PAPER, 0.045))
-                        .hover(|style| {
-                            style
-                                .border_color(alpha(skin::AQUA, 0.60))
-                                .bg(alpha(skin::AQUA, 0.10))
-                        })
+                    this.border_color(rgb(d::LINE_SUBTLE))
+                        .bg(rgb(d::RAISED))
+                        .hover(|style| style.border_color(rgb(d::LINE_STRONG)).bg(rgb(d::HOVER)))
+                        .active(|style| style.bg(rgb(d::SECONDARY_PRESSED)))
                 })
-                .child(if is_selected {
-                    skin::led(skin::AQUA).into_any_element()
-                } else {
-                    recessed_pip().into_any_element()
-                })
+                .child(
+                    div()
+                        .flex_none()
+                        .size(px(6.))
+                        .rounded_full()
+                        .bg(rgb(d::FUNCTION)),
+                )
                 .child(
                     div()
                         .flex_1()
                         .min_w(px(0.))
                         .truncate()
                         .font_family(ui_font.clone())
-                        .text_size(px(11.5))
+                        .text_size(px(12.))
                         .font_weight(if is_selected {
-                            FontWeight::BOLD
-                        } else {
                             FontWeight::SEMIBOLD
-                        })
-                        .line_height(px(15.))
-                        .text_color(if is_selected {
-                            color(skin::PAPER)
                         } else {
-                            alpha(skin::PAPER, 0.88)
+                            FontWeight::MEDIUM
                         })
+                        .line_height(px(16.))
+                        .text_color(rgb(if is_selected { d::ACCENT_TEXT } else { d::TEXT }))
                         .child(title),
                 )
-                .child(
-                    div()
-                        .flex_none()
-                        .font_family(mono.clone())
-                        .text_size(px(8.))
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(if is_selected {
-                            mix(skin::AQUA, skin::PAPER, 0.35)
-                        } else {
-                            color(skin::MUTED)
-                        })
-                        .child(if is_selected { "SELECTED" } else { "FUNCTION" }),
-                );
+                .when(is_selected, |this| {
+                    this.child(icon(UiIcon::Check, 14., rgb(d::ACCENT)))
+                });
             list = list.child(row);
         }
 
-        list.child(scroll_overlay(
-            &self.function_scroll,
-            ScrollbarShow::Scrolling,
-        ))
-        .into_any_element()
+        list.child(scroll_overlay(&self.function_scroll, ScrollbarShow::Always))
+            .into_any_element()
     }
 
     fn render_delete_form(&self, canvas_id: Uuid, name: &str, cx: &App) -> Div {
@@ -2618,7 +2601,7 @@ impl Rail {
         let is_active = self.active_id == Some(canvas_id);
         let ui_font = cx.theme().font_family.clone();
 
-        let mut facts = div().flex().flex_col().gap(px(5.)).w_full();
+        let mut facts = div().flex().flex_col().gap(px(6.)).w_full();
         facts = facts.child(permanent_fact(
             "Deletes the canvas graph: every node, wire, note, and drawing on it.",
             &ui_font,
@@ -2641,72 +2624,94 @@ impl Rail {
         div()
             .flex()
             .flex_col()
-            .gap(px(9.))
+            .gap(px(10.))
             .w_full()
             .child(
                 div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(6.))
                     .w_full()
-                    .px(px(10.))
-                    .py(px(9.))
-                    .rounded(px(6.))
-                    .border_1()
-                    .border_color(alpha(ALERT_BORDER, 0.50))
-                    .bg(alpha(DANGER_RED, 0.18))
+                    .font_family(ui_font.clone())
+                    .text_size(px(14.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .line_height(px(20.))
+                    .text_color(rgb(d::TEXT))
+                    .child(format!("Delete “{display}”?")),
+            )
+            .child(
+                div()
+                    .w_full()
+                    .font_family(ui_font)
+                    .text_size(px(12.5))
+                    .line_height(px(18.))
+                    .text_color(rgb(d::SECONDARY))
+                    .child("This removes the canvas from this workspace for good. Other canvases are not touched."),
+            )
+            .child(
+                div()
+                    .w_full()
+                    .flex()
+                    .flex_row()
+                    .rounded(px(8.))
+                    .bg(rgb(d::DANGER_SOFT))
+                    .overflow_hidden()
+                    .child(div().flex_none().w(px(3.)).bg(rgb(d::DANGER)))
                     .child(
                         div()
+                            .flex_1()
+                            .min_w(px(0.))
                             .flex()
-                            .flex_row()
-                            .items_center()
+                            .flex_col()
                             .gap(px(6.))
-                            .child(skin::led(DANGER_LED))
+                            .px(px(12.))
+                            .py(px(10.))
                             .child(
                                 div()
-                                    .font_family(cx.theme().mono_font_family.clone())
-                                    .text_size(px(9.))
-                                    .font_weight(FontWeight::BOLD)
-                                    .line_height(px(12.))
-                                    .text_color(color(ALERT_ON_DARK))
-                                    .child("PERMANENT · CANNOT BE UNDONE"),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .w_full()
-                            .font_family(ui_font.clone())
-                            .text_size(px(13.5))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .line_height(px(18.))
-                            .text_color(color(skin::PAPER))
-                            .child(format!("Delete “{display}”?")),
-                    )
-                    .child(
-                        div()
-                            .w_full()
-                            .font_family(ui_font)
-                            .text_size(px(11.5))
-                            .line_height(px(16.5))
-                            .text_color(alpha(skin::PAPER, 0.88))
-                            .child("This removes the canvas from this workspace for good. Other canvases are not touched."),
+                                    .flex()
+                                    .flex_row()
+                                    .items_center()
+                                    .gap(px(6.))
+                                    .child(icon(UiIcon::Warning, 14., rgb(d::DANGER)))
+                                    .child(
+                                        div()
+                                            .font_family(cx.theme().mono_font_family.clone())
+                                            .text_size(px(11.))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .line_height(px(15.))
+                                            .text_color(rgb(d::DANGER))
+                                            .child("PERMANENT · CANNOT BE UNDONE"),
+                                    ),
+                            )
+                            .child(facts),
                     ),
             )
-            .child(facts)
     }
 }
 
 impl Render for Rail {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let width = if self.collapsed {
+        let viewport = window.viewport_size();
+        if self.last_viewport_size != viewport {
+            self.last_viewport_size = viewport;
+            // A height change can leave a previously valid scroll offset with
+            // the active row clipped below the new viewport. Request the
+            // re-anchor after this frame measures the new viewport, so the
+            // scroll handle compares against the new bounds.
+            cx.defer_in(window, |rail, _window, cx| {
+                rail.scroll_to_active();
+                cx.notify();
+            });
+        }
+        let compact_now = f32::from(viewport.width) < d::COMPACT_WIDTH;
+        self.compact = compact_now;
+        let collapsed = effective_collapsed(self.compact, self.collapsed_override);
+        let width = if collapsed {
             COLLAPSED_WIDTH
         } else {
             EXPANDED_WIDTH
         };
-        let panel = if self.collapsed {
+        let panel = if collapsed {
             self.render_collapsed(cx)
         } else {
-            self.render_expanded(cx)
+            self.render_expanded(window, cx)
         };
 
         let mut root = div()
@@ -2715,7 +2720,7 @@ impl Render for Rail {
             .flex_none()
             .w(px(width))
             .h_full()
-            .min_h_0()
+            .min_h(px(0.))
             .flex()
             .flex_col()
             .child(panel);
@@ -2738,40 +2743,8 @@ impl Render for Rail {
 // Small pure helpers
 // ---------------------------------------------------------------------------
 
-fn color(hex: u32) -> Hsla {
-    Hsla::from(rgb(hex))
-}
-
 fn alpha(hex: u32, a: f32) -> Hsla {
     Hsla::from(rgb(hex)).opacity(a.clamp(0.0, 1.0))
-}
-
-/// Linear sRGB mix (`t = 0` → `a`, `t = 1` → `b`), opaque.
-fn mix(a: u32, b: u32, t: f32) -> Hsla {
-    let t = t.clamp(0.0, 1.0);
-    let (a, b) = (rgb(a), rgb(b));
-    Hsla::from(rgb_from_rgba(
-        a.r + (b.r - a.r) * t,
-        a.g + (b.g - a.g) * t,
-        a.b + (b.b - a.b) * t,
-    ))
-}
-
-fn rgb_from_rgba(r: f32, g: f32, b: f32) -> gpui::Rgba {
-    gpui::Rgba {
-        r: r.clamp(0.0, 1.0),
-        g: g.clamp(0.0, 1.0),
-        b: b.clamp(0.0, 1.0),
-        a: 1.0,
-    }
-}
-
-fn vgrad(top: Hsla, bottom: Hsla) -> Background {
-    linear_gradient(
-        180.,
-        linear_color_stop(top, 0.0),
-        linear_color_stop(bottom, 1.0),
-    )
 }
 
 fn shade(color: Hsla, x: f32, y: f32, blur: f32, spread: f32) -> BoxShadow {
@@ -2783,24 +2756,411 @@ fn shade(color: Hsla, x: f32, y: f32, blur: f32, spread: f32) -> BoxShadow {
     }
 }
 
-/// Glossy aqua glass used by the active canvas tab and the transport keys.
-fn tab_glass_bg() -> Background {
-    linear_gradient(
-        105.,
-        linear_color_stop(mix(skin::AQUA, skin::PAPER, 0.42), 0.0),
-        linear_color_stop(mix(skin::AQUA, skin::DEEP, 0.08), 1.0),
-    )
+/// Zero-blur 2px outer focus ring used on inputs and custom keys.
+fn ring_shadow(hex: u32, a: f32, spread: f32) -> BoxShadow {
+    shade(alpha(hex, a), 0., 0., 0., spread)
 }
 
-/// Recessed circular pip for unselected tabs and Function rows.
-fn recessed_pip() -> Div {
-    div()
+/// Effective collapsed state: the user's explicit toggle always wins over the
+/// compact-viewport default so resizing never fights the user's choice.
+fn effective_collapsed(compact: bool, user_override: Option<bool>) -> bool {
+    user_override.unwrap_or(compact)
+}
+
+/// Keyboard focusability for stable-ID rail controls: only enabled, currently
+/// interactive controls enter the tab order. GPUI's stateful div handles
+/// Enter/Space activation on key-up through the same click listener as the
+/// pointer, with no custom global hotkey.
+trait RailFocusExt: Sized {
+    fn rail_focus(self, focusable: bool) -> Self;
+}
+
+impl RailFocusExt for Stateful<Div> {
+    fn rail_focus(self, focusable: bool) -> Self {
+        if focusable { self.tab_index(0) } else { self }
+    }
+}
+
+/// Keep Tab/Shift+Tab inside an open rail dialog. The fixed close/submit
+/// handles are the tab-order boundaries; every enabled control between them
+/// remains a normal GPUI tab stop. This only runs while this rail owns an open
+/// dialog, so background rail and workspace controls can never receive focus.
+fn dialog_tab_scope(cx: &mut Context<Rail>) -> Subscription {
+    let weak = cx.weak_entity();
+    cx.intercept_keystrokes(move |event, window, cx| {
+        if event.keystroke.key != "tab" {
+            return;
+        }
+        let modifiers = &event.keystroke.modifiers;
+        if modifiers.control || modifiers.alt || modifiers.platform {
+            return;
+        }
+        let Some(entity) = weak.upgrade() else {
+            return;
+        };
+        let (dialog_focus, close_focus, submit_focus) = {
+            let rail = entity.read(cx);
+            if rail.dialog.is_none() {
+                return;
+            }
+            (
+                rail.dialog_focus.clone(),
+                rail.dialog_close_focus.clone(),
+                rail.dialog_submit_focus.clone(),
+            )
+        };
+        let focused = window.focused(cx);
+        let within = focused
+            .as_ref()
+            .is_some_and(|handle| dialog_focus.contains(handle, window));
+        let at_card = focused
+            .as_ref()
+            .is_some_and(|handle| *handle == dialog_focus);
+        let at_start = focused
+            .as_ref()
+            .is_some_and(|handle| *handle == close_focus);
+        let at_end = focused
+            .as_ref()
+            .is_some_and(|handle| *handle == submit_focus);
+
+        if modifiers.shift {
+            if !within || at_card || at_start {
+                cx.stop_propagation();
+                window.focus(&submit_focus);
+            }
+        } else if !within || at_card || at_end {
+            cx.stop_propagation();
+            window.focus(&close_focus);
+        }
+    })
+}
+
+/// Measure one line with the actual rail UI or mono font.
+fn measure_text(
+    window: &Window,
+    cx: &App,
+    text: &str,
+    size: f32,
+    weight: FontWeight,
+    mono: bool,
+) -> Pixels {
+    if text.is_empty() {
+        return px(0.);
+    }
+    let theme = cx.theme();
+    let family = if mono {
+        theme.mono_font_family.clone()
+    } else {
+        theme.font_family.clone()
+    };
+    let mut measured_font = font(family);
+    measured_font.weight = weight;
+    let run = TextRun {
+        len: text.len(),
+        font: measured_font,
+        color: black(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    window
+        .text_system()
+        .layout_line(text, px(size), &[run], None)
+        .width
+}
+
+/// Elide a label to the genuine measured width left after its sibling badge.
+fn elide_text(
+    window: &Window,
+    cx: &App,
+    text: &str,
+    max_width: Pixels,
+    size: f32,
+    weight: FontWeight,
+    mono: bool,
+) -> String {
+    let measure = |s: &str| -> Pixels { measure_text(window, cx, s, size, weight, mono) };
+    if measure(text) <= max_width {
+        return text.to_string();
+    }
+    let ellipsis = "…";
+    if measure(ellipsis) > max_width {
+        return ellipsis.to_string();
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let (mut lo, mut hi) = (0usize, chars.len());
+    while lo < hi {
+        let mid = (lo + hi).div_ceil(2);
+        let prefix: String = chars[..mid].iter().collect();
+        let candidate = format!("{}…", prefix.trim_end());
+        if measure(&candidate) <= max_width {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    if lo == 0 {
+        return ellipsis.to_string();
+    }
+    let prefix: String = chars[..lo].iter().collect();
+    format!("{}…", prefix.trim_end())
+}
+
+/// Compact 28px secondary-style button with a leading line icon and label.
+fn compact_button(
+    id: impl Into<ElementId>,
+    glyph: UiIcon,
+    label: &'static str,
+    enabled: bool,
+) -> Stateful<Div> {
+    let base = div()
+        .id(id)
         .flex_none()
-        .size(px(8.))
-        .rounded_full()
+        .flex()
+        .flex_row()
+        .items_center()
+        .justify_center()
+        .gap(px(4.))
+        .h(px(28.))
+        .px(px(6.))
+        .rounded(px(d::RADIUS_CONTROL))
         .border_1()
-        .border_color(alpha(skin::AQUA, 0.50))
-        .bg(alpha(skin::DEEP, 0.65))
+        .text_size(px(11.5))
+        .font_weight(FontWeight::MEDIUM)
+        .line_height(px(16.))
+        .whitespace_nowrap();
+    if !enabled {
+        return base
+            .bg(rgb(d::DISABLED_FILL))
+            .border_color(rgb(d::DISABLED_BORDER))
+            .text_color(rgb(d::DISABLED))
+            .child(icon(glyph, 14., rgb(d::DISABLED)))
+            .child(label);
+    }
+    base.bg(rgb(d::RAISED))
+        .border_color(rgb(d::LINE))
+        .text_color(rgb(d::SECONDARY))
+        .cursor_pointer()
+        .hover(|style| {
+            style
+                .bg(rgb(d::HOVER))
+                .border_color(rgb(d::LINE_STRONG))
+                .text_color(rgb(d::TEXT))
+        })
+        .active(|style| {
+            style
+                .bg(rgb(d::SECONDARY_PRESSED))
+                .border_color(rgb(d::LINE))
+        })
+        .focus(|style| {
+            style
+                .border_color(rgb(d::FOCUS))
+                .shadow(vec![ring_shadow(d::FOCUS, 0.28, 2.)])
+        })
+        .child(icon(glyph, 14., rgb(d::SECONDARY)))
+        .child(label)
+}
+
+/// 28x28 quiet icon key whose hover state is rose (delete / unpin).
+fn danger_icon_key(id: impl Into<ElementId>, glyph: UiIcon, enabled: bool) -> Stateful<Div> {
+    let base = div()
+        .id(id)
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .size(px(d::ICON_BUTTON))
+        .rounded(px(d::RADIUS_CONTROL))
+        .border_1();
+    if !enabled {
+        return base
+            .bg(rgb(d::DISABLED_FILL))
+            .border_color(rgb(d::DISABLED_BORDER))
+            .child(icon(glyph, 16., rgb(d::DISABLED)));
+    }
+    base.bg(rgb(d::PANEL))
+        .border_color(rgb(d::PANEL))
+        .cursor_pointer()
+        .hover(|style| {
+            style
+                .bg(rgb(d::DANGER_SOFT))
+                .border_color(rgb(d::DANGER_SOFT))
+        })
+        .active(|style| {
+            style
+                .bg(rgb(d::DANGER_OUTLINE_PRESSED))
+                .border_color(rgb(d::DANGER_OUTLINE_PRESSED))
+        })
+        .focus(|style| {
+            style
+                .border_color(rgb(d::FOCUS))
+                .shadow(vec![ring_shadow(d::FOCUS, 0.28, 2.)])
+        })
+        .child(icon(glyph, 16., rgb(d::TERTIARY)))
+}
+
+/// 28px run key: iris-soft for Ask, amber-soft for Build, rose-soft when the
+/// pinned Function target is missing.
+fn run_key(id: impl Into<ElementId>, build: bool, missing: bool) -> Stateful<Div> {
+    let (bg, border, hover_border, glyph_color) = if missing {
+        (d::DANGER_SOFT, d::DANGER_SOFT, d::DANGER, d::DANGER)
+    } else if build {
+        (d::WARNING_SOFT, d::WARNING_SOFT, d::WARNING, d::WARNING)
+    } else {
+        (d::SELECTED, d::SELECTED, d::ACCENT_BORDER, d::ACCENT)
+    };
+    div()
+        .id(id)
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .size(px(28.))
+        .rounded(px(d::RADIUS_CONTROL))
+        .border_1()
+        .border_color(rgb(border))
+        .bg(rgb(bg))
+        .cursor_pointer()
+        .hover(move |style| style.bg(rgb(d::HOVER)).border_color(rgb(hover_border)))
+        .active(|style| style.bg(rgb(d::RAISED)))
+        .focus(|style| {
+            style
+                .border_color(rgb(d::FOCUS))
+                .shadow(vec![ring_shadow(d::FOCUS, 0.28, 2.)])
+        })
+        .child(icon(UiIcon::Play, 14., rgb(glyph_color)))
+}
+
+/// 16px radio/check indicator used by the pin dialog's 44px option cards.
+fn radio_dot(selected: bool, enabled: bool) -> Div {
+    let dot = div()
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .size(px(16.))
+        .rounded_full();
+    if selected {
+        dot.bg(rgb(if enabled { d::ACCENT_FILL } else { d::DISABLED }))
+            .child(icon(
+                UiIcon::Check,
+                12.,
+                rgb(if enabled {
+                    d::ON_ACCENT
+                } else {
+                    d::DISABLED_FILL
+                }),
+            ))
+    } else {
+        dot.border_1().border_color(rgb(if enabled {
+            d::LINE_STRONG
+        } else {
+            d::DISABLED_BORDER
+        }))
+    }
+}
+
+/// 44px radio card with a 16px check indicator, title, subtitle and optional
+/// amber caution icon (Build access).
+fn radio_card(
+    id: impl Into<ElementId>,
+    selected: bool,
+    enabled: bool,
+    title: &'static str,
+    subtitle: &'static str,
+    caution: bool,
+) -> Stateful<Div> {
+    let card = div()
+        .id(id)
+        .flex_1()
+        .min_w(px(0.))
+        .h(px(44.))
+        .px(px(10.))
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(8.))
+        .rounded(px(8.))
+        .border_1();
+    let title_color = if !enabled {
+        d::DISABLED
+    } else if selected {
+        d::ACCENT_TEXT
+    } else {
+        d::TEXT
+    };
+    let subtitle_color = if !enabled {
+        d::DISABLED
+    } else if selected {
+        d::SECONDARY
+    } else {
+        d::TERTIARY
+    };
+    let text = div()
+        .flex()
+        .flex_col()
+        .flex_1()
+        .min_w(px(0.))
+        .gap(px(1.))
+        .child(
+            div()
+                .w_full()
+                .truncate()
+                .text_size(px(12.))
+                .font_weight(if selected {
+                    FontWeight::SEMIBOLD
+                } else {
+                    FontWeight::MEDIUM
+                })
+                .line_height(px(16.))
+                .text_color(rgb(title_color))
+                .child(title),
+        )
+        .child(
+            div()
+                .w_full()
+                .truncate()
+                .text_size(px(11.))
+                .line_height(px(14.))
+                .text_color(rgb(subtitle_color))
+                .child(subtitle),
+        );
+    let caution_icon = caution.then(|| {
+        icon(
+            UiIcon::Warning,
+            14.,
+            rgb(if enabled { d::WARNING } else { d::DISABLED }),
+        )
+    });
+    let card = if !enabled {
+        card.bg(rgb(d::DISABLED_FILL))
+            .border_color(rgb(d::DISABLED_BORDER))
+    } else if selected {
+        card.bg(rgb(d::SELECTED))
+            .border_color(rgb(d::ACCENT_BORDER))
+            .cursor_pointer()
+            .hover(|style| style.border_color(rgb(d::ACCENT)))
+            .active(|style| style.bg(rgb(d::SELECTED_PRESSED)))
+            .focus(|style| {
+                style
+                    .border_color(rgb(d::FOCUS))
+                    .shadow(vec![ring_shadow(d::FOCUS, 0.28, 2.)])
+            })
+    } else {
+        card.bg(rgb(d::RAISED))
+            .border_color(rgb(d::LINE))
+            .cursor_pointer()
+            .hover(|style| style.bg(rgb(d::HOVER)).border_color(rgb(d::LINE_STRONG)))
+            .active(|style| style.bg(rgb(d::SECONDARY_PRESSED)))
+            .focus(|style| {
+                style
+                    .border_color(rgb(d::FOCUS))
+                    .shadow(vec![ring_shadow(d::FOCUS, 0.28, 2.)])
+            })
+    };
+    card.child(radio_dot(selected, enabled))
+        .child(text)
+        .when_some(caution_icon, |this, caution_icon| this.child(caution_icon))
 }
 
 /// Short left meta label for a pinned action row. A stale target gets a
@@ -2810,7 +3170,7 @@ fn action_meta_label(missing: bool, canvas_label: &str) -> String {
     if missing {
         "Missing".to_string()
     } else {
-        canvas_label.to_uppercase()
+        canvas_label.to_string()
     }
 }
 
@@ -2849,15 +3209,16 @@ fn scroll_overlay(handle: &ScrollHandle, show: ScrollbarShow) -> AnyElement {
         .into_any_element()
 }
 
+/// Sentence-case field label: 12px semibold secondary UI type.
 fn field_label(text: impl Into<SharedString>, cx: &App) -> Div {
-    let text: SharedString = text.into().to_uppercase().into();
+    let text: SharedString = text.into();
     truncate_line(
         text,
-        cx.theme().mono_font_family.clone(),
-        9.,
-        FontWeight::BOLD,
+        cx.theme().font_family.clone(),
         12.,
-        mix(skin::AQUA, skin::PAPER, 0.35),
+        FontWeight::SEMIBOLD,
+        16.,
+        rgb(d::SECONDARY),
     )
 }
 
@@ -2873,7 +3234,7 @@ fn fixed_truncate_line(
     size: f32,
     weight: FontWeight,
     line_height: f32,
-    text_color: Hsla,
+    text_color: impl Into<Hsla>,
 ) -> Div {
     div()
         .flex_none()
@@ -2883,7 +3244,7 @@ fn fixed_truncate_line(
         .text_size(px(size))
         .font_weight(weight)
         .line_height(px(line_height))
-        .text_color(text_color)
+        .text_color(text_color.into())
         .child(text.into())
 }
 
@@ -2897,8 +3258,9 @@ fn truncate_line(
     size: f32,
     weight: FontWeight,
     line_height: f32,
-    text_color: Hsla,
+    text_color: impl Into<Hsla>,
 ) -> Div {
+    let text_color: Hsla = text_color.into();
     div().min_w(px(0.)).flex().flex_row().child(
         div()
             .flex_1()
@@ -2917,21 +3279,36 @@ fn hint_line(text: &str, cx: &App) -> Div {
     div()
         .w_full()
         .font_family(cx.theme().font_family.clone())
-        .text_size(px(10.5))
-        .line_height(px(14.5))
-        .text_color(alpha(skin::PAPER, 0.66))
+        .text_size(px(11.5))
+        .line_height(px(17.))
+        .text_color(rgb(d::TERTIARY))
         .child(text.to_string())
 }
 
 fn error_line(text: &str, cx: &App) -> Div {
     div()
         .w_full()
-        .font_family(cx.theme().font_family.clone())
-        .text_size(px(10.5))
-        .font_weight(FontWeight::SEMIBOLD)
-        .line_height(px(14.5))
-        .text_color(color(ALERT_ON_DARK))
-        .child(text.to_string())
+        .flex()
+        .flex_row()
+        .items_start()
+        .gap(px(6.))
+        .child(
+            div()
+                .flex_none()
+                .mt(px(1.5))
+                .child(icon(UiIcon::Warning, 14., rgb(d::DANGER))),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w(px(0.))
+                .font_family(cx.theme().font_family.clone())
+                .text_size(px(11.5))
+                .font_weight(FontWeight::SEMIBOLD)
+                .line_height(px(17.))
+                .text_color(rgb(d::DANGER))
+                .child(text.to_string()),
+        )
 }
 
 fn permanent_fact(text: &str, ui_font: &SharedString) -> Div {
@@ -2939,25 +3316,24 @@ fn permanent_fact(text: &str, ui_font: &SharedString) -> Div {
         .flex()
         .flex_row()
         .items_start()
-        .gap(px(5.))
+        .gap(px(8.))
         .w_full()
         .child(
             div()
                 .flex_none()
-                .pt(px(1.))
-                .text_size(px(9.))
-                .line_height(px(14.))
-                .text_color(alpha(skin::AQUA, 0.9))
-                .child("▸"),
+                .mt(px(6.))
+                .size(px(4.))
+                .rounded_full()
+                .bg(rgb(d::DANGER)),
         )
         .child(
             div()
                 .flex_1()
                 .min_w(px(0.))
                 .font_family(ui_font.clone())
-                .text_size(px(11.))
-                .line_height(px(16.))
-                .text_color(alpha(skin::PAPER, 0.84))
+                .text_size(px(11.5))
+                .line_height(px(17.))
+                .text_color(rgb(d::SECONDARY))
                 .child(text.to_string()),
         )
 }
@@ -2965,42 +3341,57 @@ fn permanent_fact(text: &str, ui_font: &SharedString) -> Div {
 /// Read-only vs. workspace-authorized explanation in the pin dialog.
 fn permission_panel(build: bool, cx: &App) -> Div {
     let ui_font = cx.theme().font_family.clone();
+    let mono = cx.theme().mono_font_family.clone();
     if build {
         div()
             .w_full()
             .flex()
             .flex_row()
-            .items_start()
-            .gap(px(7.))
-            .px(px(9.))
-            .py(px(7.))
-            .rounded(px(5.))
-            .border_1()
-            .border_color(alpha(WARN, 0.55))
-            .bg(alpha(WARN, 0.10))
-            .child(div().flex_none().pt(px(3.)).child(skin::led(WARN)))
+            .rounded(px(8.))
+            .bg(rgb(d::WARNING_SOFT))
+            .overflow_hidden()
+            .child(div().flex_none().w(px(3.)).bg(rgb(d::WARNING)))
             .child(
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(2.))
+                    .gap(px(4.))
                     .flex_1()
                     .min_w(px(0.))
+                    .px(px(12.))
+                    .py(px(10.))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap(px(6.))
+                            .child(icon(UiIcon::Warning, 14., rgb(d::WARNING)))
+                            .child(
+                                div()
+                                    .font_family(mono)
+                                    .text_size(px(11.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .line_height(px(15.))
+                                    .text_color(rgb(d::WARNING))
+                                    .child("TOOL PERMISSION · BUILD · WORKSPACE WRITES"),
+                            ),
+                    )
                     .child(
                         div()
                             .font_family(ui_font.clone())
-                            .text_size(px(11.))
-                            .font_weight(FontWeight::BOLD)
-                            .line_height(px(15.))
-                            .text_color(color(WARN_ON_DARK))
+                            .text_size(px(12.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .line_height(px(18.))
+                            .text_color(rgb(d::TEXT))
                             .child("Build authorizes workspace edits."),
                     )
                     .child(
                         div()
                             .font_family(ui_font)
-                            .text_size(px(10.5))
-                            .line_height(px(15.))
-                            .text_color(alpha(skin::PAPER, 0.90))
+                            .text_size(px(12.))
+                            .line_height(px(18.))
+                            .text_color(rgb(d::TEXT))
                             .child("When this action runs, the agent may create, edit, and delete files and run tools in the trusted workspace. Pin Build only for actions you trust."),
                     ),
             )
@@ -3009,24 +3400,36 @@ fn permission_panel(build: bool, cx: &App) -> Div {
             .w_full()
             .flex()
             .flex_row()
-            .items_start()
-            .gap(px(7.))
-            .px(px(9.))
-            .py(px(7.))
-            .rounded(px(5.))
-            .border_1()
-            .border_color(alpha(skin::AQUA, 0.28))
-            .bg(alpha(skin::AQUA, 0.08))
-            .child(div().flex_none().pt(px(3.)).child(skin::led(skin::AQUA)))
+            .rounded(px(8.))
+            .bg(rgb(d::RAISED))
+            .overflow_hidden()
+            .child(div().flex_none().w(px(3.)).bg(rgb(d::ACCENT)))
             .child(
                 div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.))
                     .flex_1()
                     .min_w(px(0.))
-                    .font_family(ui_font)
-                    .text_size(px(10.5))
-                    .line_height(px(15.))
-                    .text_color(alpha(skin::PAPER, 0.90))
-                    .child("Ask is the default and is read-only: the action answers in chat and does not edit workspace files."),
+                    .px(px(12.))
+                    .py(px(10.))
+                    .child(
+                        div()
+                            .font_family(mono)
+                            .text_size(px(11.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .line_height(px(15.))
+                            .text_color(rgb(d::ACCENT_TEXT))
+                            .child("TOOL PERMISSION · ASK ACCESS · READ-ONLY"),
+                    )
+                    .child(
+                        div()
+                            .font_family(ui_font)
+                            .text_size(px(12.))
+                            .line_height(px(18.))
+                            .text_color(rgb(d::SECONDARY))
+                            .child("Ask is the default and is read-only: the action answers in chat and does not edit workspace files."),
+                    ),
             )
     }
 }
@@ -3038,30 +3441,30 @@ fn inputs_hint(cx: &App) -> Div {
         .w_full()
         .flex()
         .flex_row()
-        .items_center()
-        .gap(px(7.))
-        .px(px(8.))
-        .py(px(6.))
-        .rounded(px(5.))
+        .items_start()
+        .gap(px(8.))
+        .px(px(10.))
+        .py(px(8.))
+        .rounded(px(8.))
         .border_1()
-        .border_color(alpha(skin::AQUA, 0.24))
-        .bg(alpha(skin::DEEP, 0.42))
+        .border_color(rgb(d::LINE_SUBTLE))
+        .bg(rgb(d::SUNKEN))
         .child(
             div()
                 .flex_none()
-                .h(px(17.))
+                .h(px(20.))
                 .px(px(5.))
                 .flex()
                 .items_center()
-                .rounded(px(3.))
+                .rounded(px(d::RADIUS_TAG))
                 .border_1()
-                .border_color(alpha(skin::AQUA, 0.50))
-                .bg(alpha(skin::AQUA, 0.14))
+                .border_color(rgb(d::LINE))
+                .bg(rgb(d::RAISED))
                 .font_family(mono)
-                .text_size(px(9.))
-                .font_weight(FontWeight::BOLD)
-                .line_height(px(11.))
-                .text_color(mix(skin::AQUA, skin::PAPER, 0.35))
+                .text_size(px(11.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .line_height(px(14.))
+                .text_color(rgb(d::ACCENT_TEXT))
                 .child("{{name}}"),
         )
         .child(
@@ -3069,36 +3472,15 @@ fn inputs_hint(cx: &App) -> Div {
                 .flex_1()
                 .min_w(px(0.))
                 .font_family(cx.theme().font_family.clone())
-                .text_size(px(10.5))
-                .line_height(px(14.5))
-                .text_color(alpha(skin::PAPER, 0.86))
+                .text_size(px(11.5))
+                .line_height(px(17.))
+                .text_color(rgb(d::SECONDARY))
                 .child("Inputs: write {{name}} in node text to create a fill-in value that aero asks for each time the action runs."),
         )
 }
 
 fn mono_family(cx: &App) -> SharedString {
     cx.theme().mono_font_family.clone()
-}
-
-/// Helper kept separate so callers cannot accidentally pass a different
-/// palette to the count pill.
-fn count_pill(count: usize, cx: &App) -> Div {
-    div()
-        .flex_none()
-        .h(px(15.))
-        .px(px(4.))
-        .flex()
-        .items_center()
-        .rounded(px(3.))
-        .border_1()
-        .border_color(alpha(skin::PAPER, 0.10))
-        .bg(alpha(skin::PAPER, 0.10))
-        .font_family(mono_family(cx))
-        .text_size(px(8.5))
-        .font_weight(FontWeight::BOLD)
-        .line_height(px(11.))
-        .text_color(alpha(skin::PAPER, 0.84))
-        .child(count.to_string())
 }
 
 // ---------------------------------------------------------------------------
@@ -3237,173 +3619,6 @@ fn counts_summary(counts: NodeCounts) -> String {
         count_of(counts.total(), "node"),
         parts.join(" · ")
     )
-}
-
-// ---------------------------------------------------------------------------
-// Small custom keys (glass keys and collapsed tiles)
-// ---------------------------------------------------------------------------
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum KeyTone {
-    Glass,
-    Danger,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum MiniTone {
-    Run,
-    Build,
-    Add,
-}
-
-/// Compact key used by the canvas manage strip and the dialogs' small glyph
-/// buttons. Full-size primary actions use [`skin::button`].
-fn glass_key(
-    id: impl Into<ElementId>,
-    label: &'static str,
-    tone: KeyTone,
-    enabled: bool,
-    cx: &App,
-) -> Stateful<Div> {
-    let mono = cx.theme().mono_font_family.clone();
-    let (
-        top,
-        low,
-        border,
-        text,
-        hover_top,
-        hover_low,
-        hover_border,
-        hover_text,
-        press_top,
-        press_low,
-    ) = match tone {
-        KeyTone::Glass => (
-            alpha(skin::PAPER, 0.14),
-            alpha(skin::PAPER, 0.04),
-            alpha(skin::AQUA, 0.40),
-            color(skin::PAPER),
-            alpha(skin::AQUA, 0.34),
-            alpha(skin::AQUA, 0.14),
-            alpha(skin::AQUA, 0.90),
-            color(skin::PAPER),
-            alpha(skin::DEEP, 0.72),
-            alpha(skin::DEEP, 0.42),
-        ),
-        KeyTone::Danger => (
-            alpha(DANGER_RED, 0.46),
-            alpha(0x8A1D26, 0.50),
-            alpha(ALERT_BORDER, 0.42),
-            color(0xFFD9D2),
-            alpha(0xD9574F, 0.72),
-            alpha(0x9A2029, 0.72),
-            color(ALERT_BORDER),
-            color(0xFFF6F1),
-            alpha(0x7C1820, 0.82),
-            alpha(0x8A1D26, 0.82),
-        ),
-    };
-
-    div()
-        .id(id)
-        .flex_1()
-        .h(px(MANAGE_KEY_HEIGHT))
-        .px(px(3.))
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(px(5.))
-        .border_1()
-        .border_color(border)
-        .bg(vgrad(top, low))
-        .font_family(mono)
-        .text_size(px(9.5))
-        .font_weight(FontWeight::BOLD)
-        .line_height(px(12.))
-        .text_color(text)
-        .whitespace_nowrap()
-        .when(enabled, |key| {
-            key.cursor_pointer()
-                .hover(move |style| {
-                    style
-                        .bg(vgrad(hover_top, hover_low))
-                        .border_color(hover_border)
-                        .text_color(hover_text)
-                })
-                .active(move |style| style.bg(vgrad(press_top, press_low)))
-        })
-        .when(!enabled, |key| key.opacity(0.42))
-        .child(label)
-}
-
-/// Compact tile used in the collapsed rail (index badges, add key, run keys).
-fn mini_key(
-    id: impl Into<ElementId>,
-    label: &'static str,
-    tone: MiniTone,
-    mono: &SharedString,
-) -> Stateful<Div> {
-    let (top, low, border, text, hover_border) = match tone {
-        MiniTone::Run => (
-            mix(skin::AQUA, skin::PAPER, 0.42),
-            mix(skin::AQUA, skin::DEEP, 0.08),
-            mix(skin::AQUA, skin::DEEP, 0.52),
-            color(skin::INK),
-            alpha(skin::PAPER, 0.85),
-        ),
-        MiniTone::Build => (
-            mix(skin::LIME, skin::PAPER, 0.38),
-            mix(skin::LIME, skin::DEEP, 0.10),
-            mix(skin::LIME, skin::DEEP, 0.58),
-            color(skin::INK),
-            alpha(skin::PAPER, 0.85),
-        ),
-        MiniTone::Add => (
-            mix(skin::LCD, skin::AQUA, 0.30),
-            mix(skin::DEEP, skin::AQUA, 0.10),
-            alpha(skin::AQUA, 0.42),
-            mix(skin::AQUA, skin::PAPER, 0.35),
-            alpha(skin::AQUA, 0.88),
-        ),
-    };
-    let hover_top = match tone {
-        MiniTone::Add => mix(skin::LCD, skin::AQUA, 0.48),
-        MiniTone::Run => mix(skin::AQUA, skin::PAPER, 0.55),
-        MiniTone::Build => mix(skin::LIME, skin::PAPER, 0.52),
-    };
-    let hover_low = match tone {
-        MiniTone::Add => mix(skin::DEEP, skin::AQUA, 0.22),
-        MiniTone::Build => mix(skin::LIME, skin::DEEP, 0.02),
-        MiniTone::Run => mix(skin::AQUA, skin::DEEP, 0.0),
-    };
-
-    div()
-        .id(id)
-        .flex_none()
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(px(6.))
-        .border_1()
-        .border_color(border)
-        .bg(vgrad(top, low))
-        .shadow(vec![
-            shade(alpha(skin::DEEP, 0.50), 0., 2., 3., -1.),
-            shade(alpha(skin::PAPER, 0.36), 0., 1., 0., 0.),
-        ])
-        .cursor_pointer()
-        .font_family(mono.clone())
-        .text_size(px(13.))
-        .font_weight(FontWeight::BOLD)
-        .line_height(px(15.))
-        .text_color(text)
-        .hover(move |style| {
-            style
-                .bg(vgrad(hover_top, hover_low))
-                .border_color(hover_border)
-        })
-        .active(|style| style.bg(alpha(skin::DEEP, 0.85)))
-        .child(label)
 }
 
 // ---------------------------------------------------------------------------
@@ -3558,7 +3773,7 @@ mod tests {
     #[test]
     fn stale_action_meta_uses_concise_missing_label() {
         assert_eq!(action_meta_label(true, "Linkboard MVP"), "Missing");
-        assert_eq!(action_meta_label(false, "Linkboard MVP"), "LINKBOARD MVP");
+        assert_eq!(action_meta_label(false, "Linkboard MVP"), "Linkboard MVP");
         assert!(
             action_meta_label(true, "Linkboard MVP").chars().count() <= "Missing".chars().count()
         );
@@ -3643,5 +3858,29 @@ mod tests {
             std::mem::size_of::<FunctionSummary>(),
             std::mem::size_of::<(NodeId, String)>()
         );
+    }
+
+    #[test]
+    fn compact_defaults_collapsed_but_user_toggle_wins() {
+        assert_eq!(EXPANDED_WIDTH, 184.0);
+        assert_eq!(COLLAPSED_WIDTH, 46.0);
+        // No override: wide expands, compact collapses.
+        assert!(!effective_collapsed(false, None));
+        assert!(effective_collapsed(true, None));
+        // A user toggle is preserved across viewport changes in both
+        // directions instead of being overwritten by the breakpoint.
+        assert!(effective_collapsed(false, Some(true)));
+        assert!(!effective_collapsed(true, Some(false)));
+        // Width arithmetic keeps text columns positive and inside the row.
+        assert!(text_columns_fit_row());
+    }
+
+    /// Runtime-checked column invariants keep the arithmetic test meaningful
+    /// without asserting on compile-time constants in the test body.
+    fn text_columns_fit_row() -> bool {
+        TAB_TEXT_WIDTH > 100.0
+            && ACTION_TEXT_WIDTH > 80.0
+            && TAB_TEXT_WIDTH < ROW_WIDTH
+            && ACTION_TEXT_WIDTH < ROW_WIDTH
     }
 }

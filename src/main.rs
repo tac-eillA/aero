@@ -6,7 +6,7 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::time::{Duration, Instant};
 
-use aero::{agent, disk, graph, store};
+use aero::{agent, disk, graph, icons, store};
 
 mod action_panel;
 mod app;
@@ -20,7 +20,6 @@ mod tablet;
 
 use gpui::*;
 use gpui_component::Root;
-use gpui_component_assets::Assets;
 
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -133,7 +132,7 @@ fn run() -> i32 {
     // (old unlocked adjacent owner markers only; never live jobs).
     aero::private_temp::cleanup_abandoned_tempdirs();
     aero::speech::cleanup_abandoned_artifacts();
-    let app = Application::new().with_assets(Assets);
+    let app = Application::new().with_assets(icons::AeroAssets);
     // On macOS closing the last window leaves the app (and its Dock icon)
     // running. Recreate the main window when the app is reopened from the Dock.
     app.on_reopen(|cx| {

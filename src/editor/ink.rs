@@ -11,25 +11,26 @@ use std::rc::Rc;
 
 use gpui::{Path, PathBuilder, Pixels, point, px};
 
+use aero::design as d;
+
 use crate::editor::geometry::Viewport;
 use crate::graph::{InkPoint, Stroke};
-use crate::skin;
 
 /// Selectable pen colours (opaque RGB hex, label) shown as swatches.
-/// Every colour is bright on the deep petrol surface.
-pub const SWATCHES: [(u32, &str); 5] = [
-    (skin::AQUA, "Aqua"),
-    (skin::LIME, "Lime"),
-    (skin::VIOLET, "Violet"),
-    (0xF4FAF8, "White"),
-    (0xFFB84D, "Amber"),
-];
+///
+/// Graphite Desk ink palette (design brief §5): every colour stays bright on
+/// the matte graphite surface and carries a non-colour cue (ring + check +
+/// name tooltip). The canonical table lives in [`aero::design::INK_SWATCHES`];
+/// these values choose the colour of *future* strokes only. Strokes already
+/// saved in a graph keep their persisted colour bytes untouched.
+pub const SWATCHES: [(u32, &str); 5] = d::INK_SWATCHES;
 
 /// Selectable pen widths in graph units (width, label).
 pub const WIDTHS: [(f32, &str); 3] = [(2.0, "Fine"), (4.0, "Medium"), (8.0, "Broad")];
 
-/// Default pen colour and width when the editor first opens.
-pub const DEFAULT_COLOR: u32 = skin::AQUA;
+/// Default pen colour and width when the editor first opens. Iris is the
+/// palette's default swatch for new drawings.
+pub const DEFAULT_COLOR: u32 = d::INK_IRIS;
 pub const DEFAULT_WIDTH: f32 = 4.0;
 
 /// Radius of the eraser footprint in *screen* pixels. It stays constant on

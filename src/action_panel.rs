@@ -16,10 +16,10 @@
 //! only from the clearly labelled primary button after the newest preparation
 //! matches the current inputs:
 //!
-//! * [`Access::Build`]: the button reads “Authorize & run Build ▸” and grants
+//! * [`Access::Build`]: the button reads “Authorize & run Build” and grants
 //!   authorization for this single run only. Editing any input invalidates the
 //!   preview, the previous authorization, and any in-flight preparation.
-//! * [`Access::Ask`]: the button reads “Run Ask (read-only) ▸”.
+//! * [`Access::Ask`]: the button reads “Run Ask (read-only)”.
 //!
 //! Cancel, Escape, and the panel's own Close event never emit a run. The
 //! parent owns dispatch, model/workspace guards, persistence, and closing the
@@ -32,38 +32,34 @@ use std::sync::{Arc, Mutex};
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, App, AppContext as _, ClickEvent, Context, Div, Entity, EventEmitter, FocusHandle,
-    FontWeight, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _,
-    Render, ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription,
-    Task, Window, div, point, px, rgb,
+    AnyElement, AnyView, App, AppContext as _, BoxShadow, ClickEvent, Context, Div, Entity,
+    EventEmitter, FocusHandle, Focusable as _, FontWeight, Hsla, InteractiveElement as _,
+    IntoElement, KeyDownEvent, ParentElement as _, Render, ScrollHandle, SharedString, Stateful,
+    StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window, div, point, px, rgb,
 };
 use gpui_component::ActiveTheme as _;
 use gpui_component::input::{Escape as InputEscape, Input, InputEvent, InputState};
 use gpui_component::scroll::{Scrollbar, ScrollbarShow};
+use gpui_component::tooltip::Tooltip;
 
+use aero::design as d;
 use aero::workflow::{self, Prepared};
 
 use crate::agent::{Access, Model, Source};
 use crate::app::EscapeShortcut;
 use crate::graph::{Graph, NodeId, NodeKind};
-use crate::skin::{self, AQUA, DEEP, EDGE, INK, LIME, MUTED, PAPER, STEEL, Tone, VIOLET};
+use crate::icons::{UiIcon, icon};
+use crate::skin::{self, Tone};
 
-/// Error ink on silver chrome.
-const ALERT: u32 = 0xA31F27;
-/// Invalid input-field rim.
-const ALERT_BORDER: u32 = 0xD1483D;
-/// Red LED lens for fault / validation states.
-const ALERT_LED: u32 = 0xFF6A5A;
-/// Error ink on the dark petrol LCD.
-const ALERT_ON_DARK: u32 = 0xFFB4AA;
-/// Warm amber for Build / authorization accents and “needs attention” LEDs.
-const AMBER: u32 = 0xFFC451;
-/// Width of the facts + inputs column at the minimum content size.
-const LEFT_COLUMN_W: f32 = 340.;
+/// Width of the facts + inputs column at wide sizes.
+const LEFT_COLUMN_W: f32 = 328.;
+/// Width of the facts + inputs column at compact sizes (below 1120px).
+const LEFT_COLUMN_W_COMPACT: f32 = 292.;
 /// Maximum visible rows for one named parameter field before it scrolls.
 const MAX_INPUT_ROWS: usize = 5;
-/// Maximum visible height of the included-image list before it scrolls.
-const IMAGE_LIST_MAX_H: f32 = 54.;
+/// Maximum visible height of the included-image list (one 44px row) before
+/// it scrolls.
+const IMAGE_LIST_MAX_H: f32 = 50.;
 
 /// Immutable snapshot of everything one workflow or function run needs.
 ///
@@ -403,25 +399,19 @@ fn format_bytes(bytes: usize) -> String {
     }
 }
 
-/// Primary button label. Build always names the one-run authorization.
+/// Primary button label. Build always names the one-run authorization; the
+/// trailing glyph is a line icon rendered by the button, never label text.
 fn primary_label(access: Access, handed_off: bool) -> &'static str {
     match (access, handed_off) {
-        (Access::Build, false) => "Authorize & run Build ▸",
-        (Access::Build, true) => "Authorized ✓",
-        (Access::Ask, false) => "Run Ask (read-only) ▸",
-        (Access::Ask, true) => "Handed off ✓",
-    }
-}
-
-fn primary_tone(access: Access) -> Tone {
-    match access {
-        Access::Build => Tone::Lime,
-        Access::Ask => Tone::Aqua,
+        (Access::Build, false) => "Authorize & run Build",
+        (Access::Build, true) => "Authorized",
+        (Access::Ask, false) => "Run Ask (read-only)",
+        (Access::Ask, true) => "Handed off",
     }
 }
 
 // ---------------------------------------------------------------------------
-// Small paint helpers (kept local so this panel depends only on skin + gpui)
+// Small paint helpers (tokens from aero::design + skin primitives)
 // ---------------------------------------------------------------------------
 
 fn solid(hex: u32) -> Hsla {
@@ -440,55 +430,37 @@ fn ui_font(cx: &App) -> SharedString {
     cx.theme().font_family.clone()
 }
 
+/// Rare uppercase mono overline: 11px/15 semibold mono.
 fn caps(text: impl Into<SharedString>, color: Hsla, cx: &App) -> Div {
     div()
         .font_family(mono(cx))
-        .text_size(px(9.5))
-        .line_height(px(12.5))
-        .font_weight(FontWeight::BOLD)
+        .text_size(px(d::FONT_MIN))
+        .line_height(px(15.))
+        .font_weight(FontWeight::SEMIBOLD)
         .text_color(color)
         .child(text.into())
 }
 
-fn filled_pill(text: impl Into<SharedString>, fg: u32, bg: u32, cx: &App) -> Div {
+/// Sentence-case section heading: 12px/16 semibold UI type.
+fn section_heading(text: impl Into<SharedString>, cx: &App) -> Div {
+    let text: SharedString = text.into();
     div()
-        .flex_none()
-        .h(px(18.))
-        .px(px(6.))
-        .flex()
-        .items_center()
-        .rounded(px(3.))
-        .bg(solid(bg))
-        .text_color(solid(fg))
-        .font_family(mono(cx))
-        .text_size(px(9.))
-        .line_height(px(11.))
-        .font_weight(FontWeight::BOLD)
-        .whitespace_nowrap()
-        .child(text.into())
-}
-
-fn outlined_pill(text: impl Into<SharedString>, fg: Hsla, border: Hsla, cx: &App) -> Div {
-    div()
-        .flex_none()
-        .h(px(20.))
-        .px(px(7.))
-        .flex()
-        .items_center()
-        .rounded(px(4.))
-        .border_1()
-        .border_color(border)
-        .text_color(fg)
-        .font_family(mono(cx))
-        .text_size(px(9.))
-        .line_height(px(11.))
-        .font_weight(FontWeight::BOLD)
-        .whitespace_nowrap()
-        .child(text.into())
+        .min_w(px(0.))
+        .truncate()
+        .font_family(ui_font(cx))
+        .text_size(px(12.))
+        .line_height(px(16.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(solid(d::SECONDARY))
+        .child(text)
 }
 
 fn rule_dark() -> Div {
-    div().h(px(1.)).w_full().flex_none().bg(tint(PAPER, 0.08))
+    div()
+        .h(px(1.))
+        .w_full()
+        .flex_none()
+        .bg(solid(d::LINE_SUBTLE))
 }
 
 fn keycap(text: impl Into<SharedString>, cx: &App) -> Div {
@@ -498,15 +470,88 @@ fn keycap(text: impl Into<SharedString>, cx: &App) -> Div {
         .px(px(6.))
         .flex()
         .items_center()
-        .rounded(px(3.))
+        .rounded(px(d::RADIUS_TAG))
         .border_1()
-        .border_color(tint(INK, 0.30))
-        .bg(tint(PAPER, 0.34))
-        .text_color(tint(INK, 0.74))
+        .border_color(solid(d::LINE))
+        .bg(solid(d::RAISED))
+        .text_color(solid(d::TERTIARY))
         .font_family(mono(cx))
-        .text_size(px(9.))
-        .font_weight(FontWeight::BOLD)
+        .text_size(px(d::FONT_MIN))
+        .font_weight(FontWeight::SEMIBOLD)
+        .line_height(px(15.))
         .child(text.into())
+}
+
+/// Crisp zero-blur outer ring (focus/field emphasis, never elevation).
+fn ring_shadow(hex: u32, alpha: f32, spread: f32) -> BoxShadow {
+    BoxShadow {
+        color: tint(hex, alpha),
+        offset: point(px(0.), px(0.)),
+        blur_radius: px(0.),
+        spread_radius: px(spread),
+    }
+}
+
+fn tip(text: impl Into<SharedString>) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+    let text: SharedString = text.into();
+    move |window, cx| Tooltip::new(text.clone()).build(window, cx)
+}
+
+/// 34px primary CTA: single iris fill with explicit disabled tokens and a
+/// trailing line icon (ArrowRight, or Check once handed off).
+fn cta_button(
+    id: &'static str,
+    label: &'static str,
+    glyph: UiIcon,
+    enabled: bool,
+    focus_handle: &FocusHandle,
+) -> Stateful<Div> {
+    let base = div()
+        .id(id)
+        .flex_none()
+        .flex()
+        .flex_row()
+        .items_center()
+        .justify_center()
+        .gap(px(6.))
+        .h(px(34.))
+        .px(px(14.))
+        .rounded(px(d::RADIUS_CONTROL))
+        .border_1()
+        .text_size(px(12.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .line_height(px(16.))
+        .whitespace_nowrap();
+    if !enabled {
+        return base
+            .bg(solid(d::DISABLED_FILL))
+            .border_color(solid(d::DISABLED_BORDER))
+            .text_color(solid(d::DISABLED))
+            .child(label)
+            .child(icon(glyph, 14., solid(d::DISABLED)));
+    }
+    base.track_focus(focus_handle)
+        .bg(solid(d::ACCENT_FILL))
+        .border_color(solid(d::ACCENT_FILL))
+        .text_color(solid(d::ON_ACCENT))
+        .cursor_pointer()
+        .hover(|style| {
+            style
+                .bg(solid(d::ACCENT_FILL_HOVER))
+                .border_color(solid(d::ACCENT_FILL_HOVER))
+        })
+        .active(|style| {
+            style
+                .bg(solid(d::ACCENT_FILL_PRESSED))
+                .border_color(solid(d::ACCENT_FILL_PRESSED))
+        })
+        .focus(|style| {
+            style
+                .border_color(solid(d::FOCUS))
+                .shadow(vec![ring_shadow(d::FOCUS, 0.28, 2.)])
+        })
+        .child(label)
+        .child(icon(glyph, 14., solid(d::ON_ACCENT)))
 }
 
 // ---------------------------------------------------------------------------
@@ -548,6 +593,13 @@ pub struct ActionPanel {
     dispatch_claimed: bool,
     closed: bool,
     focus_handle: FocusHandle,
+    /// Explicit focus handles (all tab stops): Close and Cancel bound the
+    /// panel's own focus cycle, and Cancel owns initial focus when the
+    /// workflow has no inputs. The primary handle is only rendered as a tab
+    /// stop while the CTA is enabled.
+    close_focus: FocusHandle,
+    cancel_focus: FocusHandle,
+    primary_focus: FocusHandle,
     inputs_scroll: ScrollHandle,
     preview_scroll: ScrollHandle,
     images_scroll: ScrollHandle,
@@ -560,8 +612,7 @@ impl ActionPanel {
     ///
     /// Parameters are read synchronously from the snapshot; the prompt itself
     /// is always resolved with `workflow::prepare` off the UI thread. The first
-    /// named input receives focus, or the panel focus anchor when the workflow
-    /// has no inputs (so Escape/Cancel still work).
+    /// named input receives focus, or Cancel when the workflow has no inputs.
     pub fn new(spec: ActionSpec, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let ActionSpec {
             name,
@@ -609,6 +660,9 @@ impl ActionPanel {
         }
 
         let focus_handle = cx.focus_handle();
+        let close_focus = cx.focus_handle().tab_stop(true);
+        let cancel_focus = cx.focus_handle().tab_stop(true);
+        let primary_focus = cx.focus_handle().tab_stop(true);
         let touched = vec![false; parameters.len()];
         let mut panel = Self {
             name,
@@ -639,15 +693,101 @@ impl ActionPanel {
             dispatch_claimed: false,
             closed: false,
             focus_handle,
+            close_focus,
+            cancel_focus,
+            primary_focus,
             inputs_scroll: ScrollHandle::new(),
             preview_scroll: ScrollHandle::new(),
             images_scroll: ScrollHandle::new(),
         };
 
+        // Multi-line parameter fields use gpui-component's Input context,
+        // where Tab normally indents. While focus is in one of this panel's
+        // fields, route plain Tab / Shift+Tab through GPUI's native tab
+        // traversal; at the enabled Close/primary boundaries, cycle back to
+        // the other end so focus stays in the form instead of walking into the
+        // app header. This is scoped to this panel entity, not a global hotkey.
+        let weak = cx.weak_entity();
+        let tab_scope = cx.intercept_keystrokes(move |event, window, cx| {
+            if event.keystroke.key != "tab" {
+                return;
+            }
+            let modifiers = &event.keystroke.modifiers;
+            if modifiers.control || modifiers.alt || modifiers.platform {
+                return;
+            }
+            let Some(entity) = weak.upgrade() else {
+                return;
+            };
+            let focused = window.focused(cx);
+            let Some(focused) = focused else {
+                return;
+            };
+            enum TabAction {
+                Native,
+                Focus(FocusHandle),
+            }
+            let action = {
+                let panel = entity.read(cx);
+                if panel.closed {
+                    return;
+                }
+                let in_panel_field = focused == panel.focus_handle
+                    || panel
+                        .inputs
+                        .iter()
+                        .any(|input| input.read(cx).focus_handle(cx) == focused);
+                let ready = panel.can_run(cx);
+                if in_panel_field {
+                    // Stop the Input context's indent binding; use native
+                    // focus traversal so captured fields still insert text.
+                    TabAction::Native
+                } else if focused == panel.close_focus {
+                    if modifiers.shift {
+                        TabAction::Focus(if ready {
+                            panel.primary_focus.clone()
+                        } else {
+                            panel.cancel_focus.clone()
+                        })
+                    } else {
+                        return;
+                    }
+                } else if focused == panel.cancel_focus {
+                    if modifiers.shift {
+                        return;
+                    }
+                    TabAction::Focus(if ready {
+                        panel.primary_focus.clone()
+                    } else {
+                        panel.close_focus.clone()
+                    })
+                } else if focused == panel.primary_focus {
+                    if modifiers.shift {
+                        return;
+                    }
+                    TabAction::Focus(panel.close_focus.clone())
+                } else {
+                    return;
+                }
+            };
+            cx.stop_propagation();
+            match action {
+                TabAction::Native => {
+                    if modifiers.shift {
+                        window.focus_prev();
+                    } else {
+                        window.focus_next();
+                    }
+                }
+                TabAction::Focus(handle) => window.focus(&handle),
+            }
+        });
+        panel._subscriptions.push(tab_scope);
+
         if let Some(first) = panel.inputs.first() {
             first.update(cx, |input, cx| input.focus(window, cx));
         } else {
-            window.focus(&panel.focus_handle);
+            window.focus(&panel.cancel_focus);
         }
 
         if panel.schema_error.is_none() {
@@ -656,14 +796,14 @@ impl ActionPanel {
         panel
     }
 
-    /// Give keyboard focus to the first named input, or to the panel anchor
-    /// when the workflow has no inputs. Useful when the parent re-shows the
-    /// panel after another panel closes.
+    /// Give keyboard focus to the first named input, or to Cancel when the
+    /// workflow has no inputs. Useful when the parent re-shows the panel after
+    /// another panel closes.
     pub fn focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(first) = self.inputs.first() {
             first.update(cx, |input, cx| input.focus(window, cx));
         } else {
-            window.focus(&self.focus_handle);
+            window.focus(&self.cancel_focus);
         }
     }
 
@@ -851,7 +991,7 @@ impl ActionPanel {
     }
 
     /// Explicit per-run action. For Build this is reachable only from the
-    /// “Authorize & run Build ▸” button click; it re-checks every guard at
+    /// “Authorize & run Build” button click; it re-checks every guard at
     /// click time and emits the already-finalized prepared run exactly once.
     /// The prepared payload moves into the event as an `Arc` (no 64 MiB clone).
     fn authorize_and_run(&mut self, cx: &mut Context<Self>) {
@@ -950,31 +1090,51 @@ impl ActionPanel {
 
     // -- Rendering ----------------------------------------------------------
 
-    fn accent(&self) -> u32 {
-        match self.access {
-            Access::Build => AMBER,
-            Access::Ask => AQUA,
+    fn header_status(&self, cx: &App) -> (u32, &'static str) {
+        if self.schema_error.is_some()
+            || self.phase == PreparePhase::Failed
+            || self.prepare_error.is_some()
+        {
+            return (d::DANGER, "Not ready");
         }
+        if self.handed_off {
+            return match self.access {
+                // Build is never shown as green, even after authorization.
+                Access::Build => (d::WARNING, "Authorized"),
+                Access::Ask => (d::SUCCESS, "Handed off"),
+            };
+        }
+        if self.can_run(cx) {
+            return match self.access {
+                Access::Build => (d::WARNING, "Ready to authorize"),
+                Access::Ask => (d::SUCCESS, "Ready"),
+            };
+        }
+        if self.phase == PreparePhase::Preparing {
+            return (d::ACCENT, "Preparing…");
+        }
+        if !self.fields_valid(cx) {
+            return (d::WARNING, "Needs input");
+        }
+        (d::TERTIARY, "Not sent yet")
     }
 
-    fn render_header(&self, cx: &App) -> Div {
-        let accent = self.accent();
+    fn render_header(&self, compact: bool, cx: &mut Context<Self>) -> Div {
         let kind = if self.target.is_some() {
             "RUN SAVED FUNCTION"
         } else {
             "RUN SAVED WORKFLOW"
         };
-        let access_label = match self.access {
-            Access::Build => "BUILD",
-            Access::Ask => "ASK · READ-ONLY",
-        };
+        let (dot, status) = self.header_status(cx);
         div()
-            .flex_shrink_0()
+            .flex_none()
+            .h(px(48.))
             .flex()
             .flex_row()
             .items_center()
             .gap(px(10.))
-            .child(skin::led(accent))
+            .border_b_1()
+            .border_color(solid(d::LINE_SUBTLE))
             .child(
                 div()
                     .flex_1()
@@ -982,38 +1142,17 @@ impl ActionPanel {
                     .flex()
                     .flex_col()
                     .gap(px(1.))
-                    .child(caps(kind, tint(INK, 0.64), cx))
+                    .child(caps(kind, solid(d::TERTIARY), cx))
                     .child(
                         div()
+                            .w_full()
                             .truncate()
                             .font_family(ui_font(cx))
-                            .text_size(px(16.))
-                            .line_height(px(20.))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(solid(INK))
+                            .text_size(px(18.))
+                            .line_height(px(22.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(solid(d::TEXT))
                             .child(self.name.clone()),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .w_full()
-                            .min_w(px(0.))
-                            .items_center()
-                            .gap(px(6.))
-                            .child(caps("SOURCE CANVAS", tint(INK, 0.58), cx))
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w(px(0.))
-                                    .truncate()
-                                    .font_family(mono(cx))
-                                    .text_size(px(10.5))
-                                    .line_height(px(13.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(tint(INK, 0.88))
-                                    .child(self.canvas_name.clone()),
-                            ),
                     ),
             )
             .child(
@@ -1022,48 +1161,76 @@ impl ActionPanel {
                     .flex()
                     .flex_row()
                     .items_center()
-                    .gap(px(6.))
-                    .child(filled_pill(access_label, INK, accent, cx))
-                    .child(outlined_pill(
-                        "NOT SENT YET",
-                        tint(INK, 0.74),
-                        tint(INK, 0.34),
-                        cx,
-                    )),
+                    .gap(px(8.))
+                    .when(compact, |this| this.gap(px(6.)))
+                    .child(
+                        div()
+                            .flex_none()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap(px(6.))
+                            .child(skin::led(dot))
+                            .child(
+                                div()
+                                    .font_family(mono(cx))
+                                    .text_size(px(11.))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .line_height(px(15.))
+                                    .text_color(solid(d::SECONDARY))
+                                    .whitespace_nowrap()
+                                    .child(status),
+                            ),
+                    )
+                    .child(
+                        skin::icon_button("action-panel-close", UiIcon::Close, Tone::Quiet, true)
+                            .track_focus(&self.close_focus)
+                            .tooltip(tip("Close (Esc)"))
+                            .on_click(
+                                cx.listener(|this, _: &ClickEvent, _window, cx| this.cancel(cx)),
+                            ),
+                    ),
             )
     }
 
     fn render_fact_row(
         &self,
         label: &'static str,
-        chip_bg: u32,
         value: String,
         value_mono: bool,
         value_color: Hsla,
         cx: &App,
     ) -> Div {
         let mut text = div()
-            .flex_1()
+            .w_full()
             .min_w(px(0.))
-            .overflow_hidden()
-            .text_size(px(11.5))
-            .line_height(px(15.5))
+            .text_size(px(12.5))
+            .line_height(px(18.))
             .text_color(value_color)
             .child(value);
         text = if value_mono {
             text.font_family(mono(cx))
-                .text_size(px(10.5))
-                .line_height(px(14.5))
+                .text_size(px(11.5))
+                .line_height(px(17.))
         } else {
             text.font_family(ui_font(cx))
         };
         div()
             .w_full()
             .flex()
-            .flex_row()
-            .items_start()
-            .gap(px(7.))
-            .child(div().pt(px(1.)).child(filled_pill(label, INK, chip_bg, cx)))
+            .flex_col()
+            .gap(px(2.))
+            .py(px(4.))
+            .child(
+                div()
+                    .w_full()
+                    .font_family(ui_font(cx))
+                    .text_size(px(11.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .line_height(px(15.))
+                    .text_color(solid(d::TERTIARY))
+                    .child(label),
+            )
             .child(text)
     }
 
@@ -1074,32 +1241,33 @@ impl ActionPanel {
             model_display_label(&self.model)
         );
         let scope = scope_label(&self.graph, self.target);
-        skin::well().flex_none().p(px(9.)).child(
-            div()
-                .w_full()
-                .flex()
-                .flex_col()
-                .gap(px(6.))
-                .child(self.render_fact_row(
-                    "WORKSPACE",
-                    AQUA,
-                    display_path(&self.workspace),
-                    true,
-                    tint(PAPER, 0.95),
-                    cx,
-                ))
-                .child(rule_dark())
-                .child(self.render_fact_row(
-                    "MODEL",
-                    VIOLET,
-                    model_line,
-                    false,
-                    tint(PAPER, 0.95),
-                    cx,
-                ))
-                .child(rule_dark())
-                .child(self.render_fact_row("SCOPE", LIME, scope, false, tint(PAPER, 0.95), cx)),
-        )
+        div()
+            .flex_none()
+            .w_full()
+            .flex()
+            .flex_col()
+            .px(px(12.))
+            .pt(px(4.))
+            .pb(px(6.))
+            .child(self.render_fact_row(
+                "Workspace",
+                display_path(&self.workspace),
+                true,
+                solid(d::TEXT),
+                cx,
+            ))
+            .child(rule_dark())
+            .child(self.render_fact_row("Model", model_line, false, solid(d::TEXT), cx))
+            .child(rule_dark())
+            .child(self.render_fact_row(
+                "Source canvas",
+                self.canvas_name.clone(),
+                false,
+                solid(d::TEXT),
+                cx,
+            ))
+            .child(rule_dark())
+            .child(self.render_fact_row("Scope", scope, false, solid(d::TEXT), cx))
     }
 
     fn render_input_row(
@@ -1125,32 +1293,25 @@ impl ActionPanel {
         let blank = value.trim().is_empty();
 
         let border = if invalid {
-            solid(ALERT_BORDER)
+            d::DANGER
         } else if focused {
-            solid(AQUA)
+            d::ACCENT_FILL
         } else {
-            tint(EDGE, 0.95)
+            d::LINE
         };
-        let led = if invalid {
-            ALERT_LED
-        } else if !blank {
-            AQUA
+        let hover_border = if invalid {
+            d::DANGER
+        } else if focused {
+            d::ACCENT_FILL
         } else {
-            STEEL
+            d::LINE_STRONG
         };
-        let status = if invalid {
-            "NEEDS ATTENTION"
+        let (status, status_color) = if invalid {
+            ("Needs attention", d::DANGER)
         } else if blank {
-            "REQUIRED"
+            ("Required", d::TERTIARY)
         } else {
-            "READY"
-        };
-        let status_color = if invalid {
-            solid(ALERT_ON_DARK)
-        } else if blank {
-            solid(MUTED)
-        } else {
-            tint(PAPER, 0.72)
+            ("Ready", d::SUCCESS)
         };
 
         let editor = Input::new(input)
@@ -1158,15 +1319,33 @@ impl ActionPanel {
             .bordered(false)
             .focus_bordered(false)
             .cleanable(false)
-            .text_size(px(12.5))
-            .text_color(tint(PAPER, 0.96))
-            .font_family(mono(cx));
+            .text_size(px(13.))
+            .line_height(px(18.))
+            .text_color(solid(d::TEXT))
+            .font_family(ui_font(cx));
 
         let mut field = div()
             .w_full()
+            .min_h(px(32.))
             .flex()
             .flex_col()
-            .gap(px(4.))
+            .justify_center()
+            .rounded(px(d::RADIUS_CONTROL))
+            .border_1()
+            .border_color(solid(border))
+            .bg(solid(d::SUNKEN))
+            .px(px(10.))
+            .py(px(5.))
+            .hover(move |style| style.border_color(solid(hover_border)));
+        if focused {
+            field = field.shadow(vec![ring_shadow(d::FOCUS, 0.28, 2.)]);
+        }
+
+        let mut row = div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(px(8.))
             .child(
                 div()
                     .w_full()
@@ -1174,14 +1353,13 @@ impl ActionPanel {
                     .flex_row()
                     .items_center()
                     .gap(px(6.))
-                    .child(skin::led(led))
                     .child(
                         div()
                             .font_family(mono(cx))
-                            .text_size(px(10.5))
-                            .line_height(px(13.))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(tint(PAPER, 0.95))
+                            .text_size(px(12.))
+                            .line_height(px(16.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(solid(d::TEXT))
                             .child(parameter_label(name)),
                     )
                     .child(div().flex_1())
@@ -1189,41 +1367,41 @@ impl ActionPanel {
                         div()
                             .flex_none()
                             .font_family(mono(cx))
-                            .text_size(px(8.5))
-                            .line_height(px(11.))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(status_color)
+                            .text_size(px(11.))
+                            .line_height(px(15.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(solid(status_color))
                             .child(status),
                     ),
             )
-            .child(
-                div()
-                    .w_full()
-                    .min_h(px(34.))
-                    .flex()
-                    .flex_col()
-                    .justify_center()
-                    .rounded(px(5.))
-                    .border_1()
-                    .border_color(border)
-                    .bg(solid(DEEP))
-                    .px(px(8.))
-                    .py(px(6.))
-                    .child(editor),
-            );
+            .child(field.child(editor));
 
         if let Some(message) = error {
-            field = field.child(
+            row = row.child(
                 div()
                     .w_full()
-                    .font_family(ui_font(cx))
-                    .text_size(px(10.))
-                    .line_height(px(13.))
-                    .text_color(solid(ALERT_ON_DARK))
-                    .child(message),
+                    .flex()
+                    .flex_row()
+                    .items_start()
+                    .gap(px(6.))
+                    .child(div().flex_none().mt(px(1.5)).child(icon(
+                        UiIcon::Warning,
+                        14.,
+                        solid(d::DANGER),
+                    )))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .font_family(ui_font(cx))
+                            .text_size(px(11.5))
+                            .line_height(px(17.))
+                            .text_color(solid(d::DANGER))
+                            .child(message),
+                    ),
             );
         }
-        field.into_any_element()
+        row.into_any_element()
     }
 
     fn render_input_list(&self, results: &[Result<(), &'static str>], cx: &App) -> Div {
@@ -1247,7 +1425,7 @@ impl ActionPanel {
                             .w_full()
                             .flex()
                             .flex_col()
-                            .gap(px(8.))
+                            .gap(px(10.))
                             .pr(px(10.))
                             .pb(px(2.))
                             .children(rows),
@@ -1261,27 +1439,39 @@ impl ActionPanel {
     fn render_inputs(&self, results: &[Result<(), &'static str>], cx: &App) -> Div {
         let count = self.parameters.len();
         let header = div()
-            .flex_shrink_0()
+            .flex_none()
             .flex()
             .flex_row()
             .items_center()
             .gap(px(6.))
-            .child(caps("INPUTS", tint(PAPER, 0.86), cx))
-            .child(caps(
-                format!("· {count} {}", if count == 1 { "FIELD" } else { "FIELDS" }),
-                solid(MUTED),
-                cx,
-            ))
+            .child(section_heading("Inputs", cx))
+            .child(
+                div()
+                    .font_family(mono(cx))
+                    .text_size(px(11.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .line_height(px(15.))
+                    .text_color(solid(d::TERTIARY))
+                    .child(format!(
+                        "· {count} {}",
+                        if count == 1 { "field" } else { "fields" }
+                    )),
+            )
             .child(div().flex_1())
-            .child(caps(
-                if count == 0 {
-                    "NONE REQUIRED"
-                } else {
-                    "ALL REQUIRED"
-                },
-                solid(MUTED),
-                cx,
-            ));
+            .child(
+                div()
+                    .flex_none()
+                    .font_family(mono(cx))
+                    .text_size(px(11.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .line_height(px(15.))
+                    .text_color(solid(d::TERTIARY))
+                    .child(if count == 0 {
+                        "None required"
+                    } else {
+                        "All required"
+                    }),
+            );
 
         let body: AnyElement = if let Some(error) = &self.schema_error {
             div()
@@ -1289,14 +1479,14 @@ impl ActionPanel {
                 .flex()
                 .flex_col()
                 .gap(px(4.))
-                .child(caps("INPUTS UNAVAILABLE", solid(ALERT_ON_DARK), cx))
+                .child(caps("INPUTS UNAVAILABLE", solid(d::DANGER), cx))
                 .child(
                     div()
                         .w_full()
                         .font_family(ui_font(cx))
-                        .text_size(px(11.5))
-                        .line_height(px(16.))
-                        .text_color(solid(ALERT_ON_DARK))
+                        .text_size(px(12.))
+                        .line_height(px(18.))
+                        .text_color(solid(d::DANGER))
                         .child(error.clone()),
                 )
                 .into_any_element()
@@ -1305,23 +1495,23 @@ impl ActionPanel {
                 .w_full()
                 .flex()
                 .flex_col()
-                .gap(px(3.))
+                .gap(px(4.))
                 .child(
                     div()
-                        .font_family(mono(cx))
-                        .text_size(px(11.))
-                        .line_height(px(14.))
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(tint(PAPER, 0.92))
+                        .font_family(ui_font(cx))
+                        .text_size(px(12.))
+                        .line_height(px(16.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(solid(d::TEXT))
                         .child("No inputs needed."),
                 )
                 .child(
                     div()
                         .w_full()
                         .font_family(ui_font(cx))
-                        .text_size(px(11.5))
-                        .line_height(px(16.))
-                        .text_color(solid(MUTED))
+                        .text_size(px(12.))
+                        .line_height(px(18.))
+                        .text_color(solid(d::SECONDARY))
                         .child(
                             "This saved workflow has no {{name}} placeholders. Review the exact prompt and permissions, then run.",
                         ),
@@ -1331,78 +1521,105 @@ impl ActionPanel {
             self.render_input_list(results, cx).into_any_element()
         };
 
-        skin::well()
+        div()
             .flex()
             .flex_col()
             .flex_1()
             .min_h(px(0.))
-            .gap(px(6.))
-            .p(px(9.))
+            .gap(px(8.))
+            .px(px(12.))
+            .pt(px(10.))
+            .pb(px(10.))
             .child(header)
             .child(body)
     }
 
-    fn render_left(&self, results: &[Result<(), &'static str>], cx: &App) -> Div {
-        div()
-            .w(px(LEFT_COLUMN_W))
+    fn render_left(&self, results: &[Result<(), &'static str>], compact: bool, cx: &App) -> Div {
+        let width = if compact {
+            LEFT_COLUMN_W_COMPACT
+        } else {
+            LEFT_COLUMN_W
+        };
+        skin::panel()
+            .w(px(width))
             .flex_none()
             .min_h(px(0.))
             .flex()
             .flex_col()
-            .gap(px(8.))
+            .overflow_hidden()
             .child(self.render_facts(cx))
+            .child(rule_dark())
             .child(self.render_inputs(results, cx))
     }
 
     fn render_tools(&self, cx: &App) -> Div {
         let has_images = self.phase == PreparePhase::Ready && !self.preview_images.is_empty();
         let note = tools_note(self.access, self.model.source, has_images);
-        let (accent, heading) = match self.access {
-            Access::Build => (AMBER, "BUILD ACCESS · WORKSPACE WRITES"),
-            Access::Ask => (AQUA, "ASK ACCESS · READ-ONLY · NO SHELL OR WRITES"),
+        let (band, rule, overline, overline_color, body_color, glyph) = match self.access {
+            Access::Build => (
+                d::WARNING_SOFT,
+                d::WARNING,
+                "TOOL PERMISSION · BUILD ACCESS · WORKSPACE WRITES",
+                d::WARNING,
+                d::TEXT,
+                Some(icon(UiIcon::Warning, 16., solid(d::WARNING))),
+            ),
+            Access::Ask => (
+                d::RAISED,
+                d::ACCENT,
+                "TOOL PERMISSION · ASK ACCESS · READ-ONLY",
+                d::ACCENT_TEXT,
+                d::SECONDARY,
+                None,
+            ),
         };
         div()
             .flex_none()
             .w_full()
             .flex()
-            .flex_col()
-            .gap(px(4.))
-            .rounded(px(6.))
-            .border_1()
-            .border_color(tint(accent, 0.72))
-            .bg(tint(accent, 0.13))
-            .px(px(9.))
-            .py(px(7.))
+            .flex_row()
+            .rounded(px(8.))
+            .bg(solid(band))
+            .overflow_hidden()
+            .child(div().flex_none().w(px(3.)).bg(solid(rule)))
             .child(
                 div()
-                    .w_full()
+                    .flex_1()
+                    .min_w(px(0.))
                     .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(6.))
-                    .child(skin::led(accent))
-                    .child(filled_pill("TOOL PERMISSION", INK, accent, cx))
+                    .flex_col()
+                    .gap(px(5.))
+                    .px(px(12.))
+                    .py(px(10.))
                     .child(
                         div()
-                            .flex_1()
-                            .min_w(px(0.))
-                            .truncate()
-                            .font_family(mono(cx))
-                            .text_size(px(9.5))
-                            .line_height(px(12.))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(solid(INK))
-                            .child(heading),
+                            .w_full()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap(px(6.))
+                            .when_some(glyph, |this, glyph| this.child(glyph))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w(px(0.))
+                                    .font_family(mono(cx))
+                                    .text_size(px(11.))
+                                    .line_height(px(15.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(solid(overline_color))
+                                    .child(overline),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .w_full()
+                            .font_family(ui_font(cx))
+                            .text_size(px(12.))
+                            .line_height(px(18.))
+                            .text_color(solid(body_color))
+                            .child(note),
                     ),
-            )
-            .child(
-                div()
-                    .w_full()
-                    .font_family(ui_font(cx))
-                    .text_size(px(11.5))
-                    .line_height(px(15.5))
-                    .text_color(tint(INK, 0.92))
-                    .child(note),
             )
     }
 
@@ -1417,58 +1634,61 @@ impl ActionPanel {
                 .map(|(index, image)| {
                     div()
                         .w_full()
+                        .h(px(44.))
+                        .px(px(10.))
                         .flex()
                         .flex_row()
-                        .items_start()
-                        .gap(px(6.))
+                        .items_center()
+                        .gap(px(8.))
+                        .rounded(px(d::RADIUS_CONTROL))
+                        .border_1()
+                        .border_color(solid(d::LINE_SUBTLE))
+                        .bg(solid(d::RAISED))
                         .child(
                             div()
                                 .flex_none()
-                                .w(px(72.))
                                 .font_family(mono(cx))
-                                .text_size(px(9.5))
-                                .line_height(px(13.))
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(solid(AQUA))
+                                .text_size(px(11.))
+                                .line_height(px(15.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(solid(d::ACCENT_TEXT))
                                 .child(image_reference(index + 1)),
                         )
                         .child(
                             div()
                                 .flex_1()
                                 .min_w(px(0.))
+                                .truncate()
                                 .font_family(mono(cx))
-                                .text_size(px(10.))
-                                .line_height(px(13.))
-                                .text_color(tint(PAPER, 0.95))
+                                .text_size(px(11.5))
+                                .line_height(px(16.))
+                                .text_color(solid(d::TEXT))
                                 .child(image.name.clone()),
                         )
                         .child(
                             div()
                                 .flex_none()
                                 .font_family(mono(cx))
-                                .text_size(px(9.))
-                                .line_height(px(13.))
-                                .text_color(solid(MUTED))
+                                .text_size(px(11.))
+                                .line_height(px(15.))
+                                .text_color(solid(d::TERTIARY))
+                                .whitespace_nowrap()
                                 .child(format!("{} · {}", image.mime, format_bytes(image.bytes))),
                         )
                         .into_any_element()
                 })
                 .collect();
             if rows.is_empty() {
-                (
-                    "INCLUDED IMAGES · NONE".to_string(),
-                    Some("no attachments"),
-                    Vec::new(),
-                )
+                ("Included images".to_string(), Some("None"), Vec::new())
             } else {
                 (
-                    format!("INCLUDED IMAGES · {}", rows.len()),
-                    Some("exact bytes · compiled order"),
+                    format!("Included images · {}", rows.len()),
+                    Some("Exact bytes · compiled order"),
                     rows,
                 )
             }
         } else {
-            ("INCLUDED IMAGES".to_string(), None, Vec::new())
+            ("Included images".to_string(), None, Vec::new())
         };
 
         let placeholder: Option<&'static str> = if self.phase == PreparePhase::Ready {
@@ -1483,68 +1703,75 @@ impl ActionPanel {
                 PreparePhase::Ready => None,
             }
         };
-        let list: AnyElement = if let Some(message) = placeholder {
-            div()
-                .w_full()
-                .font_family(ui_font(cx))
-                .text_size(px(10.5))
-                .line_height(px(14.))
-                .text_color(solid(MUTED))
-                .child(message)
-                .into_any_element()
+        let list: Option<AnyElement> = if let Some(message) = placeholder {
+            Some(
+                div()
+                    .w_full()
+                    .font_family(ui_font(cx))
+                    .text_size(px(11.5))
+                    .line_height(px(17.))
+                    .text_color(solid(d::TERTIARY))
+                    .child(message)
+                    .into_any_element(),
+            )
         } else if rows.is_empty() {
-            div()
-                .w_full()
-                .font_family(ui_font(cx))
-                .text_size(px(10.5))
-                .line_height(px(14.))
-                .text_color(solid(MUTED))
-                .child("No image attachments.")
-                .into_any_element()
+            None
         } else {
-            div()
-                .id("action-panel-images-scroll")
-                .relative()
-                .w_full()
-                .max_h(px(IMAGE_LIST_MAX_H))
-                .overflow_y_scroll()
-                .track_scroll(&self.images_scroll)
-                .child(
-                    div()
-                        .w_full()
-                        .flex()
-                        .flex_col()
-                        .gap(px(2.))
-                        .pr(px(8.))
-                        .children(rows),
-                )
-                .child(div().absolute().inset_0().child(
-                    Scrollbar::vertical(&self.images_scroll).scrollbar_show(ScrollbarShow::Always),
-                ))
-                .into_any_element()
+            Some(
+                div()
+                    .id("action-panel-images-scroll")
+                    .relative()
+                    .w_full()
+                    .max_h(px(IMAGE_LIST_MAX_H))
+                    .overflow_y_scroll()
+                    .track_scroll(&self.images_scroll)
+                    .child(
+                        div()
+                            .w_full()
+                            .flex()
+                            .flex_col()
+                            .gap(px(4.))
+                            .pr(px(8.))
+                            .children(rows),
+                    )
+                    .child(
+                        div().absolute().inset_0().child(
+                            Scrollbar::vertical(&self.images_scroll)
+                                .scrollbar_show(ScrollbarShow::Always),
+                        ),
+                    )
+                    .into_any_element(),
+            )
         };
 
-        skin::well().flex_none().w_full().p(px(7.)).child(
-            div()
-                .w_full()
-                .flex()
-                .flex_col()
-                .gap(px(3.))
-                .child(
-                    div()
-                        .w_full()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap(px(6.))
-                        .child(caps(heading, tint(PAPER, 0.82), cx))
-                        .child(div().flex_1())
-                        .when_some(detail, |this, detail| {
-                            this.child(caps(detail, solid(MUTED), cx))
-                        }),
-                )
-                .child(list),
-        )
+        div()
+            .flex_none()
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .child(
+                div()
+                    .w_full()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(section_heading(heading, cx))
+                    .child(div().flex_1())
+                    .when_some(detail, |this, detail| {
+                        this.child(
+                            div()
+                                .flex_none()
+                                .font_family(mono(cx))
+                                .text_size(px(11.))
+                                .line_height(px(15.))
+                                .text_color(solid(d::TERTIARY))
+                                .child(detail),
+                        )
+                    }),
+            )
+            .when_some(list, |this, list| this.child(list))
     }
 
     fn render_preview_body(&self, cx: &App) -> AnyElement {
@@ -1554,14 +1781,14 @@ impl ActionPanel {
                 .flex()
                 .flex_col()
                 .gap(px(5.))
-                .child(caps("WORKFLOW ERROR", solid(ALERT_ON_DARK), cx))
+                .child(caps("WORKFLOW ERROR", solid(d::DANGER), cx))
                 .child(
                     div()
                         .w_full()
                         .font_family(mono(cx))
-                        .text_size(px(11.))
-                        .line_height(px(16.5))
-                        .text_color(solid(ALERT_ON_DARK))
+                        .text_size(px(12.))
+                        .line_height(px(19.))
+                        .text_color(solid(d::DANGER))
                         .child(error.clone()),
                 )
                 .into_any_element();
@@ -1572,9 +1799,9 @@ impl ActionPanel {
                     div()
                         .w_full()
                         .font_family(mono(cx))
-                        .text_size(px(11.))
-                        .line_height(px(16.5))
-                        .text_color(tint(PAPER, 0.94))
+                        .text_size(px(12.))
+                        .line_height(px(19.))
+                        .text_color(solid(d::TEXT))
                         .child(self.preview_prompt.clone())
                         .into_any_element()
                 } else {
@@ -1591,14 +1818,14 @@ impl ActionPanel {
                     .flex()
                     .flex_col()
                     .gap(px(5.))
-                    .child(caps("WORKFLOW ERROR", solid(ALERT_ON_DARK), cx))
+                    .child(caps("WORKFLOW ERROR", solid(d::DANGER), cx))
                     .child(
                         div()
                             .w_full()
                             .font_family(mono(cx))
-                            .text_size(px(11.))
-                            .line_height(px(16.5))
-                            .text_color(solid(ALERT_ON_DARK))
+                            .text_size(px(12.))
+                            .line_height(px(19.))
+                            .text_color(solid(d::DANGER))
                             .child(error.to_string()),
                     )
                     .into_any_element()
@@ -1623,59 +1850,42 @@ impl ActionPanel {
     fn render_preview(&self, cx: &App) -> Div {
         let chars = (self.phase == PreparePhase::Ready).then_some(self.preview_chars);
         let (state_text, state_color) = match chars {
-            Some(chars) => (format!("{chars} CHARS"), tint(INK, 0.66)),
+            Some(chars) => (format!("{chars} chars · scroll inside"), d::TERTIARY),
             None if self.schema_error.is_some() || self.phase == PreparePhase::Failed => {
-                ("NOT AVAILABLE".to_string(), solid(ALERT))
+                ("Not available".to_string(), d::DANGER)
             }
             None => match self.phase {
-                PreparePhase::Preparing => ("PREPARING…".to_string(), tint(INK, 0.64)),
-                _ => ("WAITING FOR INPUTS".to_string(), tint(INK, 0.58)),
+                PreparePhase::Preparing => ("Preparing…".to_string(), d::TERTIARY),
+                _ => ("Waiting for inputs".to_string(), d::TERTIARY),
             },
         };
 
         let header = div()
-            .flex_shrink_0()
+            .flex_none()
             .w_full()
             .flex()
             .flex_row()
             .items_center()
             .gap(px(6.))
-            .child(caps("EXACT PROMPT PREVIEW — AS SENT", tint(INK, 0.74), cx))
+            .child(section_heading("Exact prompt preview — as sent", cx))
             .child(div().flex_1())
             .child(
                 div()
                     .flex_none()
                     .font_family(mono(cx))
-                    .text_size(px(9.5))
-                    .line_height(px(12.))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(state_color)
+                    .text_size(px(11.))
+                    .line_height(px(15.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(solid(state_color))
                     .child(state_text),
             );
 
-        let inclusion = div()
-            .flex_shrink_0()
-            .w_full()
-            .font_family(ui_font(cx))
-            .text_size(px(10.))
-            .line_height(px(13.5))
-            .text_color(tint(INK, 0.70))
-            .child(inclusion_note(&self.context_prefix));
-
-        let transcript = div()
-            .flex_shrink_0()
-            .w_full()
-            .font_family(ui_font(cx))
-            .text_size(px(10.))
-            .line_height(px(13.5))
-            .text_color(tint(INK, 0.70))
-            .child(transcript_note(!self.parameters.is_empty()));
-
         let preview_well = skin::well()
             .flex_1()
-            .min_h(px(72.))
+            .min_h(px(48.))
             .w_full()
-            .p(px(1.))
+            .rounded(px(8.))
+            .overflow_hidden()
             .child(
                 div()
                     .relative()
@@ -1691,8 +1901,8 @@ impl ActionPanel {
                             .child(
                                 div()
                                     .w_full()
-                                    .p(px(9.))
-                                    .pr(px(13.))
+                                    .p(px(10.))
+                                    .pr(px(14.))
                                     .child(self.render_preview_body(cx)),
                             ),
                     )
@@ -1713,44 +1923,81 @@ impl ActionPanel {
             .flex_col()
             .gap(px(6.))
             .child(header)
-            .child(inclusion)
-            .child(transcript)
             .child(self.render_images(cx))
             .child(preview_well)
     }
 
     fn render_right(&self, cx: &App) -> Div {
-        div()
+        let inclusion = div()
+            .w_full()
+            .font_family(ui_font(cx))
+            .text_size(px(11.5))
+            .line_height(px(17.))
+            .text_color(solid(d::SECONDARY))
+            .child(inclusion_note(&self.context_prefix));
+        let transcript = div()
+            .w_full()
+            .font_family(ui_font(cx))
+            .text_size(px(11.5))
+            .line_height(px(17.))
+            .text_color(solid(d::SECONDARY))
+            .child(transcript_note(!self.parameters.is_empty()));
+
+        // Right pane matches the left: matte panel, 1px hairline, radius 10.
+        // The pane keeps a definite height: the prompt well flexes and scrolls
+        // internally with an always-visible scrollbar, while the capability
+        // band/warnings and the disclosure notes stay laid out below it and
+        // remain visible at 980x624 instead of being pushed past the panel.
+        skin::panel()
             .flex_1()
             .min_w(px(0.))
             .min_h(px(0.))
             .flex()
             .flex_col()
-            .gap(px(8.))
-            .child(self.render_tools(cx))
-            .child(self.render_preview(cx))
+            .overflow_hidden()
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_h(px(0.))
+                    .gap(px(8.))
+                    .p(px(12.))
+                    .child(self.render_tools(cx))
+                    .child(self.render_preview(cx))
+                    .child(
+                        div()
+                            .flex_none()
+                            .w_full()
+                            .flex()
+                            .flex_col()
+                            .gap(px(4.))
+                            .child(inclusion)
+                            .child(transcript),
+                    ),
+            )
     }
 
-    fn footer_state(&self, results: &[Result<(), &'static str>], cx: &App) -> (u32, Hsla, String) {
+    fn footer_state(&self, results: &[Result<(), &'static str>], cx: &App) -> (u32, u32, String) {
         if self.schema_error.is_some() {
             return (
-                ALERT_LED,
-                tint(INK, 0.86),
+                d::DANGER,
+                d::DANGER,
                 "Not ready — this saved workflow snapshot has an error.".to_string(),
             );
         }
         if self.phase == PreparePhase::Failed || self.prepare_error.is_some() {
             return (
-                ALERT_LED,
-                tint(INK, 0.86),
+                d::DANGER,
+                d::DANGER,
                 "Not ready — the workflow could not be prepared.".to_string(),
             );
         }
         let invalid = results.iter().filter(|result| result.is_err()).count();
         if invalid > 0 {
             return (
-                AMBER,
-                tint(INK, 0.84),
+                d::WARNING,
+                d::WARNING,
                 if invalid == 1 {
                     "1 input still needs a valid value.".to_string()
                 } else {
@@ -1760,21 +2007,30 @@ impl ActionPanel {
         }
         match self.phase {
             PreparePhase::Preparing => (
-                AQUA,
-                tint(INK, 0.78),
+                d::ACCENT,
+                d::SECONDARY,
                 "Preparing the exact prompt preview off-thread…".to_string(),
             ),
             PreparePhase::Ready if self.handed_off => (
-                LIME,
-                tint(INK, 0.86),
+                // Build is never green: its authorization cue stays amber.
+                if self.access == Access::Build {
+                    d::WARNING
+                } else {
+                    d::SUCCESS
+                },
+                d::SECONDARY,
                 match self.access {
                     Access::Build => "Authorized for this run — handing off to aero.".to_string(),
                     Access::Ask => "Handed off — starting read-only Ask.".to_string(),
                 },
             ),
             PreparePhase::Ready if self.can_run(cx) => (
-                LIME,
-                tint(INK, 0.86),
+                if self.access == Access::Build {
+                    d::WARNING
+                } else {
+                    d::SUCCESS
+                },
+                d::SECONDARY,
                 match self.access {
                     Access::Build => {
                         "Ready — nothing runs until you press Authorize & run Build.".to_string()
@@ -1782,41 +2038,57 @@ impl ActionPanel {
                     Access::Ask => "Ready — nothing runs until you press Run Ask.".to_string(),
                 },
             ),
-            _ => (STEEL, tint(INK, 0.78), "Not ready to run yet.".to_string()),
+            _ => (
+                d::TERTIARY,
+                d::SECONDARY,
+                "Not ready to run yet.".to_string(),
+            ),
         }
     }
 
-    fn render_footer(&self, results: &[Result<(), &'static str>], cx: &mut Context<Self>) -> Div {
-        let (led, color, note) = self.footer_state(results, cx);
+    fn render_footer(
+        &self,
+        results: &[Result<(), &'static str>],
+        compact: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let (dot, note_color, note) = self.footer_state(results, cx);
         let ready = self.can_run(cx);
         let label = primary_label(self.access, self.handed_off);
-        let tone = primary_tone(self.access);
+        let glyph = if self.handed_off {
+            UiIcon::Check
+        } else {
+            UiIcon::ArrowRight
+        };
         let primary_id = match self.access {
             Access::Build => "action-panel-authorize-build",
             Access::Ask => "action-panel-run-ask",
         };
 
-        let cancel = skin::button("action-panel-cancel", "Cancel", Tone::Silver)
+        let cancel = skin::button("action-panel-cancel", "Cancel", Tone::Secondary)
+            .track_focus(&self.cancel_focus)
             .h(px(32.))
-            .px(px(16.))
+            .px(px(14.))
             .on_click(cx.listener(|this, _: &ClickEvent, _window, cx| this.cancel(cx)));
 
-        let primary = skin::button(primary_id, label, tone).h(px(32.)).px(px(16.));
+        let primary = cta_button(primary_id, label, glyph, ready, &self.primary_focus);
         let primary = if ready {
             primary.on_click(cx.listener(|this, _: &ClickEvent, _window, cx| {
                 this.authorize_and_run(cx);
             }))
         } else {
-            primary.opacity(0.45).cursor_default()
+            primary
         };
 
         div()
-            .flex_shrink_0()
-            .w_full()
+            .flex_none()
+            .h(px(if compact { 44. } else { 48. }))
             .flex()
             .flex_row()
             .items_center()
             .gap(px(10.))
+            .border_t_1()
+            .border_color(solid(d::LINE_SUBTLE))
             .child(
                 div()
                     .flex_1()
@@ -1825,16 +2097,16 @@ impl ActionPanel {
                     .flex_row()
                     .items_center()
                     .gap(px(7.))
-                    .child(skin::led(led))
+                    .child(skin::led(dot))
                     .child(
                         div()
                             .min_w(px(0.))
                             .truncate()
-                            .font_family(mono(cx))
-                            .text_size(px(10.))
-                            .line_height(px(13.))
+                            .font_family(ui_font(cx))
+                            .text_size(px(11.5))
+                            .line_height(px(16.))
                             .font_weight(FontWeight::MEDIUM)
-                            .text_color(color)
+                            .text_color(solid(note_color))
                             .child(note),
                     ),
             )
@@ -1856,26 +2128,37 @@ fn placeholder_note(text: &'static str, cx: &App) -> AnyElement {
     div()
         .w_full()
         .font_family(ui_font(cx))
-        .text_size(px(11.5))
-        .line_height(px(16.))
-        .text_color(solid(MUTED))
+        .text_size(px(12.))
+        .line_height(px(18.))
+        .text_color(solid(d::TERTIARY))
         .child(text)
         .into_any_element()
 }
 
 impl Render for ActionPanel {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let results = self.field_results(cx);
+        let compact = f32::from(window.viewport_size().width) < d::COMPACT_WIDTH;
+        // Viewport gutters match the Graph tab (16/12px sides, 12/10px top,
+        // 8px bottom). Header 48 + footer 48/44 + two 5/4px gaps leave the
+        // body at 632px (1320x860) and 440px (980x660), shrinking with the
+        // window while the footer stays pinned.
+        let column_gap = if compact { 10. } else { 14. };
+        let gutter_x = if compact { 12. } else { 16. };
+        let gutter_top = if compact { 10. } else { 12. };
+        let row_gap = if compact { 4. } else { 5. };
 
         skin::shell()
             .relative()
             .size_full()
+            .min_h(px(0.))
             .overflow_hidden()
             .flex()
             .flex_col()
-            .gap(px(8.))
-            .p(px(12.))
-            .text_color(solid(INK))
+            .gap(px(row_gap))
+            .px(px(gutter_x))
+            .pt(px(gutter_top))
+            .pb(px(8.))
             .font_family(ui_font(cx))
             .key_context("ActionPanel")
             .on_action(cx.listener(Self::on_input_escape))
@@ -1893,7 +2176,7 @@ impl Render for ActionPanel {
                     .size(px(1.))
                     .opacity(0.),
             )
-            .child(self.render_header(cx))
+            .child(self.render_header(compact, cx))
             .child(
                 div()
                     .flex()
@@ -1901,11 +2184,12 @@ impl Render for ActionPanel {
                     .flex_1()
                     .min_h(px(0.))
                     .min_w(px(0.))
-                    .gap(px(10.))
-                    .child(self.render_left(&results, cx))
+                    .gap(px(column_gap))
+                    .overflow_hidden()
+                    .child(self.render_left(&results, compact, cx))
                     .child(self.render_right(cx)),
             )
-            .child(self.render_footer(&results, cx))
+            .child(self.render_footer(&results, compact, cx))
     }
 }
 
@@ -2229,8 +2513,6 @@ mod tests {
         );
         assert!(!primary_label(Access::Build, true).contains('▸'));
         assert!(!primary_label(Access::Ask, true).contains('▸'));
-        assert!(matches!(primary_tone(Access::Build), Tone::Lime));
-        assert!(matches!(primary_tone(Access::Ask), Tone::Aqua));
     }
 
     #[test]

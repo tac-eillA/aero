@@ -12,12 +12,12 @@ from `target/release/aero` (or `aero.exe`). Native build prerequisites are in
 | `packaging/aero.desktop` | Freedesktop launcher with `Name=aero`, `Exec=aero`, `Icon=aero` and `StartupWMClass=aero`. |
 | `packaging/macos/Info.plist` | macOS bundle metadata: `dev.aero.app`, `aero`, `aero.icns`, microphone usage description, app category and `NSPrincipalClass`. |
 | `packaging/macos/aero.entitlements` | Hardened-runtime audio input entitlement (`com.apple.security.device.audio-input`). |
-| `packaging/THIRD_PARTY_NOTICES.txt` | Third-party notices and license texts for linked gpui, GPUI-component and vendored xattr, plus the MIT license for an optionally bundled `whisper.cpp` runtime. |
+| `packaging/THIRD_PARTY_NOTICES.txt` | Third-party notices and license texts for linked gpui, GPUI-component and vendored xattr, Lucide and Feather icon geometry (including bundled assets and local variants), plus the MIT license for an optionally bundled `whisper.cpp` runtime. |
 | `scripts/package-macos.sh` | Builds `dist/aero.app`, its `.icns` from `assets/aero.png`, optional bundled `whisper-cli` + dylibs, optional pinned model, and ad hoc signs it. |
 | `scripts/package-windows.ps1` | Builds a portable Windows app directory and `.zip`, with optional bundled `whisper-cli.exe` + allowlisted whisper/ggml CPU DLLs and optional pinned model. |
-| `scripts/install-desktop.sh` | Idempotent user-local Linux installer for the release binary, icons and launcher. |
-| `scripts/uninstall-desktop.sh` | Idempotent remover for exactly those installed Linux files. |
-| `scripts/check-linux-packaging.sh` | Disposable Linux smoke and staging containment checks for both desktop scripts. |
+| `scripts/install-desktop.sh` | Idempotent user-local Linux installer for the release binary, icons, launcher and third-party notices. |
+| `scripts/uninstall-desktop.sh` | Idempotent remover for exactly those installed Linux files, including the managed notices file. |
+| `scripts/check-linux-packaging.sh` | Disposable Linux smoke and staging containment checks for both desktop scripts, including notice placement, contents and preservation of unrelated files. |
 
 ## Linux desktop integration
 
@@ -43,17 +43,25 @@ path or set `AERO_BIN`. No `sudo` is used. The default installed layout is:
 ${XDG_DATA_HOME:-~/.local/share}/applications/aero.desktop
 ${XDG_DATA_HOME:-~/.local/share}/icons/hicolor/scalable/apps/aero.svg
 ${XDG_DATA_HOME:-~/.local/share}/icons/hicolor/256x256/apps/aero.png
+${PREFIX}/share/doc/aero/THIRD_PARTY_NOTICES.txt
 ```
 
+With the default `PREFIX=$HOME/.local`, the notices file is installed at
+`~/.local/share/doc/aero/THIRD_PARTY_NOTICES.txt`. The notices path follows
+`PREFIX` (and `DESTDIR` when staging), independent of `DATADIR` and
+`XDG_DATA_HOME`; a `PREFIX=/usr` install places it at
+`/usr/share/doc/aero/THIRD_PARTY_NOTICES.txt`.
+
 Keep the binary directory on `PATH` so `Exec=aero` can launch the app. Remove
-the installed binary, launcher and icons with:
+the installed binary, launcher, icons and notices with:
 
 ```sh
 scripts/uninstall-desktop.sh
 ```
 
-Uninstall removes only those four files and prunes empty launcher and icon
-directories. Both scripts accept `--help`.
+Uninstall removes only those five files and prunes empty launcher, icon and
+documentation directories with `rmdir`, leaving unrelated files untouched.
+Both scripts accept `--help`.
 
 If the release binary was built in `nix-shell`, the installed copy keeps its
 Nix-store RUNPATH entries and the compile-time `AERO_WHISPER_CLI_BUILD` path to
@@ -103,7 +111,8 @@ PREFIX=/tmp/aero-prefix XDG_DATA_HOME=/tmp/aero-data \
 ```
 
 Run the disposable smoke and containment checks (staged install/uninstall,
-unrelated-file guard, parent-component and `DESTDIR` symlink rejection) after
+notices contents and placement, unrelated-file guard, spaces in prefix and
+staging paths, parent-component and `DESTDIR` symlink rejection) after
 building:
 
 ```sh
@@ -258,9 +267,10 @@ it never silently emits a helper with unresolved or runtime-missing libraries:
 
 `Contents/Resources/THIRD_PARTY_NOTICES.txt` carries the notices and license
 texts for linked gpui 0.2.2 (Apache-2.0, vendored compatibility patch) and
-GPUI-component 0.5.1 (Apache-2.0, including `gpui-component-assets`), the
-vendored xattr 0.2.3 transitive dependency (MIT OR Apache-2.0), and the
-whisper.cpp MIT notice; when Whisper is bundled the packager appends
+GPUI-component 0.5.1 (Apache-2.0, including `gpui-component-assets`), Lucide
+(ISC and Feather-derived MIT) and Feather (MIT) icon geometry in the bundled
+assets and local icon variants, the vendored xattr 0.2.3 transitive
+dependency (MIT OR Apache-2.0), and the whisper.cpp MIT notice; when Whisper is bundled the packager appends
 `packaging/macos/GGML_LICENSE.txt` for ggml (including its dynamic backend
 modules). Review the licenses of any other bundled dylibs before
 redistributing.
@@ -420,13 +430,30 @@ exact size and SHA-256 listed above. Without it, copy the model to
 target (or let aero download it). State, settings and models live under
 `%LOCALAPPDATA%\aero\` on Windows.
 
+## Icon attribution and notices
+
+`assets/icons/aero-*.svg` contains Aero's local glyphs; the 24 remaining icon
+mappings come from `gpui-component-assets` 0.5.1, whose bundled SVGs carry
+Lucide class names. To avoid under-attributing the local set,
+`packaging/THIRD_PARTY_NOTICES.txt` covers all local SVG files under
+`assets/icons/` conservatively under the Lucide and Feather notices, and
+identifies the known correspondences: `aero-link` and `aero-paperclip`
+reproduce Feather geometry; `aero-download`, `aero-image`, `aero-lock`,
+`aero-mic`, `aero-save` and `aero-trash` adapt or reproduce Feather/Lucide
+geometry; and `aero-eraser`, `aero-file-plus`, `aero-history` and
+`aero-keyboard` adapt Lucide geometry. The notice includes the complete Lucide
+ISC/Feather-derived MIT and Feather MIT license texts, with upstream source
+and license URLs.
+
 ## Third-party speech runtime and licenses
 
 The packagers never download `whisper-cli` or a model. They only bundle a
 locally installed `whisper-cli` when one is found or passed explicitly, and
 `packaging/THIRD_PARTY_NOTICES.txt` (including the linked gpui, GPUI-component
-and vendored xattr notices and license texts, plus the whisper.cpp MIT
-license) is copied into every macOS and Windows package. Review that notice
-and the licenses of any bundled dylibs, DLLs or the optional Whisper model
-before redistributing a package. aero's own `Cargo.toml` does not assert a
-license; these notices do not impose a license on aero or your own project.
+and vendored xattr notices and license texts, the Lucide and Feather icon
+notices, plus the whisper.cpp MIT license) is copied into every macOS and
+Windows package and installed by the Linux desktop installer at
+`$PREFIX/share/doc/aero/THIRD_PARTY_NOTICES.txt`. Review that notice and the
+licenses of any bundled dylibs, DLLs or the optional Whisper model before
+redistributing a package. aero's own `Cargo.toml` does not assert a license;
+these notices do not impose a license on aero or your own project.

@@ -4,6 +4,7 @@
 //! Keeping every graph-model touch point here makes the UI code independent
 //! from storage details and gives thumbnail decoding a single home.
 
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -11,9 +12,10 @@ use gpui::RenderImage;
 
 use crate::editor::geometry::{VisualKind, WorldBounds, WorldRect};
 use crate::graph::{
-    Edge, Graph, ImageId, MAX_IMAGE_BYTES, Node, NodeId, NodeKind, StoredImage, ValidatedImage,
+    Edge, Graph, ImageId, MAX_IMAGE_BYTES, Node, NodeEdit, NodeId, NodeKind, StoredImage,
+    ValidatedImage,
 };
-use crate::skin;
+use aero::design as d;
 
 /// Maximum edge (in pixels) of decoded inspector/card thumbnails.
 const THUMBNAIL_MAX_EDGE: u32 = 256;
@@ -93,6 +95,7 @@ pub fn node_name(graph: &Graph, id: crate::graph::NodeId) -> String {
 /// Collapse a multi-line body into a single breathable preview line. Markdown
 /// list markers are stripped so cards read like short captions rather than raw
 /// source.
+#[allow(dead_code)] // Full helper retained for tests/API parity; cards cache a bounded prefix.
 pub fn preview_text(body: &str) -> String {
     let mut parts: Vec<String> = Vec::new();
     for raw in body.lines() {
@@ -112,15 +115,291 @@ pub fn preview_text(body: &str) -> String {
     parts.join(" · ")
 }
 
+/// Hard bounds for the card-ready title/preview text cached per node. These
+/// are far wider than any card column can show at the largest zoom, while
+/// keeping retained text O(1) even for an 8 KiB title or 1 MiB body.
+pub(crate) const CARD_TITLE_MAX_CHARS: usize = 256;
+pub(crate) const CARD_TITLE_MAX_BYTES: usize = 1024;
+pub(crate) const CARD_PREVIEW_MAX_CHARS: usize = 256;
+pub(crate) const CARD_PREVIEW_MAX_BYTES: usize = 1024;
+
+#[cfg(test)]
+thread_local! {
+    static INLINE_PREFIX_WORK: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static PREVIEW_PREFIX_WORK: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static BODY_METRIC_WORK: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static DISPLAY_CACHE_HITS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+pub(crate) fn reset_card_text_work() {
+    INLINE_PREFIX_WORK.with(|c| c.set(0));
+    PREVIEW_PREFIX_WORK.with(|c| c.set(0));
+    BODY_METRIC_WORK.with(|c| c.set(0));
+    DISPLAY_CACHE_HITS.with(|c| c.set(0));
+}
+
+#[cfg(test)]
+pub(crate) fn card_text_work() -> (usize, usize) {
+    (
+        INLINE_PREFIX_WORK.with(|c| c.get()),
+        PREVIEW_PREFIX_WORK.with(|c| c.get()),
+    )
+}
+
+#[cfg(test)]
+pub(crate) fn card_body_metric_work() -> usize {
+    BODY_METRIC_WORK.with(|c| c.get())
+}
+
+#[cfg(test)]
+pub(crate) fn card_cache_hits() -> usize {
+    DISPLAY_CACHE_HITS.with(|c| c.get())
+}
+
+/// Control characters and Unicode line separators that must never introduce a
+/// second card line are normalized to a plain space.
+fn inline_char(c: char) -> char {
+    if c.is_control() || matches!(c, '\u{2028}' | '\u{2029}') {
+        ' '
+    } else {
+        c
+    }
+}
+
+/// Combining marks, variation selectors, emoji modifiers and ZWJ that must
+/// stay attached to their base scalar when a prefix is bounded.
+fn is_cluster_extend(c: char) -> bool {
+    matches!(c,
+        '\u{0300}'..='\u{036F}'
+            | '\u{0483}'..='\u{0489}'
+            | '\u{0591}'..='\u{05BD}'
+            | '\u{05BF}'
+            | '\u{05C1}'..='\u{05C2}'
+            | '\u{05C4}'..='\u{05C5}'
+            | '\u{05C7}'
+            | '\u{0610}'..='\u{061A}'
+            | '\u{064B}'..='\u{065F}'
+            | '\u{0670}'
+            | '\u{06D6}'..='\u{06ED}'
+            | '\u{0711}'
+            | '\u{0730}'..='\u{074A}'
+            | '\u{07A6}'..='\u{07B0}'
+            | '\u{07EB}'..='\u{07F3}'
+            | '\u{0900}'..='\u{0903}'
+            | '\u{093A}'..='\u{094F}'
+            | '\u{0951}'..='\u{0957}'
+            | '\u{0962}'..='\u{0963}'
+            | '\u{0981}'..='\u{0983}'
+            | '\u{09BC}'
+            | '\u{09BE}'..='\u{09CD}'
+            | '\u{09D7}'
+            | '\u{09E2}'..='\u{09E3}'
+            | '\u{0A01}'..='\u{0A03}'
+            | '\u{0A3C}'
+            | '\u{0A3E}'..='\u{0A4D}'
+            | '\u{0A51}'
+            | '\u{0A70}'..='\u{0A71}'
+            | '\u{0A75}'
+            | '\u{0A81}'..='\u{0A83}'
+            | '\u{0ABC}'
+            | '\u{0ABE}'..='\u{0ACD}'
+            | '\u{0AE2}'..='\u{0AE3}'
+            | '\u{0B01}'..='\u{0B03}'
+            | '\u{0B3C}'
+            | '\u{0B3E}'..='\u{0B4D}'
+            | '\u{0B56}'..='\u{0B57}'
+            | '\u{0B62}'..='\u{0B63}'
+            | '\u{0B82}'
+            | '\u{0BBE}'..='\u{0BCD}'
+            | '\u{0BD7}'
+            | '\u{0C00}'..='\u{0C04}'
+            | '\u{0C3E}'..='\u{0C4D}'
+            | '\u{0C55}'..='\u{0C56}'
+            | '\u{0C62}'..='\u{0C63}'
+            | '\u{0C81}'..='\u{0C83}'
+            | '\u{0CBC}'
+            | '\u{0CBE}'..='\u{0CCD}'
+            | '\u{0CD5}'..='\u{0CD6}'
+            | '\u{0CE2}'..='\u{0CE3}'
+            | '\u{0D00}'..='\u{0D03}'
+            | '\u{0D3B}'..='\u{0D4D}'
+            | '\u{0D57}'
+            | '\u{0D62}'..='\u{0D63}'
+            | '\u{0D81}'..='\u{0D83}'
+            | '\u{0DCA}'
+            | '\u{0DCF}'..='\u{0DDF}'
+            | '\u{0DF2}'..='\u{0DF3}'
+            | '\u{0E31}'
+            | '\u{0E34}'..='\u{0E3A}'
+            | '\u{0E47}'..='\u{0E4E}'
+            | '\u{0EB1}'
+            | '\u{0EB4}'..='\u{0EBC}'
+            | '\u{0EC8}'..='\u{0ECD}'
+            | '\u{0F18}'..='\u{0F19}'
+            | '\u{0F35}'
+            | '\u{0F37}'
+            | '\u{0F39}'
+            | '\u{0F3E}'..='\u{0F3F}'
+            | '\u{0F71}'..='\u{0F84}'
+            | '\u{0F86}'..='\u{0F87}'
+            | '\u{0F8D}'..='\u{0FBC}'
+            | '\u{0FC6}'
+            | '\u{1AB0}'..='\u{1AFF}'
+            | '\u{1DC0}'..='\u{1DFF}'
+            | '\u{200D}'
+            | '\u{20D0}'..='\u{20FF}'
+            | '\u{FE00}'..='\u{FE0F}'
+            | '\u{FE20}'..='\u{FE2F}'
+            | '\u{1F3FB}'..='\u{1F3FF}'
+            | '\u{E0100}'..='\u{E01EF}'
+            | '\u{E0020}'..='\u{E007F}')
+}
+
+/// Build a bounded, UTF-8-safe single-line prefix by scanning at most
+/// `max_chars`/`max_bytes` of the source. Controls and line separators become
+/// spaces, combining/ZWJ clusters are not split when a prefix is cut, and an
+/// optional ellipsis reserves room inside the bound.
+pub(crate) fn bounded_inline_prefix(
+    text: &str,
+    max_chars: usize,
+    max_bytes: usize,
+    ellipsis_on_truncate: bool,
+) -> String {
+    let use_ellipsis = ellipsis_on_truncate && max_chars >= 1 && max_bytes >= '…'.len_utf8();
+    let char_limit = max_chars.saturating_sub(usize::from(use_ellipsis));
+    let byte_limit = max_bytes.saturating_sub(if use_ellipsis { '…'.len_utf8() } else { 0 });
+    let mut out = String::new();
+    let mut used_bytes = 0usize;
+    let mut truncated = false;
+    let mut cluster_start = (0usize, 0usize);
+    let mut prev_zwj = false;
+
+    for (source_chars, source_char) in text.chars().enumerate() {
+        #[cfg(test)]
+        INLINE_PREFIX_WORK.with(|c| c.set(c.get().saturating_add(1)));
+        let ch = inline_char(source_char);
+        let continuation = is_cluster_extend(ch)
+            || (prev_zwj
+                && !source_char.is_control()
+                && !matches!(source_char, '\u{2028}' | '\u{2029}'));
+        if !continuation {
+            cluster_start = (out.len(), source_chars);
+        }
+        let bytes = ch.len_utf8();
+        if source_chars >= char_limit || used_bytes + bytes > byte_limit {
+            truncated = true;
+            if continuation && cluster_start.1 > 0 {
+                out.truncate(cluster_start.0);
+            }
+            break;
+        }
+        out.push(ch);
+        used_bytes += bytes;
+        prev_zwj = ch == '\u{200D}';
+    }
+    if truncated {
+        while out.ends_with('\u{200D}') {
+            out.pop();
+        }
+        if use_ellipsis {
+            out.push('…');
+        }
+    }
+    out
+}
+
+/// Lazily collapse the body into a bounded card preview prefix. Controls and
+/// Unicode line separators are normalized to spaces (as in
+/// [`bounded_inline_prefix`]); for bodies whose controls are already
+/// normalized, the result matches [`preview_text`] whenever the full preview
+/// fits in the bound. Stops scanning once the bound is reached and never
+/// retains a full megabyte preview in the cache.
+pub(crate) fn card_preview_prefix(body: &str, max_chars: usize, max_bytes: usize) -> String {
+    let mut out = String::new();
+    let mut used_chars = 0usize;
+    let mut used_bytes = 0usize;
+
+    'lines: for raw in body.lines() {
+        let mut line = raw.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("- ").or_else(|| line.strip_prefix("* ")) {
+            line = rest.trim_start();
+        }
+        let mut line_has_word = false;
+        for word in line.split_whitespace() {
+            let Some(first) = word.chars().next() else {
+                continue;
+            };
+            let first = inline_char(first);
+            let (sep_chars, sep_bytes) = if line_has_word && !out.is_empty() {
+                (1, 1)
+            } else if !line_has_word && !out.is_empty() {
+                (3, " · ".len())
+            } else {
+                (0, 0)
+            };
+            if used_chars + sep_chars + 1 > max_chars
+                || used_bytes + sep_bytes + first.len_utf8() > max_bytes
+            {
+                break 'lines;
+            }
+            if !out.is_empty() {
+                if line_has_word {
+                    out.push(' ');
+                    used_chars += 1;
+                    used_bytes += 1;
+                } else {
+                    out.push_str(" · ");
+                    used_chars += 3;
+                    used_bytes += " · ".len();
+                }
+            }
+            let word_start_chars = used_chars;
+            let mut word_cluster_start = (out.len(), used_chars);
+            let mut prev_zwj = false;
+            for source_char in word.chars() {
+                #[cfg(test)]
+                PREVIEW_PREFIX_WORK.with(|c| c.set(c.get().saturating_add(1)));
+                let ch = inline_char(source_char);
+                let continuation = is_cluster_extend(ch)
+                    || (prev_zwj
+                        && !source_char.is_control()
+                        && !matches!(source_char, '\u{2028}' | '\u{2029}'));
+                if !continuation {
+                    word_cluster_start = (out.len(), used_chars);
+                }
+                let bytes = ch.len_utf8();
+                if used_chars >= max_chars || used_bytes + bytes > max_bytes {
+                    if continuation && word_cluster_start.1 > word_start_chars {
+                        out.truncate(word_cluster_start.0);
+                    }
+                    break 'lines;
+                }
+                out.push(ch);
+                used_chars += 1;
+                used_bytes += bytes;
+                prev_zwj = ch == '\u{200D}';
+            }
+            line_has_word = true;
+        }
+    }
+    out
+}
+
 /// Card text and body metrics for one node, derived only from the node's
 /// kind, title, and body. Reused across renders while those fields are
 /// unchanged so pointer-only redraws do not re-split/count every visible body.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NodeDisplay {
-    /// Trimmed title (or the empty-title placeholder).
+    /// Trimmed, inline-normalized and bounded title (or the empty-title
+    /// placeholder) ready for GPUI's measured truncation.
     pub title: String,
     pub title_empty: bool,
-    /// Collapsed one-line preview of the body.
+    /// Bounded collapsed one-line preview prefix of the body, sufficient for
+    /// every visible line at any card width/zoom.
     pub preview: String,
     pub body_lines: usize,
     pub body_chars: usize,
@@ -128,10 +407,27 @@ pub struct NodeDisplay {
 
 impl NodeDisplay {
     fn compute(node: &Node) -> Self {
+        let title_empty = node.title.trim().is_empty();
+        let title = if title_empty {
+            format!("Untitled {}", node.kind.label())
+        } else {
+            bounded_inline_prefix(
+                node.title.trim(),
+                CARD_TITLE_MAX_CHARS,
+                CARD_TITLE_MAX_BYTES,
+                true,
+            )
+        };
+        #[cfg(test)]
+        BODY_METRIC_WORK.with(|c| c.set(c.get().saturating_add(node.body.len().saturating_mul(2))));
         Self {
-            title: display_title(node),
-            title_empty: node.title.trim().is_empty(),
-            preview: preview_text(&node.body),
+            title,
+            title_empty,
+            preview: card_preview_prefix(
+                &node.body,
+                CARD_PREVIEW_MAX_CHARS,
+                CARD_PREVIEW_MAX_BYTES,
+            ),
             body_lines: node
                 .body
                 .lines()
@@ -142,63 +438,98 @@ impl NodeDisplay {
     }
 }
 
-/// Per-node cache of [`NodeDisplay`] values. Entries are validated against the
-/// node's actual kind/title/body, so coordinate edits, selection, hover and
-/// drawing leave them intact while any text/kind change rebuilds only that
-/// node.
+/// Per-node cache of [`NodeDisplay`] values.
+///
+/// A hit is one [`HashMap`] lookup keyed by node id: unchanged renders never
+/// clone, compare, or scan the node's title/body (which may be up to 1 MiB),
+/// and entries retain only the bounded [`NodeDisplay`] result. Because the
+/// cache does not keep content snapshots, callers own the invalidation
+/// contract:
+///
+/// * call [`Self::invalidate`] whenever a node's kind, title, or body may
+///   have changed (including edits to the same byte/char length);
+/// * call [`Self::clear`] whenever the graph is replaced or restored, even if
+///   node ids match, because a new or historical document can reuse an id
+///   with different content;
+/// * call [`Self::remove`] when a node is deleted.
+///
+/// Coordinate, edge, image-attachment, and ink changes do not affect cached
+/// displays and intentionally leave entries hot.
 #[derive(Default)]
 pub struct NodeDisplayCache {
-    entries: HashMap<NodeId, CachedNodeDisplay>,
+    entries: HashMap<NodeId, NodeDisplay>,
     #[cfg(test)]
     rebuilds: usize,
 }
 
-struct CachedNodeDisplay {
-    kind: NodeKind,
-    title: String,
-    body: String,
-    display: NodeDisplay,
-}
-
 impl NodeDisplayCache {
-    /// Return the cached display metrics for `node`, rebuilding only when the
-    /// node's kind, title, or body differs from the cached snapshot.
+    /// Return the cached display metrics for `node`. A hit performs only the
+    /// id lookup; a miss computes and caches the bounded display once.
+    ///
+    /// The caller must have invalidated this node whenever its kind, title,
+    /// or body changed, and cleared the cache on any graph replacement.
     pub fn get_or_update(&mut self, node: &Node) -> &NodeDisplay {
-        let unchanged = self.entries.get(&node.id).is_some_and(|cached| {
-            cached.kind == node.kind && cached.title == node.title && cached.body == node.body
-        });
-        if !unchanged {
-            let display = NodeDisplay::compute(node);
-            self.entries.insert(
-                node.id,
-                CachedNodeDisplay {
-                    kind: node.kind,
-                    title: node.title.clone(),
-                    body: node.body.clone(),
-                    display,
-                },
-            );
-            #[cfg(test)]
-            {
-                self.rebuilds += 1;
+        match self.entries.entry(node.id) {
+            Entry::Occupied(entry) => {
+                #[cfg(test)]
+                DISPLAY_CACHE_HITS.with(|c| c.set(c.get().saturating_add(1)));
+                entry.into_mut()
+            }
+            Entry::Vacant(entry) => {
+                let display = NodeDisplay::compute(node);
+                #[cfg(test)]
+                {
+                    self.rebuilds += 1;
+                }
+                entry.insert(display)
             }
         }
-        &self
-            .entries
-            .get(&node.id)
-            .expect("entry inserted above")
-            .display
     }
 
-    /// Forget one removed node so its cached text is released.
-    pub fn remove(&mut self, node_id: NodeId) {
+    /// Drop the cached display for one node after its kind/title/body changed.
+    pub fn invalidate(&mut self, node_id: NodeId) {
         self.entries.remove(&node_id);
     }
 
-    /// Retain only entries for nodes still present in `nodes`.
-    pub fn retain_nodes(&mut self, nodes: &[Node]) {
-        let keep: HashSet<NodeId> = nodes.iter().map(|node| node.id).collect();
-        self.entries.retain(|id, _| keep.contains(id));
+    /// Forget one removed node so its cached display is released.
+    pub fn remove(&mut self, node_id: NodeId) {
+        self.invalidate(node_id);
+    }
+
+    /// Forget every entry after a whole-graph replacement/restore.
+    ///
+    /// Clearing rather than retaining by id is essential: undo/redo, proposal
+    /// replacement, load, and new-canvas swaps can reuse a node id with
+    /// different kind/title/body, and stale entries must never be accepted.
+    pub fn clear(&mut self) {
+        self.entries.clear();
+    }
+
+    /// Apply one node edit to `graph` and invalidate exactly that node's
+    /// cached display when the edit can affect kind/title/body. Coordinate-only
+    /// edits leave every entry hot. This is the production mutation +
+    /// invalidation path used by the editor.
+    pub fn apply_node_edit(
+        &mut self,
+        graph: &mut Graph,
+        node_id: NodeId,
+        edit: NodeEdit,
+    ) -> anyhow::Result<()> {
+        let affects_display = edit.kind.is_some() || edit.title.is_some() || edit.body.is_some();
+        graph.edit_node(node_id, edit)?;
+        if affects_display {
+            self.invalidate(node_id);
+        }
+        Ok(())
+    }
+
+    /// Replace `graph` and clear every cached display.
+    ///
+    /// Whole-graph replacement can reuse node ids with different content, so
+    /// the cache is always cleared even when the same id reappears.
+    pub fn replace_graph(&mut self, graph: &mut Graph, replacement: Graph) {
+        *graph = replacement;
+        self.clear();
     }
 
     #[cfg(test)]
@@ -306,10 +637,8 @@ pub fn wrap_chars(text: &str, max_chars: usize, max_lines: usize) -> Vec<String>
 /// Accent colour used for wires leaving `from`.
 pub fn wire_accent(graph: &Graph, from: crate::graph::NodeId) -> u32 {
     match graph.node(from).map(|n| n.kind) {
-        Some(NodeKind::Function) => skin::AQUA,
-        Some(NodeKind::System) => skin::LIME,
-        Some(NodeKind::Note) => skin::VIOLET,
-        None => skin::STEEL,
+        Some(kind) => d::kind_color(kind),
+        None => d::TERTIARY,
     }
 }
 
@@ -1227,19 +1556,14 @@ pub fn read_and_preview_all(paths: &[std::path::PathBuf]) -> Vec<PreparedImage> 
     read_and_preview_batch_with_budget(paths, MAX_BATCH_IMAGE_BYTES)
 }
 
-/// Colour of the glossy LED for a kind.
+/// Kind marker colour (Function = iris, System = jade, Note = sand).
 pub fn kind_accent(kind: NodeKind) -> u32 {
-    match kind {
-        NodeKind::Function => skin::AQUA,
-        NodeKind::System => skin::LIME,
-        NodeKind::Note => skin::VIOLET,
-    }
+    d::kind_color(kind)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::graph::NodeEdit;
 
     #[test]
     fn preview_collapses_lines_and_bullets() {
@@ -1412,7 +1736,7 @@ mod tests {
         assert_eq!(display.title, "Title");
         assert_eq!(cache.rebuild_count(), 1);
 
-        // A real body edit rebuilds the metrics for that node.
+        // A real body edit invalidates and rebuilds the metrics for that node.
         graph
             .edit_node(
                 id,
@@ -1422,6 +1746,7 @@ mod tests {
                 },
             )
             .unwrap();
+        cache.invalidate(id);
         let display = cache.get_or_update(graph.node(id).unwrap());
         assert_eq!(display.preview, "one · two · three");
         assert_eq!(display.body_lines, 3);
@@ -1437,6 +1762,7 @@ mod tests {
                 },
             )
             .unwrap();
+        cache.invalidate(id);
         let display = cache.get_or_update(graph.node(id).unwrap());
         assert!(display.title_empty);
         assert_eq!(display.title, "Untitled Function");
@@ -1452,18 +1778,317 @@ mod tests {
                 },
             )
             .unwrap();
+        cache.invalidate(id);
         let display = cache.get_or_update(graph.node(id).unwrap());
         assert_eq!(display.title, "Untitled System");
         assert_eq!(cache.rebuild_count(), 4);
 
-        // Removal and retain release stale entries without touching others.
+        // Removal and clear release stale entries without leaving any way to
+        // reuse a same-id entry across graph replacement.
         cache.remove(id);
         assert!(cache.entries.is_empty());
         let node = graph.node(id).unwrap();
         let _ = cache.get_or_update(node);
         assert_eq!(cache.rebuild_count(), 5);
-        cache.retain_nodes(&[]);
+        cache.clear();
         assert!(cache.entries.is_empty());
+    }
+
+    #[test]
+    fn node_display_cache_invalidates_same_length_edits_and_same_id_replacements() {
+        let mut graph = Graph::new();
+        let fill = "x".repeat(1024 * 1024 - 8);
+        let old_body = format!("alpha {fill}");
+        let new_body = format!("bravo {fill}");
+        assert_eq!(old_body.len(), new_body.len());
+        assert_ne!(old_body, new_body);
+        let id = graph
+            .add_node(
+                NodeKind::Function,
+                "Alpha title",
+                old_body.clone(),
+                0.0,
+                0.0,
+            )
+            .unwrap();
+        let mut cache = NodeDisplayCache::default();
+        let old = cache.get_or_update(graph.node(id).unwrap()).clone();
+        assert!(old.preview.starts_with("alpha x"));
+        assert!(old.preview.len() <= CARD_PREVIEW_MAX_BYTES);
+        assert_eq!(old.body_chars, old_body.len());
+        assert_eq!(cache.rebuild_count(), 1);
+
+        // A same-length body edit and same-length title edit must invalidate
+        // explicitly; neither length nor preview heuristics are trusted.
+        reset_card_text_work();
+        graph
+            .edit_node(
+                id,
+                NodeEdit {
+                    title: Some("Bravo title".to_string()),
+                    body: Some(new_body.clone()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        cache.invalidate(id);
+        let edited = cache.get_or_update(graph.node(id).unwrap()).clone();
+        assert_eq!(edited.title, "Bravo title");
+        assert!(edited.preview.starts_with("bravo x"));
+        assert!(edited.preview.len() <= CARD_PREVIEW_MAX_BYTES);
+        assert_eq!(edited.body_chars, new_body.len());
+        assert_eq!(cache.rebuild_count(), 2);
+        assert!(card_body_metric_work() > 0);
+
+        // Repeated unchanged renders stay on the O(1) lookup path with no
+        // text, body-metric, or validation work.
+        reset_card_text_work();
+        for _ in 0..100 {
+            let hit = cache.get_or_update(graph.node(id).unwrap());
+            assert!(hit.preview.starts_with("bravo x"));
+        }
+        assert_eq!(card_cache_hits(), 100);
+        assert_eq!(cache.rebuild_count(), 2);
+        assert_eq!(card_text_work(), (0, 0));
+        assert_eq!(card_body_metric_work(), 0);
+
+        // A replacement document can reuse the same node id with different
+        // content (new canvas / proposal / load / undo-redo). Clearing drops
+        // every entry so a stale id can never be served.
+        let mut replacement = graph.clone();
+        replacement
+            .edit_node(
+                id,
+                NodeEdit {
+                    kind: Some(NodeKind::Note),
+                    title: Some("Replacement".to_string()),
+                    body: Some("replacement body".to_string()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        cache.clear();
+        let replaced = cache.get_or_update(replacement.node(id).unwrap()).clone();
+        assert_eq!(replaced.title, "Replacement");
+        assert_eq!(replaced.preview, "replacement body");
+        assert_eq!(replaced.body_lines, 1);
+        assert_eq!(cache.rebuild_count(), 3);
+
+        // Even title-only placeholder changes for an empty title are tied to
+        // kind, never to the old id.
+        replacement
+            .edit_node(
+                id,
+                NodeEdit {
+                    title: Some("   ".to_string()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        cache.invalidate(id);
+        let empty = cache.get_or_update(replacement.node(id).unwrap()).clone();
+        assert!(empty.title_empty);
+        assert_eq!(empty.title, "Untitled Note");
+        assert_eq!(cache.rebuild_count(), 4);
+    }
+
+    #[test]
+    fn node_display_cache_production_mutations_keep_positions_and_siblings_hot() {
+        let mut graph = Graph::new();
+        let edited = graph
+            .add_node(NodeKind::Function, "Alpha title", "alpha body", 0.0, 0.0)
+            .unwrap();
+        let sibling = graph
+            .add_node(NodeKind::System, "Sibling", "sibling body", 240.0, 0.0)
+            .unwrap();
+        let mut cache = NodeDisplayCache::default();
+        let edited_before = cache.get_or_update(graph.node(edited).unwrap()).clone();
+        let sibling_before = cache.get_or_update(graph.node(sibling).unwrap()).clone();
+        assert_eq!(edited_before.title, "Alpha title");
+        assert_eq!(edited_before.preview, "alpha body");
+        assert_eq!(sibling_before.title, "Sibling");
+        assert_eq!(sibling_before.preview, "sibling body");
+        assert_eq!(cache.rebuild_count(), 2);
+
+        // Same-length text edit through the production helper invalidates only
+        // the edited node; the sibling stays hot.
+        let new_title = "Bravo title";
+        let new_body = "bravo body";
+        assert_eq!(new_title.len(), "Alpha title".len());
+        assert_eq!(new_body.len(), "alpha body".len());
+        cache
+            .apply_node_edit(
+                &mut graph,
+                edited,
+                NodeEdit {
+                    title: Some(new_title.to_string()),
+                    body: Some(new_body.to_string()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(graph.node(edited).unwrap().title, new_title);
+        assert_eq!(graph.node(edited).unwrap().body, new_body);
+        let refreshed = cache.get_or_update(graph.node(edited).unwrap()).clone();
+        assert_eq!(refreshed.title, "Bravo title");
+        assert_eq!(refreshed.preview, "bravo body");
+        assert_eq!(cache.rebuild_count(), 3, "same-length edit must rebuild");
+        let sibling_again = cache.get_or_update(graph.node(sibling).unwrap()).clone();
+        assert_eq!(sibling_again, sibling_before);
+        assert_eq!(cache.rebuild_count(), 3, "sibling must stay hot");
+
+        // Position-only edit through the production helper keeps both entries
+        // hot while mutating the graph coordinates.
+        cache
+            .apply_node_edit(
+                &mut graph,
+                edited,
+                NodeEdit {
+                    x: Some(42.0),
+                    y: Some(-7.0),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(graph.node(edited).unwrap().x, 42.0);
+        assert_eq!(graph.node(edited).unwrap().y, -7.0);
+        for _ in 0..10 {
+            assert_eq!(cache.get_or_update(graph.node(edited).unwrap()), &refreshed);
+            assert_eq!(
+                cache.get_or_update(graph.node(sibling).unwrap()),
+                &sibling_before
+            );
+        }
+        assert_eq!(
+            cache.rebuild_count(),
+            3,
+            "coordinate-only edit must stay hot"
+        );
+
+        // Whole-graph replacement reusing the same node id with different
+        // content is cold and clears every entry, including the sibling.
+        let mut replacement = graph.clone();
+        replacement
+            .edit_node(
+                edited,
+                NodeEdit {
+                    kind: Some(NodeKind::Note),
+                    title: Some("Replacement".to_string()),
+                    body: Some("replacement body".to_string()),
+                    x: Some(10.0),
+                    y: Some(20.0),
+                },
+            )
+            .unwrap();
+        assert_eq!(replacement.node(edited).unwrap().id, edited);
+        cache.replace_graph(&mut graph, replacement);
+        assert_eq!(graph.node(edited).unwrap().kind, NodeKind::Note);
+        assert_eq!(graph.node(edited).unwrap().title, "Replacement");
+        let replaced = cache.get_or_update(graph.node(edited).unwrap()).clone();
+        assert_eq!(replaced.title, "Replacement");
+        assert_eq!(replaced.preview, "replacement body");
+        assert!(!replaced.title_empty);
+        assert_eq!(
+            cache.rebuild_count(),
+            4,
+            "reused-id replacement must be cold"
+        );
+        let sibling_after = cache.get_or_update(graph.node(sibling).unwrap()).clone();
+        assert_eq!(sibling_after, sibling_before);
+        assert_eq!(
+            cache.rebuild_count(),
+            5,
+            "whole replacement clears siblings too"
+        );
+    }
+
+    #[test]
+    fn node_display_cache_follows_edit_undo_redo_and_proposal_replacement() {
+        use crate::editor::History;
+
+        let mut graph = Graph::new();
+        let id = graph
+            .add_node(NodeKind::Function, "  Original  ", "alpha line", 0.0, 0.0)
+            .unwrap();
+        let original = graph.clone();
+        let mut history = History::new();
+        let mut cache = NodeDisplayCache::default();
+        let initial = cache.get_or_update(graph.node(id).unwrap()).clone();
+        assert_eq!(initial.title, "Original");
+        assert_eq!(initial.preview, "alpha line");
+        assert_eq!(cache.rebuild_count(), 1);
+
+        // Editor title/body mutation: edit first, invalidate that node only.
+        let snapshot = graph.clone();
+        graph
+            .edit_node(
+                id,
+                NodeEdit {
+                    title: Some("Edited".to_string()),
+                    body: Some("👨\u{200D}👩\u{200D}👧 界\nsecond".to_string()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        cache.invalidate(id);
+        history.record(snapshot, None);
+        history.break_coalescing();
+        let edited = cache.get_or_update(graph.node(id).unwrap()).clone();
+        assert_eq!(edited.title, "Edited");
+        assert_eq!(edited.preview, "👨\u{200D}👩\u{200D}👧 界 · second");
+        assert_eq!(edited.body_lines, 2);
+        assert_eq!(cache.rebuild_count(), 2);
+
+        // Undo restores the pre-edit snapshot (same node id, older content):
+        // whole-graph replacement clears instead of retaining by id.
+        let (previous, _) = history.step_undo(graph.clone()).unwrap();
+        graph = previous;
+        cache.clear();
+        let undone = cache.get_or_update(graph.node(id).unwrap()).clone();
+        assert_eq!(undone.title, "Original");
+        assert_eq!(undone.preview, "alpha line");
+        assert_eq!(cache.rebuild_count(), 3);
+
+        // Redo restores the edited graph and must not reuse the undo entry.
+        let (next, _) = history.step_redo(graph.clone()).unwrap();
+        graph = next;
+        cache.clear();
+        let redone = cache.get_or_update(graph.node(id).unwrap()).clone();
+        assert_eq!(redone.title, "Edited");
+        assert_eq!(redone.preview, "👨\u{200D}👩\u{200D}👧 界 · second");
+        assert_eq!(cache.rebuild_count(), 4);
+
+        // Accepting a proposal replaces the graph with one that can reuse the
+        // same node id for a different kind/title/body.
+        let mut proposal = graph.clone();
+        proposal
+            .edit_node(
+                id,
+                NodeEdit {
+                    kind: Some(NodeKind::Note),
+                    title: Some("Proposed".to_string()),
+                    body: Some("replacement body".to_string()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        history.record_with_fit(graph.clone(), None, true);
+        graph = proposal;
+        cache.clear();
+        let proposed = cache.get_or_update(graph.node(id).unwrap()).clone();
+        assert_eq!(proposed.title, "Proposed");
+        assert_eq!(proposed.preview, "replacement body");
+        assert_eq!(cache.rebuild_count(), 5);
+
+        // A fresh document/new canvas starts with a fresh cache; loading the
+        // same id again from the historical graph still computes correct data.
+        let mut loaded_cache = NodeDisplayCache::default();
+        let loaded = loaded_cache
+            .get_or_update(original.node(id).unwrap())
+            .clone();
+        assert_eq!(loaded.title, "Original");
+        assert_eq!(loaded.preview, "alpha line");
+        assert_eq!(loaded_cache.rebuild_count(), 1);
     }
 
     fn stored_png(bytes: Vec<u8>) -> StoredImage {
@@ -1651,6 +2276,144 @@ mod tests {
         assert!(cache.peek(kept).is_some());
         assert!(cache.needs_decode(dropped), "dropped image is forgotten");
         assert!(!cache.needs_decode(kept));
+    }
+
+    #[test]
+    fn bounded_card_prefixes_handle_unicode_controls_clusters_and_zero_width() {
+        assert_eq!(
+            bounded_inline_prefix("a\nb\rz\u{2028}q", 32, 128, true),
+            "a b z q"
+        );
+        assert_eq!(
+            bounded_inline_prefix("héllo 🧪 界", 32, 128, true),
+            "héllo 🧪 界"
+        );
+
+        let wide = "界".repeat(1_000);
+        let prefix = bounded_inline_prefix(&wide, 16, 64, true);
+        assert!(prefix.chars().count() <= 16);
+        assert!(prefix.len() <= 64);
+        assert!(prefix.starts_with("界界"));
+        assert!(prefix.ends_with('…'));
+
+        // A base plus its combining mark is one cluster: when the mark no
+        // longer fits, the whole trailing cluster is dropped before the
+        // ellipsis so no orphaned base is emitted.
+        let combining = format!("{}e\u{0301}{}", "a".repeat(19), "x".repeat(100));
+        let prefix = bounded_inline_prefix(&combining, 21, 128, true);
+        assert!(prefix.chars().count() <= 21);
+        assert!(prefix.ends_with("a…"), "{prefix:?}");
+        assert!(!prefix.contains('e'), "{prefix:?}");
+
+        // Pathological single clusters and zero-width runs stay stone-cold
+        // bounded and valid UTF-8.
+        let emoji = "👨\u{200D}👩\u{200D}👧\u{200D}👦".repeat(100);
+        let prefix = bounded_inline_prefix(&emoji, 20, 256, true);
+        assert!(prefix.chars().count() <= 20);
+        assert!(prefix.len() <= 256);
+        assert!(prefix.ends_with('…'));
+        let body = prefix.trim_end_matches('…');
+        assert!(
+            !body.ends_with('\u{200D}'),
+            "must not emit a dangling joiner: {body:?}"
+        );
+
+        let tiny_emoji = bounded_inline_prefix("👨\u{200D}👩\u{200D}👧", 3, 32, true);
+        assert_eq!(tiny_emoji, "👨…", "no dangling ZWJ before ellipsis");
+
+        let zero_width = format!("{}\u{200B}a", "\u{200B}".repeat(5_000));
+        let prefix = bounded_inline_prefix(&zero_width, 32, 128, true);
+        assert!(prefix.chars().count() <= 32);
+        assert!(prefix.len() <= 128);
+        assert!(prefix.ends_with('…'));
+        let huge_combining = format!("e{}", "\u{0301}".repeat(5_000));
+        let prefix = bounded_inline_prefix(&huge_combining, 40, 128, true);
+        assert!(prefix.chars().count() <= 40);
+        assert!(prefix.len() <= 128);
+        assert!(prefix.starts_with('e'));
+
+        let body = "- First line\n\n  second   line\n* third";
+        assert_eq!(
+            card_preview_prefix(body, CARD_PREVIEW_MAX_CHARS, CARD_PREVIEW_MAX_BYTES),
+            preview_text(body)
+        );
+        let huge_body = "word ".repeat(200_000);
+        let prefix = card_preview_prefix(&huge_body, 64, 256);
+        assert!(prefix.chars().count() <= 64);
+        assert!(prefix.len() <= 256);
+        assert!(prefix.starts_with("word word"));
+        let unicode_body = format!("{}\u{0301}", "界".repeat(10_000));
+        let prefix = card_preview_prefix(&unicode_body, 32, 128);
+        assert!(prefix.chars().count() <= 32);
+        assert!(prefix.len() <= 128);
+    }
+
+    #[test]
+    fn node_display_cache_bounds_huge_text_and_refreshes_without_stale_edits() {
+        let mut graph = Graph::new();
+        let huge_title = "W".repeat(8 * 1024);
+        let mut huge_body = "word ".repeat(209_715);
+        huge_body.push('w');
+        assert_eq!(huge_body.len(), 1024 * 1024);
+        let id = graph
+            .add_node(NodeKind::Function, huge_title, huge_body, 0.0, 0.0)
+            .unwrap();
+        let mut cache = NodeDisplayCache::default();
+
+        reset_card_text_work();
+        let display = cache.get_or_update(graph.node(id).unwrap());
+        assert!(display.title.chars().count() <= CARD_TITLE_MAX_CHARS);
+        assert!(display.title.len() <= CARD_TITLE_MAX_BYTES);
+        assert!(display.title.ends_with('…'));
+        assert!(display.preview.chars().count() <= CARD_PREVIEW_MAX_CHARS);
+        assert!(display.preview.len() <= CARD_PREVIEW_MAX_BYTES);
+        assert_eq!(display.body_chars, 1024 * 1024);
+        assert_eq!(display.body_lines, 1);
+        let (inline_work, preview_work) = card_text_work();
+        assert!(inline_work <= CARD_TITLE_MAX_CHARS + 1);
+        assert!(
+            preview_work <= CARD_PREVIEW_MAX_CHARS * 2,
+            "preview prefix scanned {preview_work} chars of a 1 MiB body"
+        );
+        assert!(card_body_metric_work() >= 1024 * 1024);
+        let first_title = display.title.clone();
+        let first_preview = display.preview.clone();
+        assert_eq!(cache.rebuild_count(), 1);
+
+        // Repeated repaints are served from the revision-invalidated cache:
+        // one id lookup, zero rebuilds, zero validation/scans of the 1 MiB body.
+        reset_card_text_work();
+        for _ in 0..50 {
+            let again = cache.get_or_update(graph.node(id).unwrap());
+            assert_eq!(again.title, first_title);
+            assert_eq!(again.preview, first_preview);
+            assert_eq!(again.body_chars, 1024 * 1024);
+        }
+        assert_eq!(cache.rebuild_count(), 1);
+        assert_eq!(card_cache_hits(), 50);
+        assert_eq!(card_text_work(), (0, 0));
+        assert_eq!(card_body_metric_work(), 0);
+
+        // Real edits invalidate and refresh both the bounded prefix and
+        // metrics; nothing stale from the previous title/body survives.
+        graph
+            .edit_node(
+                id,
+                NodeEdit {
+                    title: Some("Fresh title\nwith control".to_string()),
+                    body: Some("Fresh body • updated".to_string()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        cache.invalidate(id);
+        let display = cache.get_or_update(graph.node(id).unwrap());
+        assert_eq!(display.title, "Fresh title with control");
+        assert_eq!(display.preview, "Fresh body • updated");
+        assert!(!display.title.contains('W'));
+        assert!(!display.preview.contains("word"));
+        assert_eq!(display.body_chars, "Fresh body • updated".chars().count());
+        assert_eq!(cache.rebuild_count(), 2);
     }
 
     #[test]

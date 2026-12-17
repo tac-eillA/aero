@@ -15,10 +15,12 @@ use gpui_component::ActiveTheme as _;
 use gpui_component::input::InputState;
 
 use aero::canvases::{CanvasBook, CanvasGraph, GraphRevision, LoadedCanvasGraph};
+use aero::design as d;
 
 use crate::agent;
 use crate::graph::Graph;
-use crate::skin::{self, AQUA, DEEP, EDGE, INK, LCD, LIME, MUTED, PAPER, STEEL, Tone, VIOLET};
+use crate::icons::{UiIcon, icon};
+use crate::skin::{self, Tone};
 use crate::store::{
     AgentContext, ContextLimits, Conversation, ConversationId, ConversationSummary, EntryKind,
     Store, TranscriptEntry,
@@ -28,7 +30,7 @@ use super::AeroApp;
 use super::canvas_ops::{
     CanvasOpGuard, CanvasState, GraphSaveOutcome, perform_graph_save, stale_canvas_completion,
 };
-use super::chrome::{AMBER, DANGER, relative_time};
+use super::chrome::relative_time;
 use super::graph_tab::AsyncGraphSaveStatus;
 use super::persist;
 use super::state::*;
@@ -170,6 +172,15 @@ struct RowMeta {
     in_flight: bool,
     /// Last row of its user/assistant group (owns the divider and spacing).
     group_last: bool,
+}
+
+/// One transcript row's borrowed content and its list index.
+#[derive(Clone, Copy)]
+struct TranscriptRow<'a> {
+    meta: &'a RowMeta,
+    text: &'a str,
+    markdown: Option<&'a ParsedEntry>,
+    index: usize,
 }
 
 const PENDING_INDICATOR_ROW: RowMeta = RowMeta {
@@ -940,6 +951,19 @@ impl ChatRenderState {
         });
     }
 
+    /// Bring an expanded transcript row to the top of the viewport so its
+    /// newly revealed prompt/brief and collapse toggle stay visible; the list
+    /// then keeps its normal row anchor.
+    pub(super) fn scroll_transcript_to_item_top(&self, index: usize) {
+        let list = &self.transcript_list;
+        if index < list.item_count() {
+            list.scroll_to(ListOffset {
+                item_ix: index,
+                offset_in_item: px(0.),
+            });
+        }
+    }
+
     /// True when the real list is anchored at the bottom or within the 80px
     /// follow zone. Unmeasured rows count as zero height until laid out; the
     /// anchor/offset subtraction below only depends on rows after the anchor.
@@ -1276,6 +1300,376 @@ fn live_content_for(
     Some((index, tail_len))
 }
 
+// -- Chat layout geometry ---------------------------------------------------
+
+/// Widest reading column (transcript frame and docked composer) in the chat view.
+const READING_COLUMN_MAX: f32 = 760.0;
+/// Comfortable prose measure for assistant Markdown inside the reading column.
+const PROSE_MEASURE_MAX: f32 = 680.0;
+/// Vertical rhythm between conversation turns.
+const TURN_GAP: f32 = 26.0;
+/// Vertical rhythm between rows that belong to the same turn.
+const ROW_GAP: f32 = 8.0;
+/// Shell bands above/below main (header 48 + context strip 30 + footer 24).
+const SHELL_BANDS_HEIGHT: f32 = 48.0 + 30.0 + 24.0;
+/// Width reserved by the Ask/Build segmented control inside composer row 1.
+const COMPOSER_SEGMENT_RESERVED_WIDTH: f32 = 232.0;
+/// User bubble / action card border token (1px over `bg.user-bubble`).
+const USER_BUBBLE_BORDER: u32 = 0x303646;
+/// Inline-code background token from the brief (`#1B202A`).
+const INLINE_CODE_BG: u32 = 0x1B202A;
+/// Sidebar panel inset, row inset and trailing delete target.
+const SIDEBAR_PADDING: f32 = 12.0;
+const SIDEBAR_ROW_PAD_X: f32 = 10.0;
+const SIDEBAR_ROW_BORDER: f32 = 2.0;
+const SIDEBAR_ROW_GAP: f32 = 2.0;
+const SIDEBAR_DELETE_SIZE: f32 = 28.0;
+/// Sidebar meta row lead LED (6px) + gap (5px) that share the row with the text.
+const SIDEBAR_META_LEAD_WIDTH: f32 = 11.0;
+/// Gap between title, build badge and metadata in the chat toolbar.
+const TOOLBAR_GAP: f32 = 8.0;
+/// Minimum title budget kept when the toolbar metadata would otherwise win.
+const TOOLBAR_TITLE_MIN: f32 = 120.0;
+/// Shell-coloured inset that keeps clipped transcript rows clear of chrome.
+const TRANSCRIPT_CLIP_INSET: f32 = 4.0;
+/// Shorter honest caution for the history card; still fits one line at 980px.
+const GRAPH_BUILD_HISTORICAL_NOTE_COMPACT: &str =
+    "This build already ran with workspace edit access; Ask applies only to new messages.";
+
+fn token(hex: u32) -> Hsla {
+    Hsla::from(rgb(hex))
+}
+
+fn token_a(hex: u32, alpha: f32) -> Hsla {
+    let mut hsla = token(hex);
+    hsla.a = alpha.clamp(0.0, 1.0);
+    hsla
+}
+
+/// Pure, testable geometry for the chat tab at a given client size.
+///
+/// The chat tab owns the 16/12px outer gutter, the 228/204px sidebar, the
+/// 760px reading column and the centered 760px composer. Compact mode begins
+/// below [`d::COMPACT_WIDTH`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct ChatLayout {
+    compact: bool,
+    viewport_width: f32,
+    viewport_height: f32,
+    main_height: f32,
+    gutter_x: f32,
+    gutter_top: f32,
+    gutter_bottom: f32,
+    sidebar_width: f32,
+    sidebar_text_width: f32,
+    sidebar_meta_text_width: f32,
+    gap: f32,
+    column_width: f32,
+    column_height: f32,
+    content_box_max: f32,
+    transcript_pad_x: f32,
+    transcript_top: f32,
+    transcript_bottom: f32,
+    content_inner_width: f32,
+    prose_max_width: f32,
+    user_bubble_fraction: f32,
+    action_card_fraction: f32,
+    toolbar_height: f32,
+    toolbar_inner_width: f32,
+    composer_side_pad: f32,
+    composer_top_gap: f32,
+    composer_bottom_pad: f32,
+    composer_width: f32,
+    composer_pad_x: f32,
+    composer_pad_y: f32,
+    composer_inner_width: f32,
+    composer_helper_width: f32,
+    composer_row_gap: f32,
+    composer_row1_h: f32,
+    composer_input_min_h: f32,
+    composer_input_line_h: f32,
+    composer_input_pad_y: f32,
+    composer_input_max_h: f32,
+    composer_button_h: f32,
+    composer_card_height: f32,
+    composer_block_height: f32,
+    transcript_height: f32,
+}
+
+fn sidebar_row_text_width(sidebar_width: f32) -> f32 {
+    (sidebar_width
+        - 2.0 * SIDEBAR_PADDING
+        - 2.0 * SIDEBAR_ROW_PAD_X
+        - SIDEBAR_ROW_BORDER
+        - SIDEBAR_ROW_GAP
+        - SIDEBAR_DELETE_SIZE)
+        .max(0.0)
+}
+
+fn sidebar_meta_text_width(sidebar_width: f32) -> f32 {
+    (sidebar_row_text_width(sidebar_width) - SIDEBAR_META_LEAD_WIDTH).max(0.0)
+}
+
+/// Tight sidebar timestamp (`now`, `4m`, `2h`) so the full entry count stays
+/// legible in the compact 204px sidebar; the toolbar keeps the fuller wording.
+fn sidebar_time_label(timestamp_ms: u64) -> String {
+    let full = relative_time(timestamp_ms);
+    if full == "just now" {
+        "now".to_string()
+    } else {
+        full.strip_suffix(" ago").unwrap_or(&full).to_string()
+    }
+}
+
+/// Split the toolbar's inner width between title and metadata. `badge_width`
+/// already includes the warning LED and its internal gap; the outer gaps
+/// between title, badge and metadata are subtracted here so measured text
+/// never overflows into a hard clip. Metadata keeps its natural width when it
+/// fits and the title keeps at least [`TOOLBAR_TITLE_MIN`] when space is tight.
+fn toolbar_text_budgets(available: f32, badge_width: Option<f32>, meta_natural: f32) -> (f32, f32) {
+    let available = available.max(0.0);
+    let badge = badge_width.unwrap_or(0.0).max(0.0);
+    let gaps = if badge_width.is_some() {
+        2.0 * TOOLBAR_GAP
+    } else {
+        TOOLBAR_GAP
+    };
+    let room = (available - badge - gaps).max(0.0);
+    let meta_cap = (room - TOOLBAR_TITLE_MIN).max(0.0);
+    let meta = meta_natural.max(0.0).min(meta_cap).min(room);
+    let title = (room - meta).max(0.0);
+    (title, meta)
+}
+
+fn chat_layout(viewport_width: f32, viewport_height: f32) -> ChatLayout {
+    let compact = viewport_width < d::COMPACT_WIDTH;
+    let gutter_x = if compact { 12.0 } else { 16.0 };
+    let gutter_top = if compact { 10.0 } else { 12.0 };
+    let gutter_bottom = 8.0;
+    let sidebar_width = if compact { 204.0 } else { 228.0 };
+    let gap = if compact { 10.0 } else { 12.0 };
+    let column_width = (viewport_width - 2.0 * gutter_x - sidebar_width - gap).max(0.0);
+    let main_height = (viewport_height - SHELL_BANDS_HEIGHT).max(0.0);
+    let column_height = (main_height - gutter_top - gutter_bottom).max(0.0);
+
+    let content_box_max = column_width.min(READING_COLUMN_MAX);
+    let transcript_pad_x = if compact { 14.0 } else { 20.0 };
+    let transcript_top = if compact { 14.0 } else { 20.0 };
+    let transcript_bottom = if compact { 14.0 } else { 16.0 };
+    let content_inner_width = (content_box_max - 2.0 * transcript_pad_x).max(0.0);
+    let prose_max_width = content_inner_width.min(PROSE_MEASURE_MAX);
+
+    let toolbar_height = 44.0;
+    let toolbar_inner_width = content_inner_width;
+
+    let composer_side_pad = transcript_pad_x;
+    let composer_width = READING_COLUMN_MAX.min((column_width - 2.0 * composer_side_pad).max(0.0));
+    let composer_pad_x = 12.0;
+    let composer_pad_y = 8.0;
+    let composer_inner_width = (composer_width - 2.0 * composer_pad_x).max(0.0);
+    let composer_helper_width =
+        (composer_inner_width - COMPOSER_SEGMENT_RESERVED_WIDTH - 8.0).max(0.0);
+    let composer_row_gap = 6.0;
+    let composer_row1_h = 28.0;
+    let composer_input_min_h = if compact { 40.0 } else { 44.0 };
+    let composer_input_line_h = if compact { 19.0 } else { 20.0 };
+    let composer_input_pad_y = if compact { 1.0 } else { 2.0 };
+    let composer_input_max_h = 144.0;
+    let composer_button_h = 32.0;
+    let composer_card_height = composer_pad_y * 2.0
+        + composer_row1_h
+        + composer_row_gap
+        + composer_input_min_h
+        + composer_row_gap
+        + composer_button_h;
+    let composer_top_gap = 8.0;
+    let composer_bottom_pad = if compact { 12.0 } else { 16.0 };
+    let composer_block_height = composer_top_gap + composer_card_height + composer_bottom_pad;
+    let transcript_height = (column_height - toolbar_height - composer_block_height).max(0.0);
+
+    ChatLayout {
+        compact,
+        viewport_width,
+        viewport_height,
+        main_height,
+        gutter_x,
+        gutter_top,
+        gutter_bottom,
+        sidebar_width,
+        sidebar_text_width: sidebar_row_text_width(sidebar_width),
+        sidebar_meta_text_width: sidebar_meta_text_width(sidebar_width),
+        gap,
+        column_width,
+        column_height,
+        content_box_max,
+        transcript_pad_x,
+        transcript_top,
+        transcript_bottom,
+        content_inner_width,
+        prose_max_width,
+        user_bubble_fraction: if compact { 0.86 } else { 0.78 },
+        action_card_fraction: if compact { 0.9 } else { 0.82 },
+        toolbar_height,
+        toolbar_inner_width,
+        composer_side_pad,
+        composer_top_gap,
+        composer_bottom_pad,
+        composer_width,
+        composer_pad_x,
+        composer_pad_y,
+        composer_inner_width,
+        composer_helper_width,
+        composer_row_gap,
+        composer_row1_h,
+        composer_input_min_h,
+        composer_input_line_h,
+        composer_input_pad_y,
+        composer_input_max_h,
+        composer_button_h,
+        composer_card_height,
+        composer_block_height,
+        transcript_height,
+    }
+}
+
+// -- Small chat-only presentation helpers -----------------------------------
+
+/// 28px matte secondary button with a leading line icon (sidebar New / memory).
+fn sidebar_action_button(
+    id: impl Into<ElementId>,
+    kind: UiIcon,
+    label: &'static str,
+    cx: &App,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .flex_none()
+        .h(px(28.))
+        .px(px(8.))
+        .flex()
+        .items_center()
+        .gap(px(4.))
+        .rounded(px(d::RADIUS_CONTROL))
+        .border_1()
+        .border_color(token(d::LINE))
+        .bg(token(d::RAISED))
+        .text_color(token(d::TEXT))
+        .cursor_pointer()
+        .hover(|style| {
+            style
+                .bg(token(d::HOVER))
+                .border_color(token(d::LINE_STRONG))
+        })
+        .active(|style| {
+            style
+                .bg(token(d::SECONDARY_PRESSED))
+                .border_color(token(d::LINE))
+        })
+        .child(icon(kind, 14., token(d::SECONDARY)))
+        .child(
+            div()
+                .ui_font(cx)
+                .text_size(px(11.5))
+                .line_height(px(16.))
+                .font_weight(FontWeight::MEDIUM)
+                .child(label),
+        )
+}
+
+/// Quiet inline text action (action-prompt toggle) with a chevron icon.
+fn quiet_text_button(
+    id: impl Into<ElementId>,
+    kind: UiIcon,
+    label: &'static str,
+    cx: &App,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .flex_none()
+        .h(px(28.))
+        .px(px(6.))
+        .flex()
+        .items_center()
+        .gap(px(4.))
+        .rounded(px(d::RADIUS_CONTROL))
+        .text_color(token(d::SECONDARY))
+        .cursor_pointer()
+        .hover(|style| style.bg(token(d::HOVER)).text_color(token(d::TEXT)))
+        .active(|style| style.bg(token(d::RAISED)))
+        .child(icon(kind, 14., token(d::SECONDARY)))
+        .child(
+            div()
+                .ui_font(cx)
+                .text_size(px(11.5))
+                .line_height(px(16.))
+                .font_weight(FontWeight::MEDIUM)
+                .child(label),
+        )
+}
+
+fn stamp_text(text: String, cx: &App) -> Div {
+    div()
+        .flex_none()
+        .mono(cx)
+        .text_size(px(11.))
+        .line_height(px(15.))
+        .text_color(token(d::TERTIARY))
+        .child(text)
+}
+
+fn mono_tag(text: impl Into<SharedString>, color: u32, cx: &App) -> Div {
+    div()
+        .flex_none()
+        .mono(cx)
+        .text_size(px(11.))
+        .line_height(px(15.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(token(color))
+        .whitespace_nowrap()
+        .child(text.into())
+}
+
+fn state_tag(text: impl Into<SharedString>, color: u32, cx: &App) -> Div {
+    div()
+        .w_full()
+        .min_w(px(0.))
+        .mono(cx)
+        .text_size(px(11.))
+        .line_height(px(15.))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(token(color))
+        .child(text.into())
+}
+
+/// Crisp 2px focus ring matching `skin` buttons for focusable chat segments.
+fn chat_focus_ring() -> Vec<BoxShadow> {
+    vec![BoxShadow {
+        color: token(d::FOCUS),
+        offset: point(px(0.), px(0.)),
+        blur_radius: px(0.),
+        spread_radius: px(2.),
+    }]
+}
+
+fn shortcut_kbd(label: &str, cx: &App) -> Div {
+    div()
+        .flex_none()
+        .h(px(18.))
+        .px(px(5.))
+        .flex()
+        .items_center()
+        .rounded(px(d::RADIUS_TAG))
+        .border_1()
+        .border_color(token(d::LINE))
+        .bg(token(d::SUNKEN))
+        .mono(cx)
+        .text_size(px(10.5))
+        .line_height(px(15.))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(token(d::SECONDARY))
+        .child(label.to_string())
+}
+
 impl AeroApp {
     // -- Rendering: chat tab -----------------------------------------------
 
@@ -1284,39 +1678,66 @@ impl AeroApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        let viewport = window.viewport_size();
+        let layout = chat_layout(viewport.width / px(1.), viewport.height / px(1.));
         if self.workspace.is_none() {
             return div()
                 .size_full()
                 .min_h(px(0.))
+                .px(px(layout.gutter_x))
+                .pt(px(layout.gutter_top))
+                .pb(px(layout.gutter_bottom))
                 .flex()
                 .child(self.render_chat_without_workspace(cx));
         }
         div()
             .size_full()
             .min_h(px(0.))
+            .px(px(layout.gutter_x))
+            .pt(px(layout.gutter_top))
+            .pb(px(layout.gutter_bottom))
             .flex()
-            .gap(px(8.))
-            .child(self.render_chat_sidebar(window, cx))
-            .child(self.render_chat_column(cx))
+            .gap(px(layout.gap))
+            .child(self.render_chat_sidebar(window, cx, layout))
+            .child(self.render_chat_column(window, cx, layout))
     }
 
     fn render_chat_without_workspace(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        skin::well()
+        div()
             .flex_1()
+            .min_w(px(0.))
             .min_h(px(0.))
+            .h_full()
             .flex()
             .flex_col()
             .items_center()
             .justify_center()
             .gap(px(10.))
-            .p(px(28.))
-            .child(ui::chip("NO WORKSPACE YET", INK, AMBER, cx))
+            .p(px(24.))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(skin::led(d::WARNING))
+                    .child(
+                        div()
+                            .mono(cx)
+                            .text_size(px(11.))
+                            .line_height(px(15.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(token(d::WARNING))
+                            .child("No workspace yet"),
+                    ),
+            )
             .child(
                 div()
                     .ui_font(cx)
-                    .text_size(px(18.))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(ui::color(PAPER))
+                    .text_size(px(20.))
+                    .line_height(px(24.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(token(d::TEXT))
+                    .text_center()
                     .child("Choose a workspace folder to start chatting"),
             )
             .child(
@@ -1324,13 +1745,14 @@ impl AeroApp {
                     .max_w(px(470.))
                     .text_center()
                     .ui_font(cx)
-                    .text_size(px(12.5))
-                    .text_color(ui::color(MUTED))
+                    .text_size(px(13.))
+                    .line_height(px(20.))
+                    .text_color(token(d::SECONDARY))
                     .child("Chats, memory and graph autosave belong to a folder you trust. aero never falls back to a scratch folder or sends anything until you choose one and press Send."),
             )
             .child(
-                div().mt(px(4.)).child(
-                    skin::button("chat-empty-choose", "Choose folder…", Tone::Aqua).on_click(
+                div().mt(px(6.)).child(
+                    skin::button("chat-empty-choose", "Choose folder…", Tone::Primary).on_click(
                         cx.listener(|this, _: &ClickEvent, window, cx| {
                             this.choose_workspace_folder(window, cx);
                         }),
@@ -1339,11 +1761,15 @@ impl AeroApp {
             )
     }
 
-    fn render_chat_sidebar(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_chat_sidebar(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+        layout: ChatLayout,
+    ) -> impl IntoElement {
         let Some(ws) = self.workspace.as_ref() else {
             return div();
         };
-        let running = self.is_running();
         let memory_chars = ws.memory.trim().chars().count();
 
         let mut rows: Vec<AnyElement> = Vec::new();
@@ -1360,25 +1786,25 @@ impl AeroApp {
             };
             let meta = format!(
                 "{} · {} entr{}",
-                relative_time(chat.updated_at_ms),
+                sidebar_time_label(chat.updated_at_ms),
                 entry_count,
                 if entry_count == 1 { "y" } else { "ies" }
             );
             let title_weight = if active {
-                FontWeight::BOLD
+                FontWeight::SEMIBOLD
             } else {
                 FontWeight::MEDIUM
             };
-            // The title column is ~128px between the status glyph and the
-            // fixed 22px delete button. Elide with the real font so long chat
-            // names end in an ellipsis and never run under the delete control.
+            // Width-derived elision from the real 228/204px sidebar geometry:
+            // panel inset, row inset, 2px active border, gap and 28px delete.
+            let text_width = px(layout.sidebar_text_width);
             let title = self.chat_render.elide_sidebar_text(
                 window,
                 cx,
                 &chat.name,
                 ElideStyle {
-                    max_width: px(126.),
-                    font_size: px(12.),
+                    max_width: text_width,
+                    font_size: px(12.5),
                     weight: title_weight,
                     mono: false,
                 },
@@ -1388,12 +1814,20 @@ impl AeroApp {
                 cx,
                 &meta,
                 ElideStyle {
-                    max_width: px(126.),
-                    font_size: px(9.5),
+                    max_width: px(layout.sidebar_meta_text_width),
+                    font_size: px(11.),
                     weight: FontWeight::NORMAL,
                     mono: true,
                 },
             );
+
+            let dot_color = if is_graph_build {
+                d::WARNING
+            } else if is_action || active {
+                d::ACCENT
+            } else {
+                d::TERTIARY
+            };
 
             let main = div()
                 .id(("chat-row", index))
@@ -1402,98 +1836,107 @@ impl AeroApp {
                 .flex()
                 .flex_col()
                 .gap(px(2.))
-                .px(px(8.))
-                .py(px(6.))
-                .rounded(px(4.))
+                .px(px(SIDEBAR_ROW_PAD_X))
+                .py(px(8.))
+                .rounded(px(d::RADIUS_CONTROL))
+                .border_l_2()
                 .cursor_pointer()
                 .when(active, |this| {
-                    this.bg(ui::color_a(AQUA, 0.16))
-                        .border_l_2()
-                        .border_color(ui::color(AQUA))
+                    this.bg(token(d::SELECTED))
+                        .border_color(token(d::ACCENT))
+                        .text_color(token(d::TEXT))
                 })
                 .when(!active, |this| {
-                    this.hover(|style| style.bg(ui::color_a(PAPER, 0.07)))
+                    this.border_color(token_a(0x000000, 0.0))
+                        .text_color(token(d::SECONDARY))
+                        .hover(|style| style.bg(token(d::HOVER)).text_color(token(d::TEXT)))
                 })
                 .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                     this.switch_chat(chat_id, window, cx);
                 }))
                 .child(
                     div()
-                        .flex()
-                        .items_center()
-                        .gap(px(5.))
-                        .child(
-                            div()
-                                .flex_none()
-                                .text_size(px(9.))
-                                .text_color(ui::color(if is_graph_build { LIME } else { AQUA }))
-                                .child(if is_graph_build || is_action {
-                                    "◆"
-                                } else {
-                                    "●"
-                                }),
-                        )
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w(px(0.))
-                                .overflow_hidden()
-                                .whitespace_nowrap()
-                                .ui_font(cx)
-                                .text_size(px(12.))
-                                .font_weight(title_weight)
-                                .text_color(ui::color(PAPER).opacity(if active {
-                                    1.0
-                                } else {
-                                    0.88
-                                }))
-                                .child(title),
-                        ),
+                        .w_full()
+                        .min_w(px(0.))
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .ui_font(cx)
+                        .text_size(px(12.5))
+                        .line_height(px(17.))
+                        .font_weight(title_weight)
+                        .child(title),
                 )
                 .child(
                     div()
-                        .pl(px(13.))
-                        .mono(cx)
-                        .text_size(px(9.5))
-                        .text_color(ui::color(MUTED).opacity(0.9))
-                        .overflow_hidden()
-                        .whitespace_nowrap()
-                        .child(meta),
+                        .flex()
+                        .items_center()
+                        .gap(px(5.))
+                        .min_w(px(0.))
+                        .child(skin::led(dot_color))
+                        .child(
+                            div()
+                                .min_w(px(0.))
+                                .mono(cx)
+                                .text_size(px(11.))
+                                .line_height(px(15.))
+                                .text_color(token(d::TERTIARY))
+                                .overflow_hidden()
+                                .whitespace_nowrap()
+                                .child(meta),
+                        ),
                 );
 
-            let delete = ui::glyph_button(("chat-del", index), "×", MUTED, DANGER).on_click(
-                cx.listener(move |this, _: &ClickEvent, window, cx| {
+            // Destructive remove stays quiet and neutral at rest; the rose
+            // danger treatment only appears on hover so it never competes with
+            // the chat titles.
+            let delete = div()
+                .id(("chat-del", index))
+                .flex_none()
+                .size(px(SIDEBAR_DELETE_SIZE))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(d::RADIUS_CONTROL))
+                .border_1()
+                .border_color(token_a(0x000000, 0.0))
+                .cursor_pointer()
+                .hover(|style| {
+                    style
+                        .bg(token(d::DANGER_SOFT))
+                        .border_color(token(d::DANGER))
+                })
+                .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                     this.request_delete_chat(chat_id, window, cx);
-                }),
-            );
+                }))
+                .child(icon(UiIcon::Close, 14., token(d::TERTIARY)));
 
             rows.push(
                 div()
                     .w_full()
+                    .min_w(px(0.))
                     .flex()
                     .items_center()
-                    .gap(px(1.))
-                    .when(running, |this| this.opacity(0.6))
+                    .gap(px(SIDEBAR_ROW_GAP))
                     .child(main)
                     .child(delete)
                     .into_any_element(),
             );
         }
 
-        let memory_dot = ui::dot(
-            if memory_chars > 0 { LIME } else { STEEL },
-            px(6.),
-            memory_chars > 0,
-        );
+        let memory_dot = skin::led(if memory_chars > 0 {
+            d::SUCCESS
+        } else {
+            d::TERTIARY
+        });
 
         skin::panel()
-            .w(px(212.))
+            .w(px(layout.sidebar_width))
             .flex_none()
             .h_full()
             .flex()
             .flex_col()
-            .gap(px(7.))
-            .p(px(9.))
+            .gap(px(8.))
+            .p(px(SIDEBAR_PADDING))
             .child(
                 div()
                     .flex()
@@ -1503,57 +1946,53 @@ impl AeroApp {
                     .child(skin::label("Chats"))
                     .child(div().flex_1())
                     .child(
-                        skin::button("chat-new", "+ New", Tone::Silver).on_click(cx.listener(
-                            |this, _: &ClickEvent, window, cx| {
+                        sidebar_action_button("chat-new", UiIcon::Plus, "New", cx).on_click(
+                            cx.listener(|this, _: &ClickEvent, window, cx| {
                                 this.new_chat(window, cx);
-                            },
-                        )),
+                            }),
+                        ),
                     ),
             )
             .child(
-                skin::well()
+                div()
+                    .id("chat-list-scroll")
                     .flex_1()
                     .min_h(px(0.))
-                    .flex()
-                    .flex_col()
-                    .p(px(4.))
-                    .child(
-                        div()
-                            .id("chat-list-scroll")
-                            .flex_1()
-                            .min_h(px(0.))
-                            .overflow_y_scroll()
-                            .child(div().flex().flex_col().gap(px(2.)).children(rows)),
-                    ),
+                    .overflow_y_scroll()
+                    .child(div().flex().flex_col().gap(px(2.)).children(rows)),
             )
             .child(
                 div()
                     .flex_none()
                     .flex()
                     .flex_col()
-                    .gap(px(5.))
+                    .gap(px(6.))
+                    .pt(px(10.))
+                    .border_t_1()
+                    .border_color(token(d::LINE_SUBTLE))
                     .child(
                         div()
                             .flex()
                             .items_center()
-                            .gap(px(5.))
+                            .gap(px(6.))
                             .child(skin::label("Workspace memory"))
                             .child(div().flex_1())
                             .child(memory_dot),
                     )
                     .child(
-                        skin::button("chat-memory", "Edit memory…", Tone::Silver)
+                        sidebar_action_button("chat-memory", UiIcon::Pencil, "Edit memory…", cx)
                             .w_full()
+                            .justify_start()
                             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                                 this.open_memory_dialog(window, cx);
                             })),
                     )
                     .child(
                         div()
-                            .mono(cx)
-                            .text_size(px(9.5))
-                            .text_color(ui::color(INK).opacity(0.68))
-                            .truncate()
+                            .ui_font(cx)
+                            .text_size(px(11.))
+                            .line_height(px(15.))
+                            .text_color(token(d::TERTIARY))
                             .child(if memory_chars > 0 {
                                 format!("{memory_chars} chars · added to prompts")
                             } else {
@@ -1563,7 +2002,12 @@ impl AeroApp {
             )
     }
 
-    fn render_chat_column(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_chat_column(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+        layout: ChatLayout,
+    ) -> impl IntoElement {
         div()
             .flex_1()
             .min_w(px(0.))
@@ -1571,22 +2015,20 @@ impl AeroApp {
             .h_full()
             .flex()
             .flex_col()
-            .gap(px(6.))
-            .child(self.render_chat_toolbar(cx))
-            .child(self.render_transcript(cx))
-            .child(self.render_composer(cx))
+            .child(self.render_chat_toolbar(window, cx, layout))
+            .child(self.render_transcript(cx, layout))
+            .child(self.render_composer(cx, layout))
     }
 
-    fn render_chat_toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_chat_toolbar(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+        layout: ChatLayout,
+    ) -> impl IntoElement {
         let Some(ws) = self.workspace.as_ref() else {
             return div();
         };
-        let running = self.is_running();
-        let active_mode = self
-            .run
-            .as_ref()
-            .map(|run| run.mode)
-            .unwrap_or(self.composer_mode);
         let name = ws
             .conversation
             .as_ref()
@@ -1605,139 +2047,105 @@ impl AeroApp {
             .as_ref()
             .map(|c| relative_time(c.updated_at_ms))
             .unwrap_or_default();
-
-        let segment = |id: &'static str,
-                       mode: ComposerMode,
-                       label: &'static str,
-                       sub: &'static str,
-                       accent: u32|
-         -> Stateful<Div> {
-            let active = active_mode == mode;
-            div()
-                .id(id)
-                .flex_none()
-                .h(px(32.))
-                .px(px(9.))
-                .flex()
-                .items_center()
-                .gap(px(6.))
-                .rounded(px(4.))
-                .border_1()
-                .cursor_pointer()
-                .when(active, |this| {
-                    this.border_color(ui::color(accent))
-                        .bg(ui::vgrad(ui::color(DEEP), ui::color(LCD)))
-                        .text_color(ui::color(accent))
-                        .shadow(vec![BoxShadow {
-                            color: ui::color_a(accent, 0.35),
-                            offset: point(px(0.), px(0.)),
-                            blur_radius: px(6.),
-                            spread_radius: px(0.),
-                        }])
-                })
-                .when(!active, |this| {
-                    this.border_color(ui::color_a(INK, 0.28))
-                        .bg(ui::color_a(PAPER, 0.30))
-                        .text_color(ui::color(INK).opacity(0.74))
-                        .hover(|style| style.border_color(ui::color_a(accent, 0.8)))
-                })
-                .when(running && !active, |this| this.opacity(0.55))
-                .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                    this.set_composer_mode(mode, window, cx);
-                }))
-                .child(ui::dot(accent, px(6.), active))
-                .child(
-                    div()
-                        .mono(cx)
-                        .text_size(px(10.5))
-                        .font_weight(FontWeight::BOLD)
-                        .child(label),
-                )
-                .child(
-                    div()
-                        .mono(cx)
-                        .text_size(px(9.5))
-                        .font_weight(FontWeight::MEDIUM)
-                        .opacity(0.85)
-                        .child(sub),
-                )
-        };
-
-        let ask = segment("mode-ask", ComposerMode::Ask, "ASK", "read-only", AQUA);
-        let build = segment(
-            "mode-build",
-            ComposerMode::Build,
-            "BUILD",
-            "workspace",
-            LIME,
+        let entry_noun = if entry_count == 1 { "entry" } else { "entries" };
+        let meta_text = format!("{entry_count} {entry_noun} · updated {updated}");
+        let badge_label = graph_build_badge(graph_build_active);
+        let badge_width = is_graph_build.then(|| {
+            // 6px warning LED + 5px internal gap + measured mono-semibold tag.
+            6.0 + 5.0
+                + (ui::text_width(window, cx, badge_label, px(11.), FontWeight::SEMIBOLD, true)
+                    / px(1.))
+        });
+        let meta_natural =
+            ui::text_width(window, cx, &meta_text, px(11.), FontWeight::NORMAL, true) / px(1.);
+        let (title_budget, meta_budget) =
+            toolbar_text_budgets(layout.toolbar_inner_width, badge_width, meta_natural);
+        let title = self.chat_render.elide_sidebar_text(
+            window,
+            cx,
+            &name,
+            ElideStyle {
+                max_width: px(title_budget),
+                font_size: px(13.5),
+                weight: FontWeight::SEMIBOLD,
+                mono: false,
+            },
+        );
+        let meta = self.chat_render.elide_sidebar_text(
+            window,
+            cx,
+            &meta_text,
+            ElideStyle {
+                max_width: px(meta_budget),
+                font_size: px(11.),
+                weight: FontWeight::NORMAL,
+                mono: true,
+            },
         );
 
-        skin::panel()
+        div()
             .flex_none()
-            .h(px(46.))
-            .px(px(10.))
+            .w_full()
+            .h(px(layout.toolbar_height))
             .flex()
-            .items_center()
-            .gap(px(8.))
+            .justify_center()
+            .bg(token(d::SHELL))
+            .border_b_1()
+            .border_color(token(d::LINE_SUBTLE))
             .child(
                 div()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
+                    .w_full()
+                    .max_w(px(layout.content_box_max))
                     .min_w(px(0.))
-                    .gap(px(1.))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(6.))
-                            .child(
-                                div()
-                                    .ui_font(cx)
-                                    .text_size(px(13.))
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_color(ui::color(INK))
-                                    .truncate()
-                                    .child(name),
-                            )
-                            .when(is_graph_build, |this| {
-                                this.child(
-                                    div()
-                                        .flex_none()
-                                        .h(px(18.))
-                                        .px(px(5.))
-                                        .flex()
-                                        .items_center()
-                                        .rounded(px(3.))
-                                        .bg(ui::color(INK))
-                                        .text_color(ui::color(LIME))
-                                        .mono(cx)
-                                        .text_size(px(8.5))
-                                        .font_weight(FontWeight::BOLD)
-                                        .child(graph_build_badge(graph_build_active)),
-                                )
-                            }),
-                    )
-                    .child(
-                        div()
-                            .mono(cx)
-                            .text_size(px(9.5))
-                            .text_color(ui::color(INK).opacity(0.66))
-                            .truncate()
-                            .child(format!(
-                                "{entry_count} entries · updated {updated} · dedicated history per chat"
-                            )),
-                    ),
-            )
-            .child(
-                div()
-                    .flex_none()
+                    .px(px(layout.transcript_pad_x))
                     .flex()
                     .items_center()
-                    .gap(px(5.))
-                    .child(skin::label("Next message"))
-                    .child(ask)
-                    .child(build),
+                    .gap(px(TOOLBAR_GAP))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .ui_font(cx)
+                            .text_size(px(13.5))
+                            .line_height(px(19.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(token(d::TEXT))
+                            .child(title),
+                    )
+                    .when(is_graph_build, |this| {
+                        this.child(
+                            div()
+                                .flex_none()
+                                .flex()
+                                .items_center()
+                                .gap(px(5.))
+                                .child(skin::led(d::WARNING))
+                                .child(mono_tag(
+                                    badge_label,
+                                    if graph_build_active {
+                                        d::WARNING
+                                    } else {
+                                        d::TERTIARY
+                                    },
+                                    cx,
+                                )),
+                        )
+                    })
+                    .child(
+                        div()
+                            .flex_none()
+                            .max_w(px(meta_budget))
+                            .min_w(px(0.))
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .mono(cx)
+                            .text_size(px(11.))
+                            .line_height(px(15.))
+                            .text_color(token(d::TERTIARY))
+                            .child(meta),
+                    ),
             )
     }
 
@@ -1816,72 +2224,80 @@ impl AeroApp {
         &self,
         index: usize,
         item_count: usize,
+        layout: ChatLayout,
         weak: &WeakEntity<Self>,
         cx: &App,
     ) -> AnyElement {
         let Some(meta) = self.chat_render.transcript.borrow().meta_at(index) else {
             return div().into_any_element();
         };
-        match meta.source {
-            RowSource::EmptyState => {
-                return div()
-                    .w_full()
-                    .min_w(px(0.))
-                    .px(px(16.))
-                    .pt(px(14.))
-                    .pb(px(4.))
-                    .child(self.render_transcript_empty_state(weak, cx))
-                    .into_any_element();
-            }
+        let mut is_live = false;
+        let mut pending_row = false;
+        let inner: AnyElement = match meta.source {
+            RowSource::EmptyState => self.render_transcript_empty_state(weak, layout, cx),
             RowSource::PendingIndicator => {
                 let Some(run) = self.visible_live_run() else {
                     return div().into_any_element();
                 };
-                return div()
-                    .w_full()
-                    .min_w(px(0.))
-                    .px(px(16.))
-                    .pb(px(4.))
-                    .child(self.render_pending_indicator(run, cx))
-                    .into_any_element();
+                pending_row = true;
+                self.render_pending_indicator(run, layout, cx)
             }
-            _ => {}
-        }
-        let text = self.transcript_row_text_ref(meta.source).unwrap_or("");
-        let parsed = if meta.kind == EntryKind::Assistant {
-            let generation = self.transcript_row_generation(meta.source);
-            let mut cache = self.chat_render.transcript.borrow_mut();
-            Some(cache.markdown.get_or_parse(meta.source, generation, text))
-        } else {
-            None
+            _ => {
+                is_live = meta.in_flight;
+                let text = self.transcript_row_text_ref(meta.source).unwrap_or("");
+                let parsed = if meta.kind == EntryKind::Assistant {
+                    let generation = self.transcript_row_generation(meta.source);
+                    let mut cache = self.chat_render.transcript.borrow_mut();
+                    Some(cache.markdown.get_or_parse(meta.source, generation, text))
+                } else {
+                    None
+                };
+                self.render_transcript_row_content(
+                    TranscriptRow {
+                        meta: &meta,
+                        text,
+                        markdown: parsed.as_deref(),
+                        index,
+                    },
+                    layout,
+                    weak,
+                    cx,
+                )
+            }
         };
-        let content =
-            self.render_transcript_row_content(&meta, text, parsed.as_deref(), index, weak, cx);
+        let top_pad = if index == 0 {
+            layout.transcript_top
+        } else {
+            0.0
+        };
+        let bottom_pad = if index + 1 == item_count {
+            layout.transcript_bottom
+        } else if pending_row {
+            10.0
+        } else if meta.group_last {
+            if is_live { 12.0 } else { TURN_GAP }
+        } else {
+            ROW_GAP
+        };
         div()
             .w_full()
             .min_w(px(0.))
-            .px(px(16.))
-            .when(index == 0, |this| this.pt(px(14.)))
-            .when(index + 1 == item_count, |this| this.pb(px(4.)))
+            .flex()
+            .justify_center()
+            .pt(px(top_pad))
+            .pb(px(bottom_pad))
             .child(
                 div()
                     .w_full()
+                    .max_w(px(layout.content_box_max))
                     .min_w(px(0.))
-                    .flex()
-                    .flex_col()
-                    .when(meta.group_last, |this| {
-                        this.pb(px(14.))
-                            .mb(px(12.))
-                            .border_b_1()
-                            .border_color(ui::color_a(PAPER, 0.07))
-                    })
-                    .when(!meta.group_last, |this| this.pb(px(7.)))
-                    .child(content),
+                    .px(px(layout.transcript_pad_x))
+                    .child(inner),
             )
             .into_any_element()
     }
 
-    fn render_transcript(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_transcript(&self, cx: &mut Context<Self>, layout: ChatLayout) -> impl IntoElement {
         let item_count = self.sync_transcript_view();
         let weak = cx.entity().downgrade();
         let list_state = self.chat_render.transcript_list.clone();
@@ -1890,7 +2306,7 @@ impl AeroApp {
             move |index, _window, cx| {
                 let weak = weak.clone();
                 weak.read_with(cx, |app, app_cx| {
-                    app.render_transcript_list_item(index, item_count, &weak, app_cx)
+                    app.render_transcript_list_item(index, item_count, layout, &weak, app_cx)
                 })
                 .unwrap_or_else(|_| div().into_any_element())
             }
@@ -1899,16 +2315,39 @@ impl AeroApp {
         .min_h(px(0.))
         .w_full();
 
-        skin::well()
+        // Two nested clipped viewports: the outer shell-coloured band keeps a
+        // small clean gutter below the toolbar and above the composer, while
+        // the inner viewport clips the virtualized list itself. Only visible
+        // rows are still laid out by `ListState`, so anchor, tail-follow and
+        // text selection semantics are unchanged.
+        div()
             .flex_1()
             .min_h(px(0.))
+            .w_full()
             .flex()
             .flex_col()
             .overflow_hidden()
-            .child(list)
+            .bg(token(d::SHELL))
+            .pt(px(TRANSCRIPT_CLIP_INSET))
+            .pb(px(TRANSCRIPT_CLIP_INSET))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h(px(0.))
+                    .w_full()
+                    .flex()
+                    .flex_col()
+                    .overflow_hidden()
+                    .child(list),
+            )
     }
 
-    fn render_transcript_empty_state(&self, weak: &WeakEntity<Self>, cx: &App) -> AnyElement {
+    fn render_transcript_empty_state(
+        &self,
+        weak: &WeakEntity<Self>,
+        layout: ChatLayout,
+        cx: &App,
+    ) -> AnyElement {
         let suggestions: [(&'static str, &'static str); 3] = [
             ("SUM", "Summarize this workspace"),
             ("MAP", "What are the main entry points?"),
@@ -1923,16 +2362,15 @@ impl AeroApp {
                     .items_center()
                     .gap(px(6.))
                     .h(px(28.))
-                    .px(px(9.))
-                    .rounded(px(4.))
+                    .px(px(10.))
+                    .rounded(px(d::RADIUS_CONTROL))
                     .border_1()
-                    .border_color(ui::color_a(PAPER, 0.16))
-                    .bg(ui::color_a(PAPER, 0.05))
+                    .border_color(token(d::LINE))
                     .cursor_pointer()
                     .hover(|style| {
                         style
-                            .border_color(ui::color_a(AQUA, 0.7))
-                            .bg(ui::color_a(AQUA, 0.10))
+                            .border_color(token(d::LINE_STRONG))
+                            .bg(token(d::HOVER))
                     })
                     .on_click({
                         let weak = weak.clone();
@@ -1947,19 +2385,13 @@ impl AeroApp {
                             });
                         }
                     })
-                    .child(
-                        div()
-                            .mono(cx)
-                            .text_size(px(9.))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(ui::color(AQUA))
-                            .child(tag),
-                    )
+                    .child(mono_tag(tag, d::ACCENT, cx))
                     .child(
                         div()
                             .ui_font(cx)
                             .text_size(px(12.))
-                            .text_color(ui::color(PAPER).opacity(0.92))
+                            .line_height(px(16.))
+                            .text_color(token(d::SECONDARY))
                             .child(text),
                     )
                     .into_any_element(),
@@ -1967,20 +2399,31 @@ impl AeroApp {
         }
 
         div()
+            .w_full()
+            .min_w(px(0.))
             .flex()
             .flex_col()
             .items_center()
             .justify_center()
             .gap(px(10.))
-            .py(px(78.))
-            .px(px(16.))
-            .child(ui::chip("NEW CONVERSATION", INK, AQUA, cx))
+            .py(px(if layout.compact { 40. } else { 64. }))
+            .px(px(4.))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(skin::led(d::ACCENT))
+                    .child(skin::label("New conversation")),
+            )
             .child(
                 div()
                     .ui_font(cx)
                     .text_size(px(20.))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(ui::color(PAPER))
+                    .line_height(px(24.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(token(d::TEXT))
+                    .text_center()
                     .child(TRANSCRIPT_EMPTY_HEADING),
             )
             .child(
@@ -1988,8 +2431,9 @@ impl AeroApp {
                     .max_w(px(520.))
                     .text_center()
                     .ui_font(cx)
-                    .text_size(px(12.5))
-                    .text_color(ui::color(MUTED).opacity(0.95))
+                    .text_size(px(13.))
+                    .line_height(px(20.))
+                    .text_color(token(d::SECONDARY))
                     .child("Ask a question in read-only Ask mode, switch to Build to let the agent edit this workspace, or design a graph and press “Build graph” to send its compiled brief here."),
             )
             .child(
@@ -2004,9 +2448,12 @@ impl AeroApp {
             .child(
                 div()
                     .mt(px(2.))
-                    .mono(cx)
-                    .text_size(px(10.))
-                    .text_color(ui::color(MUTED).opacity(0.8))
+                    .max_w(px(520.))
+                    .text_center()
+                    .ui_font(cx)
+                    .text_size(px(11.))
+                    .line_height(px(16.))
+                    .text_color(token(d::TERTIARY))
                     .child("Pick a starter above to fill the composer — nothing is sent until you press Send."),
             )
             .into_any_element()
@@ -2017,378 +2464,410 @@ impl AeroApp {
         id: (&'static str, usize),
         source: RowSource,
         weak: &WeakEntity<Self>,
-        cx: &App,
+        _cx: &App,
     ) -> Stateful<Div> {
-        div()
-            .id(id)
-            .flex_none()
-            .h(px(20.))
-            .px(px(6.))
-            .flex()
-            .items_center()
-            .rounded(px(3.))
-            .border_1()
-            .border_color(ui::color_a(PAPER, 0.14))
-            .text_color(ui::color_a(MUTED, 0.95))
-            .mono(cx)
-            .text_size(px(9.))
-            .font_weight(FontWeight::BOLD)
-            .cursor_pointer()
-            .hover(|style| {
-                style
-                    .bg(ui::color_a(PAPER, 0.08))
-                    .text_color(ui::color(PAPER))
-            })
-            .on_click({
+        skin::icon_button(id, UiIcon::Copy, Tone::Quiet, true).on_click({
+            let weak = weak.clone();
+            move |_: &ClickEvent, _window: &mut Window, cx: &mut App| {
                 let weak = weak.clone();
-                move |_: &ClickEvent, _window: &mut Window, cx: &mut App| {
-                    let weak = weak.clone();
-                    let _ = weak.update(cx, |app, cx| {
-                        if let Some(text) = app.transcript_row_text_owned(source) {
-                            app.copy_text(text, cx);
-                        }
-                    });
-                }
-            })
-            .child("COPY")
+                let _ = weak.update(cx, |app, cx| {
+                    if let Some(text) = app.transcript_row_text_owned(source) {
+                        app.copy_text(text, cx);
+                    }
+                });
+            }
+        })
     }
 
     fn render_transcript_row_content(
         &self,
-        meta: &RowMeta,
-        text: &str,
-        markdown: Option<&ParsedEntry>,
-        index: usize,
+        row: TranscriptRow<'_>,
+        layout: ChatLayout,
         weak: &WeakEntity<Self>,
         cx: &App,
     ) -> AnyElement {
-        match meta.kind {
-            EntryKind::User => self.render_user_row(meta, text, index, weak, cx),
-            _ => self.render_non_user_row(meta, text, markdown, index, weak, cx),
+        match row.meta.kind {
+            EntryKind::User => self.render_user_row(row, layout, weak, cx),
+            _ => self.render_non_user_row(row, layout, weak, cx),
         }
     }
 
     fn render_user_row(
         &self,
-        meta: &RowMeta,
-        text: &str,
-        user_index: usize,
+        row: TranscriptRow<'_>,
+        layout: ChatLayout,
         weak: &WeakEntity<Self>,
         cx: &App,
     ) -> AnyElement {
+        let TranscriptRow {
+            meta,
+            text,
+            index: user_index,
+            ..
+        } = row;
         let source = meta.source;
-        let mut col = div().flex().flex_col().gap(px(7.));
-        let stamp = meta
-            .timestamp_ms
-            .map(|ms| format!(" · {}", relative_time(ms)))
-            .unwrap_or_default();
+        let stamp = meta.timestamp_ms.map(relative_time);
+        // Explicit card width gives wrapped text a definite measure in the
+        // virtual list, so a two-line caution can never exceed the measured
+        // row height and clip against the card's bottom edge.
+        let action_card_width =
+            px((layout.content_inner_width * layout.action_card_fraction).max(0.0));
 
         if let Some(entry) = split_action_entry(text) {
             let active_build = meta.in_flight;
             let expanded = self.expanded.contains(&user_index);
-            let accent = if entry.build { LIME } else { AQUA };
+            let semantic = if entry.build { d::WARNING } else { d::ACCENT };
             let toggle_label = if expanded {
-                "HIDE ACTION PROMPT"
+                "Hide action prompt"
             } else {
-                "SHOW ACTION PROMPT"
+                "Show action prompt"
             };
-            let toggle = div()
-                .id(("action-toggle", user_index))
-                .flex_none()
-                .h(px(20.))
-                .px(px(6.))
-                .flex()
-                .items_center()
-                .gap(px(4.))
-                .rounded(px(3.))
-                .border_1()
-                .border_color(ui::color_a(accent, 0.45))
-                .bg(ui::color_a(accent, 0.10))
-                .text_color(ui::color(accent))
-                .mono(cx)
-                .text_size(px(9.))
-                .font_weight(FontWeight::BOLD)
-                .cursor_pointer()
-                .hover(|style| style.bg(ui::color_a(accent, 0.20)))
-                .on_click({
-                    let weak = weak.clone();
-                    move |_: &ClickEvent, _window: &mut Window, cx: &mut App| {
+            let toggle_icon = if expanded {
+                UiIcon::ChevronDown
+            } else {
+                UiIcon::ChevronRight
+            };
+            let toggle =
+                quiet_text_button(("action-toggle", user_index), toggle_icon, toggle_label, cx)
+                    .on_click({
                         let weak = weak.clone();
-                        let _ = weak.update(cx, |app, cx| app.toggle_brief(user_index, cx));
-                    }
-                })
-                .child(toggle_label);
+                        move |_: &ClickEvent, _window: &mut Window, cx: &mut App| {
+                            let weak = weak.clone();
+                            let _ = weak.update(cx, |app, cx| app.toggle_brief(user_index, cx));
+                        }
+                    });
 
             let mut header = div()
+                .w_full()
+                .min_w(px(0.))
                 .flex()
                 .items_center()
-                .gap(px(7.))
+                .gap(px(6.))
                 .flex_none()
-                .child(ui::chip(
+                .child(skin::led(semantic))
+                .child(mono_tag(
                     if entry.build {
                         "ACTION BUILD"
                     } else {
                         "ACTION · ASK"
                     },
-                    INK,
-                    accent,
+                    semantic,
                     cx,
                 ));
-            if entry.build {
-                header = header.child(
-                    div()
-                        .mono(cx)
-                        .text_size(px(9.5))
-                        .text_color(ui::color(LIME).opacity(if active_build { 0.9 } else { 0.74 }))
-                        .flex_none()
-                        .child(if active_build {
-                            GRAPH_BUILD_ACTIVE_LABEL
-                        } else {
-                            GRAPH_BUILD_HISTORICAL_LABEL
-                        }),
-                );
-            } else {
-                header = header.child(
-                    div()
-                        .mono(cx)
-                        .text_size(px(9.5))
-                        .text_color(ui::color(AQUA).opacity(0.85))
-                        .flex_none()
-                        .child("READ-ONLY WORKFLOW RUN"),
-                );
-            }
-            if !stamp.is_empty() {
-                header = header.child(
-                    div()
-                        .mono(cx)
-                        .text_size(px(9.5))
-                        .text_color(ui::color(MUTED))
-                        .flex_none()
-                        .child(stamp.clone()),
-                );
+            if let Some(stamp) = stamp {
+                header = header.child(stamp_text(stamp, cx));
             }
             header = header
                 .child(div().flex_1())
                 .child(toggle)
                 .child(self.copy_button(("copy", user_index), source, weak, cx));
 
-            col = col.child(header).child(
-                div()
-                    .pl(px(2.))
-                    .ui_font(cx)
-                    .text_size(px(13.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(ui::color(PAPER))
-                    .child(entry.summary.to_string()),
-            );
-
-            if entry.build && !active_build {
-                col = col.child(
-                    div()
-                        .pl(px(2.))
-                        .ui_font(cx)
-                        .text_size(px(11.))
-                        .line_height(px(16.))
-                        .text_color(ui::color(MUTED).opacity(0.95))
-                        .child(GRAPH_BUILD_HISTORICAL_NOTE),
-                );
-            }
-
-            if expanded {
-                col = col.child(
-                    div()
-                        .rounded(px(5.))
-                        .border_1()
-                        .border_color(ui::color_a(PAPER, 0.12))
-                        .bg(ui::color_a(DEEP, 0.72))
-                        .px(px(10.))
-                        .py(px(8.))
-                        .child(
-                            div()
-                                .mono(cx)
-                                .text_size(px(11.))
-                                .line_height(px(17.))
-                                .text_color(ui::color(PAPER).opacity(0.9))
-                                .child(if entry.task.trim().is_empty() {
-                                    "(empty action prompt)".to_string()
-                                } else {
-                                    entry.task.to_string()
-                                }),
-                        ),
-                );
-            }
-        } else if let Some((summary, brief)) = split_graph_build(text) {
-            let active_build = meta.in_flight;
-            let expanded = self.expanded.contains(&user_index);
-            let toggle = div()
-                .id(("brief-toggle", user_index))
-                .flex_none()
-                .h(px(20.))
-                .px(px(6.))
+            let mut card = div()
+                .w(action_card_width)
+                .min_w(px(0.))
                 .flex()
-                .items_center()
-                .gap(px(4.))
-                .rounded(px(3.))
+                .flex_col()
+                .gap(px(6.))
+                .rounded(px(d::RADIUS_MODAL))
                 .border_1()
-                .border_color(ui::color_a(LIME, 0.45))
-                .bg(ui::color_a(LIME, 0.10))
-                .text_color(ui::color(LIME))
-                .mono(cx)
-                .text_size(px(9.))
-                .font_weight(FontWeight::BOLD)
-                .cursor_pointer()
-                .hover(|style| style.bg(ui::color_a(LIME, 0.20)))
-                .on_click({
-                    let weak = weak.clone();
-                    move |_: &ClickEvent, _window: &mut Window, cx: &mut App| {
-                        let weak = weak.clone();
-                        let _ = weak.update(cx, |app, cx| app.toggle_brief(user_index, cx));
-                    }
-                })
-                .child(if expanded {
-                    "HIDE COMPILED BRIEF"
-                } else {
-                    "SHOW COMPILED BRIEF"
-                });
-
-            let mut header = div()
-                .flex()
-                .items_center()
-                .gap(px(7.))
-                .flex_none()
-                .child(ui::chip("GRAPH BUILD", INK, LIME, cx))
+                .border_color(token(USER_BUBBLE_BORDER))
+                .bg(token(d::USER_BUBBLE))
+                .px(px(14.))
+                .py(px(10.))
+                .child(header)
+                .child(state_tag(
+                    if entry.build {
+                        if active_build {
+                            GRAPH_BUILD_ACTIVE_LABEL
+                        } else {
+                            GRAPH_BUILD_HISTORICAL_LABEL
+                        }
+                    } else {
+                        "READ-ONLY WORKFLOW RUN"
+                    },
+                    if entry.build && active_build {
+                        d::WARNING
+                    } else {
+                        d::TERTIARY
+                    },
+                    cx,
+                ))
                 .child(
                     div()
-                        .mono(cx)
-                        .text_size(px(9.5))
-                        .text_color(ui::color(LIME).opacity(if active_build { 0.9 } else { 0.74 }))
-                        .flex_none()
-                        .child(if active_build {
-                            GRAPH_BUILD_ACTIVE_LABEL
-                        } else {
-                            GRAPH_BUILD_HISTORICAL_LABEL
-                        }),
+                        .w_full()
+                        .min_w(px(0.))
+                        .ui_font(cx)
+                        .text_size(px(13.))
+                        .line_height(px(20.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(token(d::TEXT))
+                        .child(entry.summary.to_string()),
                 );
-            if !stamp.is_empty() {
-                header = header.child(
+
+            if entry.build && !active_build {
+                card = card.child(
                     div()
-                        .mono(cx)
-                        .text_size(px(9.5))
-                        .text_color(ui::color(MUTED))
-                        .flex_none()
-                        .child(stamp.clone()),
+                        .w_full()
+                        .min_w(px(0.))
+                        .ui_font(cx)
+                        .whitespace_normal()
+                        .text_size(px(11.5))
+                        .line_height(px(17.))
+                        .text_color(token(d::SECONDARY))
+                        .child(GRAPH_BUILD_HISTORICAL_NOTE_COMPACT),
                 );
+            }
+
+            if expanded {
+                let prompt_text = if entry.task.trim().is_empty() {
+                    "(empty action prompt)".to_string()
+                } else {
+                    entry.task.to_string()
+                };
+                card = card.child(
+                    div()
+                        .id(("action-prompt-scroll", user_index))
+                        .w_full()
+                        .min_w(px(0.))
+                        .max_h(px(240.))
+                        .overflow_y_scroll()
+                        .rounded(px(d::RADIUS_NODE))
+                        .border_1()
+                        .border_color(token(d::LINE))
+                        .bg(token(d::SUNKEN))
+                        .px(px(12.))
+                        .py(px(10.))
+                        .child(
+                            div()
+                                .w_full()
+                                .min_w(px(0.))
+                                .mono(cx)
+                                .text_size(px(12.))
+                                .line_height(px(19.))
+                                .text_color(token(d::TEXT))
+                                .child(prompt_text),
+                        ),
+                );
+            }
+            return div()
+                .w_full()
+                .min_w(px(0.))
+                .flex()
+                .flex_col()
+                .items_end()
+                .child(card)
+                .into_any_element();
+        }
+
+        if let Some((summary, brief)) = split_graph_build(text) {
+            let active_build = meta.in_flight;
+            let expanded = self.expanded.contains(&user_index);
+            let toggle_label = if expanded {
+                "Hide compiled brief"
+            } else {
+                "Show compiled brief"
+            };
+            let toggle_icon = if expanded {
+                UiIcon::ChevronDown
+            } else {
+                UiIcon::ChevronRight
+            };
+            let toggle =
+                quiet_text_button(("brief-toggle", user_index), toggle_icon, toggle_label, cx)
+                    .on_click({
+                        let weak = weak.clone();
+                        move |_: &ClickEvent, _window: &mut Window, cx: &mut App| {
+                            let weak = weak.clone();
+                            let _ = weak.update(cx, |app, cx| app.toggle_brief(user_index, cx));
+                        }
+                    });
+
+            let mut header = div()
+                .w_full()
+                .min_w(px(0.))
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .flex_none()
+                .child(skin::led(d::WARNING))
+                .child(mono_tag("GRAPH BUILD", d::WARNING, cx));
+            if let Some(stamp) = stamp {
+                header = header.child(stamp_text(stamp, cx));
             }
             header = header
                 .child(div().flex_1())
                 .child(toggle)
                 .child(self.copy_button(("copy", user_index), source, weak, cx));
 
-            col = col.child(header).child(
-                div()
-                    .pl(px(2.))
-                    .ui_font(cx)
-                    .text_size(px(13.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(ui::color(PAPER))
-                    .child(summary.to_string()),
-            );
+            let mut card = div()
+                .w(action_card_width)
+                .min_w(px(0.))
+                .flex()
+                .flex_col()
+                .gap(px(6.))
+                .rounded(px(d::RADIUS_MODAL))
+                .border_1()
+                .border_color(token(USER_BUBBLE_BORDER))
+                .bg(token(d::USER_BUBBLE))
+                .px(px(14.))
+                .py(px(10.))
+                .child(header)
+                .child(state_tag(
+                    if active_build {
+                        GRAPH_BUILD_ACTIVE_LABEL
+                    } else {
+                        GRAPH_BUILD_HISTORICAL_LABEL
+                    },
+                    if active_build {
+                        d::WARNING
+                    } else {
+                        d::TERTIARY
+                    },
+                    cx,
+                ))
+                .child(
+                    div()
+                        .w_full()
+                        .min_w(px(0.))
+                        .ui_font(cx)
+                        .text_size(px(13.))
+                        .line_height(px(20.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(token(d::TEXT))
+                        .child(summary.to_string()),
+                );
 
             if !active_build {
-                col = col.child(
+                card = card.child(
                     div()
-                        .pl(px(2.))
+                        .w_full()
+                        .min_w(px(0.))
                         .ui_font(cx)
-                        .text_size(px(11.))
-                        .line_height(px(16.))
-                        .text_color(ui::color(MUTED).opacity(0.95))
-                        .child(GRAPH_BUILD_HISTORICAL_NOTE),
+                        .whitespace_normal()
+                        .text_size(px(11.5))
+                        .line_height(px(17.))
+                        .text_color(token(d::SECONDARY))
+                        .child(GRAPH_BUILD_HISTORICAL_NOTE_COMPACT),
                 );
             }
 
             if expanded {
-                col = col.child(
+                let brief_text = if brief.trim().is_empty() {
+                    "(empty brief)".to_string()
+                } else {
+                    brief.to_string()
+                };
+                card = card.child(
                     div()
-                        .rounded(px(5.))
+                        .id(("brief-prompt-scroll", user_index))
+                        .w_full()
+                        .min_w(px(0.))
+                        .max_h(px(240.))
+                        .overflow_y_scroll()
+                        .rounded(px(d::RADIUS_NODE))
                         .border_1()
-                        .border_color(ui::color_a(PAPER, 0.12))
-                        .bg(ui::color_a(DEEP, 0.72))
-                        .px(px(10.))
-                        .py(px(8.))
+                        .border_color(token(d::LINE))
+                        .bg(token(d::SUNKEN))
+                        .px(px(12.))
+                        .py(px(10.))
                         .child(
                             div()
+                                .w_full()
+                                .min_w(px(0.))
                                 .mono(cx)
-                                .text_size(px(11.))
-                                .line_height(px(17.))
-                                .text_color(ui::color(PAPER).opacity(0.9))
-                                .child(if brief.trim().is_empty() {
-                                    "(empty brief)".to_string()
-                                } else {
-                                    brief.to_string()
-                                }),
+                                .text_size(px(12.))
+                                .line_height(px(19.))
+                                .text_color(token(d::TEXT))
+                                .child(brief_text),
                         ),
                 );
             }
-        } else {
-            let mut header = div()
+            return div()
+                .w_full()
+                .min_w(px(0.))
                 .flex()
-                .items_center()
-                .gap(px(7.))
-                .flex_none()
-                .child(ui::chip("YOU", INK, AQUA, cx));
-            if !stamp.is_empty() {
-                header = header.child(
-                    div()
-                        .mono(cx)
-                        .text_size(px(9.5))
-                        .text_color(ui::color(MUTED))
-                        .child(stamp),
-                );
-            }
-            header = header.child(div().flex_1()).child(self.copy_button(
-                ("copy", user_index),
-                source,
-                weak,
-                cx,
-            ));
-            col = col.child(header).child(
-                div()
-                    .pl(px(2.))
-                    .ui_font(cx)
-                    .text_size(px(13.))
-                    .line_height(px(20.))
-                    .text_color(ui::color(PAPER))
-                    .child(text.to_string()),
-            );
+                .flex_col()
+                .items_end()
+                .child(card)
+                .into_any_element();
         }
-        col.into_any_element()
+
+        let mut header = div()
+            .w_full()
+            .min_w(px(0.))
+            .flex()
+            .items_center()
+            .justify_end()
+            .gap(px(4.))
+            .flex_none();
+        if let Some(stamp) = stamp {
+            header = header.child(stamp_text(stamp, cx));
+        }
+        header = header.child(self.copy_button(("copy", user_index), source, weak, cx));
+        div()
+            .w_full()
+            .min_w(px(0.))
+            .flex()
+            .flex_col()
+            .items_end()
+            .gap(px(2.))
+            .child(header)
+            .child(
+                div()
+                    .max_w(relative(layout.user_bubble_fraction))
+                    .min_w(px(0.))
+                    .rounded(px(d::RADIUS_MODAL))
+                    .border_1()
+                    .border_color(token(USER_BUBBLE_BORDER))
+                    .bg(token(d::USER_BUBBLE))
+                    .px(px(14.))
+                    .py(px(10.))
+                    .child(
+                        div()
+                            .ui_font(cx)
+                            .text_size(px(13.))
+                            .line_height(px(20.))
+                            .text_color(token(d::TEXT))
+                            .child(text.to_string()),
+                    ),
+            )
+            .into_any_element()
     }
 
     fn render_non_user_row(
         &self,
-        meta: &RowMeta,
-        text: &str,
-        markdown: Option<&ParsedEntry>,
-        index: usize,
+        row: TranscriptRow<'_>,
+        layout: ChatLayout,
         weak: &WeakEntity<Self>,
         cx: &App,
     ) -> AnyElement {
+        let TranscriptRow {
+            meta,
+            text,
+            markdown,
+            index,
+        } = row;
         match meta.kind {
             EntryKind::Assistant => {
                 let mut header = div()
+                    .w_full()
+                    .min_w(px(0.))
                     .flex()
                     .items_center()
-                    .gap(px(7.))
+                    .gap(px(6.))
                     .flex_none()
-                    .child(ui::chip("AERO", INK, VIOLET, cx));
-                if let Some(ms) = meta.timestamp_ms {
-                    header = header.child(
+                    .child(icon(UiIcon::Sparkles, 14., token(d::TERTIARY)))
+                    .child(
                         div()
-                            .mono(cx)
-                            .text_size(px(9.5))
-                            .text_color(ui::color(MUTED))
-                            .child(relative_time(ms)),
+                            .ui_font(cx)
+                            .text_size(px(11.5))
+                            .line_height(px(16.))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(token(d::TERTIARY))
+                            .child("aero"),
                     );
+                if let Some(ms) = meta.timestamp_ms {
+                    header = header.child(stamp_text(relative_time(ms), cx));
                 }
                 header = header.child(div().flex_1()).child(self.copy_button(
                     ("copy", index),
@@ -2397,102 +2876,132 @@ impl AeroApp {
                     cx,
                 ));
                 div()
+                    .w_full()
+                    .min_w(px(0.))
                     .flex()
                     .flex_col()
-                    .gap(px(5.))
+                    .gap(px(2.))
                     .child(header)
-                    .child(render_transcript_markdown(markdown, text, cx))
+                    .child(
+                        div()
+                            .w_full()
+                            .min_w(px(0.))
+                            .max_w(px(layout.prose_max_width))
+                            .child(render_transcript_markdown(markdown, text, index, cx)),
+                    )
                     .into_any_element()
             }
             EntryKind::Tool => {
-                let (label, color) = if meta.is_status {
-                    ("STATUS", MUTED)
+                let icon_kind = if meta.is_status {
+                    UiIcon::Info
                 } else {
-                    ("TOOL", LIME)
+                    UiIcon::Code
                 };
                 div()
+                    .w_full()
+                    .min_w(px(0.))
+                    .max_w(px(layout.prose_max_width))
                     .flex()
                     .items_start()
                     .gap(px(8.))
-                    .pl(px(8.))
-                    .py(px(2.))
-                    .border_l_2()
-                    .border_color(ui::color_a(color, 0.55))
-                    .child(
-                        div()
-                            .flex_none()
-                            .w(px(36.))
-                            .pt(px(2.))
-                            .mono(cx)
-                            .text_size(px(9.))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(ui::color(color))
-                            .child(label),
-                    )
+                    .py(px(1.))
+                    .child(div().flex_none().mt(px(2.)).child(icon(
+                        icon_kind,
+                        14.,
+                        token(d::TERTIARY),
+                    )))
                     .child(
                         div()
                             .flex_1()
                             .min_w(px(0.))
                             .mono(cx)
-                            .text_size(px(11.))
-                            .line_height(px(17.))
-                            .text_color(if meta.is_status {
-                                ui::color(MUTED)
+                            .text_size(px(11.5))
+                            .line_height(px(18.))
+                            .text_color(token(if meta.is_status {
+                                d::TERTIARY
                             } else {
-                                ui::color(PAPER).opacity(0.84)
-                            })
+                                d::SECONDARY
+                            }))
                             .when(meta.is_status, |this| this.italic())
                             .child(text.to_string()),
                     )
                     .into_any_element()
             }
             EntryKind::Error => div()
+                .w_full()
+                .min_w(px(0.))
+                .max_w(px(layout.prose_max_width))
                 .flex()
-                .flex_col()
-                .gap(px(5.))
-                .rounded(px(5.))
-                .border_1()
-                .border_color(ui::color_a(DANGER, 0.55))
-                .bg(ui::color_a(DANGER, 0.09))
-                .px(px(10.))
-                .py(px(8.))
+                .items_start()
+                .gap(px(8.))
+                .pl(px(10.))
+                .py(px(2.))
+                .border_l_2()
+                .border_color(token(d::DANGER))
+                .child(div().flex_none().mt(px(2.)).child(icon(
+                    UiIcon::Warning,
+                    14.,
+                    token(d::DANGER),
+                )))
                 .child(
                     div()
+                        .flex_1()
+                        .min_w(px(0.))
                         .flex()
-                        .items_center()
-                        .gap(px(7.))
-                        .child(ui::chip("ERROR", PAPER, 0xC24A42, cx))
-                        .child(div().flex_1())
-                        .child(self.copy_button(("copy", index), meta.source, weak, cx)),
-                )
-                .child(
-                    div()
-                        .ui_font(cx)
-                        .text_size(px(12.5))
-                        .line_height(px(19.))
-                        .text_color(ui::color(PAPER))
-                        .child(text.to_string()),
+                        .flex_col()
+                        .gap(px(2.))
+                        .child(
+                            div()
+                                .w_full()
+                                .flex()
+                                .items_center()
+                                .gap(px(6.))
+                                .child(
+                                    div()
+                                        .ui_font(cx)
+                                        .text_size(px(11.5))
+                                        .line_height(px(16.))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(token(d::DANGER))
+                                        .child("Error"),
+                                )
+                                .child(div().flex_1())
+                                .child(self.copy_button(("copy", index), meta.source, weak, cx)),
+                        )
+                        .child(
+                            div()
+                                .ui_font(cx)
+                                .text_size(px(12.5))
+                                .line_height(px(19.))
+                                .text_color(token(d::TEXT))
+                                .child(text.to_string()),
+                        ),
                 )
                 .into_any_element(),
             EntryKind::User => div().into_any_element(),
         }
     }
 
-    fn render_pending_indicator(&self, run: &ActiveRun, cx: &App) -> AnyElement {
+    fn render_pending_indicator(
+        &self,
+        run: &ActiveRun,
+        layout: ChatLayout,
+        cx: &App,
+    ) -> AnyElement {
         let mut dots: Vec<AnyElement> = Vec::new();
         for phase in 0..3usize {
             let offset = phase as f32 / 3.0;
             dots.push(
                 div()
                     .flex_none()
-                    .child(ui::dot(LIME, px(6.), true))
+                    .child(skin::led(d::ACCENT))
                     .with_animation(
                         ("pending-dot", phase),
                         Animation::new(std::time::Duration::from_millis(1050)).repeat(),
                         move |element, delta| {
                             let t = (delta + offset) % 1.0;
                             let pulse = (t * std::f32::consts::PI).sin().max(0.0);
-                            element.opacity(0.25 + 0.75 * pulse)
+                            element.opacity(0.55 + 0.45 * pulse)
                         },
                     )
                     .into_any_element(),
@@ -2509,43 +3018,49 @@ impl AeroApp {
         let activity = run.live_activity().to_string();
 
         div()
+            .w_full()
+            .min_w(px(0.))
+            .max_w(px(layout.prose_max_width))
             .flex()
             .items_center()
             .gap(px(8.))
-            .pb(px(6.))
+            .pb(px(4.))
             .child(div().flex().items_center().gap(px(3.)).children(dots))
             .child(
                 div()
-                    .mono(cx)
-                    .text_size(px(10.5))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(ui::color(LIME))
                     .flex_none()
+                    .ui_font(cx)
+                    .text_size(px(11.5))
+                    .line_height(px(16.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(token(d::TEXT))
                     .child(format!("{label} · {}s", run.elapsed_secs())),
             )
-            .child(ui::dot(MUTED, px(3.), false))
+            .child(skin::led(d::TERTIARY))
             .child(
                 div()
                     .flex_1()
                     .min_w(px(0.))
                     .truncate()
                     .mono(cx)
-                    .text_size(px(10.5))
-                    .text_color(ui::color(MUTED))
+                    .text_size(px(11.5))
+                    .line_height(px(18.))
+                    .text_color(token(d::SECONDARY))
                     .child(activity),
             )
             .child(
                 div()
                     .flex_none()
-                    .mono(cx)
-                    .text_size(px(9.5))
-                    .text_color(ui::color(MUTED).opacity(0.8))
+                    .ui_font(cx)
+                    .text_size(px(11.))
+                    .line_height(px(16.))
+                    .text_color(token(d::TERTIARY))
                     .child("Stop cancels safely"),
             )
             .into_any_element()
     }
 
-    fn render_composer(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_composer(&self, cx: &mut Context<Self>, layout: ChatLayout) -> impl IntoElement {
         let running = self.is_running();
         let has_workspace = self.workspace.is_some();
         let input_value = self.prompt_input.read(cx).value().to_string();
@@ -2587,52 +3102,280 @@ impl AeroApp {
             ""
         };
 
-        let status_line: AnyElement = if running {
+        let segment = |id: &'static str,
+                       seg_mode: ComposerMode,
+                       label: &'static str,
+                       dot_color: u32|
+         -> Stateful<Div> {
+            let active = mode == seg_mode;
+            let locked = running && !active;
+            let interactive = !running;
+            let mut el = div()
+                .id(id)
+                .flex_none()
+                .h(px(24.))
+                .px(px(8.))
+                .flex()
+                .items_center()
+                .gap(px(5.))
+                .rounded(px(d::RADIUS_CONTROL))
+                .border_1();
+            if active {
+                el = el
+                    .bg(token(d::SELECTED))
+                    .border_color(token(d::ACCENT_BORDER))
+                    .text_color(token(d::ACCENT_TEXT));
+            } else if locked {
+                // Locked mode: disabled ink, no hover, pointer, click or focus.
+                el = el
+                    .border_color(token_a(0x000000, 0.0))
+                    .bg(token_a(0x000000, 0.0))
+                    .text_color(token(d::DISABLED));
+            } else {
+                el = el
+                    .border_color(token_a(0x000000, 0.0))
+                    .bg(token_a(0x000000, 0.0))
+                    .text_color(token(d::SECONDARY))
+                    .hover(|style| style.bg(token(d::HOVER)).text_color(token(d::TEXT)));
+            }
+            if interactive {
+                // Native GPUI focusable button: mouse focus/click works and
+                // Enter/Space only activate this segment while it is focused.
+                el = el
+                    .focusable()
+                    .tab_stop(true)
+                    .cursor_pointer()
+                    .focus(|style| {
+                        style
+                            .border_color(token(d::FOCUS))
+                            .shadow(chat_focus_ring())
+                    })
+                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        this.set_composer_mode(seg_mode, window, cx);
+                    }));
+            }
+            el.child(skin::led(if active {
+                dot_color
+            } else if locked {
+                d::DISABLED
+            } else {
+                d::TERTIARY
+            }))
+            .child(
+                div()
+                    .ui_font(cx)
+                    .text_size(px(11.))
+                    .line_height(px(15.))
+                    .font_weight(if active {
+                        FontWeight::SEMIBOLD
+                    } else {
+                        FontWeight::MEDIUM
+                    })
+                    .child(label),
+            )
+        };
+
+        let ask = segment("mode-ask", ComposerMode::Ask, "Ask · read-only", d::ACCENT);
+        let build = segment(
+            "mode-build",
+            ComposerMode::Build,
+            "Build · workspace",
+            d::WARNING,
+        );
+
+        let helper: AnyElement = if mode == ComposerMode::Build {
+            // Build is a workspace-write mode: keep the full caution legible
+            // inside the composer at every width. Plain wrapped warning text
+            // (two 14px lines fit the 28px row) with no icon element.
+            let text = if running {
+                "Chat, workspace and model are locked until the run ends or you press Stop."
+            } else {
+                mode_hint
+            };
             div()
                 .flex()
                 .items_center()
-                .gap(px(6.))
-                .child(ui::dot(LIME, px(6.), true))
+                .w_full()
+                .min_w(px(0.))
                 .child(
                     div()
-                        .mono(cx)
-                        .text_size(px(10.5))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(ui::color(LIME))
-                        .child(format!(
-                            "{} is replying…",
-                            model_display_label(&self.model)
-                        )),
+                        .flex_1()
+                        .min_w(px(0.))
+                        .whitespace_normal()
+                        .ui_font(cx)
+                        .text_size(px(11.))
+                        .line_height(px(14.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(token(if running { d::SECONDARY } else { d::WARNING }))
+                        .child(text),
                 )
+                .into_any_element()
+        } else if running {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(5.))
+                .min_w(px(0.))
+                .child(icon(UiIcon::Lock, 12., token(d::TERTIARY)))
                 .child(
                     div()
-                        .mono(cx)
-                        .text_size(px(9.5))
-                        .text_color(ui::color(MUTED))
+                        .min_w(px(0.))
                         .truncate()
+                        .ui_font(cx)
+                        .text_size(px(11.))
+                        .line_height(px(16.))
+                        .text_color(token(d::SECONDARY))
                         .child("Chat, workspace and model are locked until the run ends or you press Stop."),
                 )
                 .into_any_element()
-        } else if !disabled_send.is_empty() {
+        } else {
+            div()
+                .flex()
+                .items_center()
+                .min_w(px(0.))
+                .child(
+                    div()
+                        .min_w(px(0.))
+                        .truncate()
+                        .ui_font(cx)
+                        .text_size(px(11.))
+                        .line_height(px(16.))
+                        .text_color(token(d::TERTIARY))
+                        .child(mode_hint),
+                )
+                .into_any_element()
+        };
+
+        let row1 = div()
+            .h(px(layout.composer_row1_h))
+            .flex_none()
+            .w_full()
+            .min_w(px(0.))
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .child(
+                div()
+                    .flex_none()
+                    .h(px(28.))
+                    .px(px(2.))
+                    .py(px(1.))
+                    .flex()
+                    .items_center()
+                    .gap(px(2.))
+                    .rounded(px(d::RADIUS_NODE))
+                    .bg(token(d::SUNKEN))
+                    .border_1()
+                    .border_color(token(d::LINE_SUBTLE))
+                    .child(ask)
+                    .child(build),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.))
+                    .flex()
+                    .items_center()
+                    .justify_end()
+                    .overflow_hidden()
+                    .child(helper),
+            );
+
+        let input_row = div()
+            .relative()
+            .w_full()
+            .min_w(px(0.))
+            .min_h(px(layout.composer_input_min_h))
+            .max_h(px(layout.composer_input_max_h))
+            .flex()
+            .flex_col()
+            // Draw our own placeholder behind the transparent input so it
+            // stays legible at rest and after programmatic clears.
+            .when(input_empty, |this| {
+                this.child(
+                    div()
+                        .absolute()
+                        .top(px(layout.composer_input_pad_y))
+                        .left(px(1.))
+                        .right(px(1.))
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .ui_font(cx)
+                        .text_size(px(13.5))
+                        .line_height(px(layout.composer_input_line_h))
+                        .text_color(token(d::PLACEHOLDER))
+                        .child(COMPOSER_PLACEHOLDER),
+                )
+            })
+            .child(
+                // The composer card owns the single outer frame and surface:
+                // the inner input is borderless/transparent so the placeholder
+                // behind it stays visible and no second focus ring appears.
+                ui::lcd_input(&self.prompt_input)
+                    .appearance(false)
+                    .focus_bordered(false)
+                    .w_full()
+                    .min_w(px(0.))
+                    .px(px(1.))
+                    .py(px(layout.composer_input_pad_y))
+                    .text_size(px(13.5))
+                    .line_height(px(layout.composer_input_line_h))
+                    .text_color(token(d::TEXT))
+                    .max_h(px(layout.composer_input_max_h)),
+            );
+
+        let hint_left: AnyElement = if running {
             div()
                 .flex()
                 .items_center()
                 .gap(px(6.))
-                .child(ui::dot(AMBER, px(6.), true))
+                .min_w(px(0.))
+                .child(skin::led(d::ACCENT))
                 .child(
                     div()
+                        .min_w(px(0.))
+                        .truncate()
                         .ui_font(cx)
                         .text_size(px(11.))
-                        .text_color(ui::color(AMBER))
-                        .child(disabled_send),
+                        .line_height(px(16.))
+                        .text_color(token(d::SECONDARY))
+                        .child(format!("{} is replying…", model_display_label(&self.model))),
                 )
                 .child(
                     div()
-                        .mono(cx)
-                        .text_size(px(9.5))
-                        .text_color(ui::color(MUTED))
+                        .flex_none()
+                        .size(px(3.))
+                        .rounded_full()
+                        .bg(token(d::TERTIARY)),
+                )
+                .child(
+                    div()
+                        .flex_none()
+                        .ui_font(cx)
+                        .text_size(px(11.))
+                        .line_height(px(16.))
+                        .text_color(token(d::TERTIARY))
+                        .child("Stop cancels safely"),
+                )
+                .into_any_element()
+        } else if !disabled_send.is_empty() {
+            let attention = !has_workspace || !model_ready;
+            let tint = if attention { d::WARNING } else { d::TERTIARY };
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .min_w(px(0.))
+                .child(skin::led(tint))
+                .child(
+                    div()
+                        .min_w(px(0.))
                         .truncate()
-                        .child(mode_hint),
+                        .ui_font(cx)
+                        .text_size(px(11.))
+                        .line_height(px(16.))
+                        .text_color(token(tint))
+                        .child(disabled_send),
                 )
                 .into_any_element()
         } else {
@@ -2640,121 +3383,148 @@ impl AeroApp {
                 .flex()
                 .items_center()
                 .gap(px(6.))
-                .child(ui::kbd(format!("{modifier}+Enter"), cx))
+                .min_w(px(0.))
+                .child(shortcut_kbd(&format!("{modifier}+Enter"), cx))
                 .child(
                     div()
-                        .ui_font(cx)
-                        .text_size(px(10.5))
-                        .text_color(ui::color(MUTED))
                         .flex_none()
+                        .ui_font(cx)
+                        .text_size(px(11.))
+                        .line_height(px(16.))
+                        .text_color(token(d::TERTIARY))
                         .child("send"),
                 )
-                .child(ui::dot(MUTED, px(3.), false))
                 .child(
                     div()
-                        .ui_font(cx)
-                        .text_size(px(10.5))
-                        .text_color(ui::color(MUTED))
                         .flex_none()
-                        .child("Enter = new line"),
+                        .size(px(3.))
+                        .rounded_full()
+                        .bg(token(d::TERTIARY)),
                 )
-                .child(ui::dot(MUTED, px(3.), false))
                 .child(
                     div()
-                        .flex_1()
-                        .min_w(px(0.))
-                        .truncate()
+                        .flex_none()
                         .ui_font(cx)
-                        .text_size(px(10.5))
-                        .text_color(ui::color(MUTED))
-                        .child(mode_hint),
+                        .text_size(px(11.))
+                        .line_height(px(16.))
+                        .text_color(token(d::TERTIARY))
+                        .child("Enter = new line"),
                 )
                 .into_any_element()
         };
 
-        let send_button = skin::button("chat-send", "Send ▸", Tone::Aqua)
-            .unavailable(!can_send)
-            .when(can_send, |this| {
-                this.on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+        let action_button: AnyElement = if running {
+            skin::button("chat-stop", "Stop", Tone::Destructive)
+                .focusable()
+                .tab_stop(true)
+                .focus(|style| {
+                    style
+                        .border_color(token(d::FOCUS))
+                        .shadow(chat_focus_ring())
+                })
+                .gap(px(6.))
+                .child(icon(UiIcon::Stop, 14., token(d::ON_DANGER)))
+                .on_click(cx.listener(|this, event: &ClickEvent, _window, cx| {
+                    if accepts_stop_click(event) {
+                        this.stop_run(cx);
+                    }
+                }))
+                .into_any_element()
+        } else if can_send {
+            skin::button("chat-send", "Send", Tone::Primary)
+                .focusable()
+                .tab_stop(true)
+                .focus(|style| {
+                    style
+                        .border_color(token(d::FOCUS))
+                        .shadow(chat_focus_ring())
+                })
+                .gap(px(6.))
+                .child(icon(UiIcon::ArrowRight, 14., token(d::ON_ACCENT)))
+                .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                     this.send_prompt(window, cx);
                 }))
-            });
+                .into_any_element()
+        } else {
+            // Disabled Send is inert markup: not focusable, no click/key handler.
+            div()
+                .flex_none()
+                .h(px(layout.composer_button_h))
+                .px(px(12.))
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .rounded(px(d::RADIUS_CONTROL))
+                .border_1()
+                .border_color(token(d::DISABLED_BORDER))
+                .bg(token(d::DISABLED_FILL))
+                .text_color(token(d::DISABLED))
+                .text_size(px(12.))
+                .line_height(px(16.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .whitespace_nowrap()
+                .child("Send")
+                .child(icon(UiIcon::ArrowRight, 14., token(d::DISABLED)))
+                .into_any_element()
+        };
 
-        let stop_button = skin::button("chat-stop", "■ Stop", Tone::Danger).on_click(cx.listener(
-            |this, event: &ClickEvent, _window, cx| {
-                if accepts_stop_click(event) {
-                    this.stop_run(cx);
-                }
-            },
-        ));
-
-        let input_frame = div()
+        let row3 = div()
+            .min_h(px(layout.composer_button_h))
+            .flex_none()
+            .w_full()
+            .min_w(px(0.))
             .flex()
-            .flex_col()
-            .px(px(10.))
-            .py(px(8.))
-            .gap(px(4.))
+            .items_center()
+            .gap(px(8.))
             .child(
                 div()
-                    .relative()
-                    .w_full()
+                    .flex_1()
                     .min_w(px(0.))
                     .flex()
-                    .flex_col()
-                    // Draw our own placeholder behind the transparent input so
-                    // it stays legible at rest and after programmatic clears.
-                    .when(input_empty, |this| {
-                        this.child(
-                            div()
-                                .absolute()
-                                .top(px(8.))
-                                .left(px(12.))
-                                .right(px(12.))
-                                .overflow_hidden()
-                                .whitespace_nowrap()
-                                .ui_font(cx)
-                                .text_size(px(14.))
-                                .line_height(px(17.5))
-                                .text_color(ui::color(MUTED))
-                                .child(COMPOSER_PLACEHOLDER),
-                        )
-                    })
-                    .child(ui::lcd_input(&self.prompt_input)),
+                    .items_center()
+                    .overflow_hidden()
+                    .child(hint_left),
             )
-            .when(focused, |this| {
-                this.border_color(ui::color_a(AQUA, 0.75))
-                    .shadow(vec![BoxShadow {
-                        color: ui::color_a(AQUA, 0.22),
-                        offset: point(px(0.), px(0.)),
-                        blur_radius: px(8.),
-                        spread_radius: px(0.),
-                    }])
-            });
+            .child(action_button);
 
-        skin::well()
-            .flex_none()
+        let elevation = BoxShadow {
+            color: token_a(0x000000, 0.28),
+            offset: point(px(0.), px(10.)),
+            blur_radius: px(28.),
+            spread_radius: px(0.),
+        };
+        // Single outer focus frame: the card border turns accent while the
+        // prompt is focused; the inner input draws no frame of its own.
+        let card_shadow = vec![elevation];
+
+        let card = div()
+            .w_full()
+            .max_w(px(layout.composer_width))
+            .min_w(px(0.))
             .flex()
             .flex_col()
-            .gap(px(7.))
-            .p(px(8.))
-            .child(
-                input_frame
-                    .rounded(px(5.))
-                    .border_1()
-                    .when(!focused, |this| this.border_color(ui::color_a(EDGE, 0.85)))
-                    .bg(ui::color(0x0A1B24))
-                    .text_color(ui::color(PAPER)),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .min_h(px(28.))
-                    .child(div().flex_1().min_w(px(0.)).child(status_line))
-                    .when(running, |this| this.child(stop_button))
-                    .child(send_button),
-            )
+            .gap(px(layout.composer_row_gap))
+            .px(px(layout.composer_pad_x))
+            .py(px(layout.composer_pad_y))
+            .rounded(px(d::RADIUS_MODAL))
+            .bg(token(d::OVERLAY))
+            .border_1()
+            .border_color(token(if focused { d::ACCENT_FILL } else { d::LINE }))
+            .shadow(card_shadow)
+            .child(row1)
+            .child(input_row)
+            .child(row3);
+
+        div()
+            .flex_none()
+            .w_full()
+            .flex()
+            .justify_center()
+            .bg(token(d::SHELL))
+            .px(px(layout.composer_side_pad))
+            .pt(px(layout.composer_top_gap))
+            .pb(px(layout.composer_bottom_pad))
+            .child(card)
     }
 
     // -- Transcript interactions -------------------------------------------
@@ -2765,8 +3535,16 @@ impl AeroApp {
     }
 
     pub(super) fn toggle_brief(&mut self, index: usize, cx: &mut Context<Self>) {
-        if !self.expanded.remove(&index) {
+        let now_expanded = if self.expanded.remove(&index) {
+            false
+        } else {
             self.expanded.insert(index);
+            true
+        };
+        if now_expanded {
+            // Compact viewports grow the row upward under bottom alignment;
+            // pin the opened row at the viewport top so its reveal is visible.
+            self.chat_render.scroll_transcript_to_item_top(index);
         }
         cx.notify();
     }
@@ -3940,7 +4718,7 @@ impl AeroApp {
             self.info("Close the action before editing workspace memory.", cx);
             return;
         }
-        self.workspace_menu_open = false;
+        self.close_workspace_menu_with_focus(window, cx);
         let Some(ws) = self.workspace.as_ref() else {
             self.info("Choose a workspace folder to edit its memory.", cx);
             return;
@@ -4230,8 +5008,7 @@ impl AeroApp {
         if self.modal.is_some() {
             return;
         }
-        self.workspace_menu_open = false;
-        cx.notify();
+        self.close_workspace_menu_with_focus(window, cx);
         let dialog =
             rfd::AsyncFileDialog::new().set_title("Choose a trusted workspace folder for aero");
         cx.spawn_in(window, async move |weak, cx| {
@@ -4278,7 +5055,7 @@ impl AeroApp {
         if self.modal.is_some() {
             return;
         }
-        self.workspace_menu_open = false;
+        self.close_workspace_menu_with_focus(window, cx);
         self.begin_open_workspace(path, window, cx);
     }
 
@@ -5133,17 +5910,27 @@ impl AeroApp {
                 .items_center()
                 .justify_center()
                 .occlude()
-                .bg(ui::color_a(DEEP, 0.38))
+                .bg(token_a(0x040608, 0.72))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
                 .child(
-                    skin::panel()
+                    div()
                         .px(px(18.))
                         .py(px(14.))
                         .flex()
                         .items_center()
                         .gap(px(10.))
-                        .child(skin::led(AQUA))
+                        .rounded(px(d::RADIUS_MODAL))
+                        .bg(token(d::OVERLAY))
+                        .border_1()
+                        .border_color(token(0x343B4A))
+                        .shadow(vec![BoxShadow {
+                            color: token_a(0x000000, 0.48),
+                            offset: point(px(0.), px(18.)),
+                            blur_radius: px(48.),
+                            spread_radius: px(0.),
+                        }])
+                        .child(skin::led(d::ACCENT))
                         .child(
                             div()
                                 .flex()
@@ -5154,14 +5941,14 @@ impl AeroApp {
                                         .ui_font(cx)
                                         .text_size(px(13.))
                                         .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(ui::color(INK))
+                                        .text_color(token(d::TEXT))
                                         .child(detail),
                                 )
                                 .child(
                                     div()
                                         .ui_font(cx)
                                         .text_size(px(11.))
-                                        .text_color(ui::color(MUTED))
+                                        .text_color(token(d::SECONDARY))
                                         .child("Writing the current graph safely on a background worker."),
                                 ),
                         ),
@@ -5425,7 +6212,7 @@ fn inline_text_runs(pieces: &[InlinePiece], cx: &App, base_weight: FontWeight) -
                 ui_family.clone()
             });
             run_font.weight = if piece.style.bold {
-                FontWeight::BOLD
+                FontWeight::SEMIBOLD
             } else if piece.style.code {
                 FontWeight::MEDIUM
             } else {
@@ -5440,15 +6227,15 @@ fn inline_text_runs(pieces: &[InlinePiece], cx: &App, base_weight: FontWeight) -
                 len: piece.text.len(),
                 font: run_font,
                 color: if piece.style.code {
-                    ui::mix(AQUA, PAPER, 0.45)
+                    token(d::ACCENT_TEXT)
                 } else {
-                    ui::color(PAPER)
+                    token(d::TEXT)
                 },
-                background_color: piece.style.code.then(|| ui::color_a(AQUA, 0.14)),
+                background_color: piece.style.code.then(|| token(INLINE_CODE_BG)),
                 underline: None,
                 strikethrough: piece.style.strike.then(|| StrikethroughStyle {
                     thickness: px(1.),
-                    color: Some(ui::color(MUTED)),
+                    color: Some(token(d::TERTIARY)),
                 }),
             }
         })
@@ -5516,48 +6303,50 @@ fn parse_entry_for_display(text: &str) -> ParsedEntry {
     }
 }
 
-fn render_transcript_markdown(parsed: Option<&ParsedEntry>, text: &str, cx: &App) -> AnyElement {
+fn render_transcript_markdown(
+    parsed: Option<&ParsedEntry>,
+    text: &str,
+    row_index: usize,
+    cx: &App,
+) -> AnyElement {
     if let Some(parsed) = parsed {
-        return render_parsed_markdown(parsed, cx);
+        return render_parsed_markdown(parsed, row_index, cx);
     }
     div()
         .w_full()
         .min_w(px(0.))
-        .pl(px(2.))
         .flex()
         .flex_col()
-        .gap(px(7.))
+        .gap(px(10.))
         .child(
             div()
+                .w_full()
+                .min_w(px(0.))
                 .ui_font(cx)
-                .text_size(px(13.))
-                .line_height(px(20.))
-                .text_color(ui::color(PAPER))
+                .text_size(px(13.5))
+                .line_height(px(21.))
+                .text_color(token(d::TEXT))
                 .child(text.to_string()),
         )
         .into_any_element()
 }
 
-fn render_parsed_markdown(entry: &ParsedEntry, cx: &App) -> AnyElement {
-    let mut col = div()
-        .w_full()
-        .min_w(px(0.))
-        .pl(px(2.))
-        .flex()
-        .flex_col()
-        .gap(px(7.));
+fn render_parsed_markdown(entry: &ParsedEntry, row_index: usize, cx: &App) -> AnyElement {
+    let mut col = div().w_full().min_w(px(0.)).flex().flex_col().gap(px(10.));
     if entry.blocks.is_empty() {
         col = col.child(
             div()
+                .w_full()
+                .min_w(px(0.))
                 .ui_font(cx)
-                .text_size(px(13.))
-                .line_height(px(20.))
-                .text_color(ui::color(PAPER))
+                .text_size(px(13.5))
+                .line_height(px(21.))
+                .text_color(token(d::TEXT))
                 .child(entry.raw_fallback.clone().unwrap_or_default()),
         );
         return col.into_any_element();
     }
-    for block in &entry.blocks {
+    for (block_index, block) in entry.blocks.iter().enumerate() {
         match block {
             ParsedBlockView::Text { display, pieces } => {
                 let runs = inline_text_runs(pieces, cx, FontWeight::NORMAL);
@@ -5566,9 +6355,9 @@ fn render_parsed_markdown(entry: &ParsedEntry, cx: &App) -> AnyElement {
                         .w_full()
                         .min_w(px(0.))
                         .ui_font(cx)
-                        .text_size(px(13.))
-                        .line_height(px(20.))
-                        .text_color(ui::color(PAPER))
+                        .text_size(px(13.5))
+                        .line_height(px(21.))
+                        .text_color(token(d::TEXT))
                         .child(StyledText::new(display.clone()).with_runs(runs)),
                 );
             }
@@ -5577,9 +6366,12 @@ fn render_parsed_markdown(entry: &ParsedEntry, cx: &App) -> AnyElement {
                 display,
                 pieces,
             } => {
-                let runs = inline_text_runs(pieces, cx, FontWeight::BOLD);
-                let size = if *level <= 1 { px(15.) } else { px(14.) };
-                let line_height = if *level <= 1 { px(22.) } else { px(20.) };
+                let runs = inline_text_runs(pieces, cx, FontWeight::SEMIBOLD);
+                let (size, line_height) = if *level <= 1 {
+                    (px(16.), px(24.))
+                } else {
+                    (px(14.5), px(22.))
+                };
                 col = col.child(
                     div()
                         .w_full()
@@ -5587,7 +6379,8 @@ fn render_parsed_markdown(entry: &ParsedEntry, cx: &App) -> AnyElement {
                         .ui_font(cx)
                         .text_size(size)
                         .line_height(line_height)
-                        .text_color(ui::color(PAPER))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(token(d::TEXT))
                         .child(StyledText::new(display.clone()).with_runs(runs)),
                 );
             }
@@ -5596,21 +6389,30 @@ fn render_parsed_markdown(entry: &ParsedEntry, cx: &App) -> AnyElement {
                     div()
                         .w_full()
                         .min_w(px(0.))
-                        .rounded(px(5.))
+                        .rounded(px(d::RADIUS_NODE))
                         .border_1()
-                        .border_color(ui::color_a(PAPER, 0.12))
-                        .bg(ui::color_a(DEEP, 0.72))
-                        .px(px(10.))
-                        .py(px(8.))
+                        .border_color(token(d::LINE))
+                        .bg(token(d::SUNKEN))
+                        .overflow_hidden()
                         .child(
                             div()
+                                .id(SharedString::from(format!(
+                                    "chat-code-{row_index}-{block_index}"
+                                )))
                                 .w_full()
                                 .min_w(px(0.))
-                                .mono(cx)
-                                .text_size(px(12.))
-                                .line_height(px(18.))
-                                .text_color(ui::color(PAPER).opacity(0.92))
-                                .child(joined.clone()),
+                                .overflow_x_scroll()
+                                .px(px(12.))
+                                .py(px(10.))
+                                .child(
+                                    div()
+                                        .whitespace_nowrap()
+                                        .mono(cx)
+                                        .text_size(px(12.))
+                                        .line_height(px(19.))
+                                        .text_color(token(d::TEXT))
+                                        .child(joined.clone()),
+                                ),
                         ),
                 );
             }
@@ -6240,6 +7042,19 @@ mod render_cache_tests {
     };
     use gpui::{ListOffset, px};
     use std::time::Instant;
+
+    #[test]
+    fn expanding_a_row_scrolls_to_its_top_without_breaking_anchor_bounds() {
+        let state = ChatRenderState::new();
+        state.transcript_list.reset(5);
+        state.scroll_transcript_to_item_top(2);
+        let top = state.transcript_list.logical_scroll_top();
+        assert_eq!(top.item_ix, 2);
+        assert_eq!(top.offset_in_item, px(0.));
+        // Out-of-range expansion requests are ignored.
+        state.scroll_transcript_to_item_top(99);
+        assert_eq!(state.transcript_list.logical_scroll_top().item_ix, 2);
+    }
 
     fn synthetic_workspace(entry_count: usize) -> WorkspaceState {
         let id = ConversationId::new();
@@ -7136,5 +7951,213 @@ mod workspace_transition_tests {
                 .expect("remove exact v2")
         );
         assert!(!draft_path.exists());
+    }
+}
+
+#[cfg(test)]
+mod chat_layout_tests {
+    use super::{
+        ChatLayout, PROSE_MEASURE_MAX, READING_COLUMN_MAX, TURN_GAP, chat_layout,
+        sidebar_meta_text_width, sidebar_row_text_width, toolbar_text_budgets,
+    };
+    use aero::design as d;
+
+    fn assert_close(actual: f32, expected: f32, label: &str) {
+        assert!(
+            (actual - expected).abs() < 0.01,
+            "{label}: expected {expected}, got {actual}"
+        );
+    }
+
+    #[test]
+    fn wide_1320x860_matches_the_chat_geometry_table() {
+        let layout = chat_layout(1320., 860.);
+        assert!(!layout.compact);
+        assert_close(layout.gutter_x, 16., "gutter x");
+        assert_close(layout.gutter_top, 12., "gutter top");
+        assert_close(layout.gutter_bottom, 8., "gutter bottom");
+        assert_close(layout.sidebar_width, 228., "sidebar width");
+        assert_close(layout.gap, 12., "sidebar gap");
+        assert_close(layout.column_width, 1048., "column width");
+        assert_close(layout.main_height, 758., "main height");
+        assert_close(layout.column_height, 738., "column height");
+
+        // 760px reading column centered: 20px transcript sides, 680px prose.
+        assert_close(layout.content_box_max, 760., "content box");
+        assert_close(layout.transcript_pad_x, 20., "transcript pad x");
+        assert_close(layout.transcript_top, 20., "transcript top");
+        assert_close(layout.transcript_bottom, 16., "transcript bottom");
+        assert_close(layout.content_inner_width, 720., "content inner width");
+        assert_close(layout.prose_max_width, PROSE_MEASURE_MAX, "prose measure");
+        assert!((680.0..=700.0).contains(&layout.prose_max_width));
+        assert_close(layout.toolbar_height, 44., "toolbar height");
+        assert_close(layout.toolbar_inner_width, 720., "toolbar inner width");
+
+        // Centered 760px composer with 12px sides, 8px padding, ~130px card.
+        assert_close(layout.composer_width, READING_COLUMN_MAX, "composer width");
+        assert_close(layout.composer_side_pad, 20., "composer side pad");
+        assert_close(layout.composer_pad_x, 12., "composer pad x");
+        assert_close(layout.composer_pad_y, 8., "composer pad y");
+        assert_close(layout.composer_inner_width, 736., "composer inner width");
+        assert_close(layout.composer_row1_h, 28., "composer row 1");
+        assert_close(layout.composer_input_min_h, 44., "composer input min");
+        assert_close(layout.composer_input_max_h, 144., "composer input max");
+        assert_close(layout.composer_button_h, 32., "composer button");
+        assert_close(layout.composer_card_height, 132., "composer card height");
+        assert_close(layout.composer_bottom_pad, 16., "composer bottom pad");
+        assert_close(layout.composer_block_height, 156., "composer block");
+        assert_close(layout.transcript_height, 538., "transcript height");
+        assert!(layout.transcript_height > 0.);
+        assert_close(layout.user_bubble_fraction, 0.78, "user bubble fraction");
+        assert_close(layout.action_card_fraction, 0.82, "action card fraction");
+        assert_close(layout.sidebar_text_width, 152., "sidebar text width");
+        assert_close(
+            layout.sidebar_text_width,
+            sidebar_row_text_width(228.),
+            "derived elision",
+        );
+        assert_close(
+            layout.sidebar_meta_text_width,
+            141.,
+            "sidebar meta width excludes LED + gap",
+        );
+        assert_close(
+            layout.sidebar_meta_text_width,
+            sidebar_meta_text_width(228.),
+            "derived meta elision",
+        );
+        assert!(layout.sidebar_text_width > 126.0);
+        assert_close(TURN_GAP, 26., "turn gap");
+    }
+
+    #[test]
+    fn compact_980x660_matches_the_chat_geometry_table() {
+        let layout = chat_layout(980., 660.);
+        assert!(layout.compact);
+        assert_close(layout.gutter_x, 12., "gutter x");
+        assert_close(layout.gutter_top, 10., "gutter top");
+        assert_close(layout.gutter_bottom, 8., "gutter bottom");
+        assert_close(layout.sidebar_width, 204., "sidebar width");
+        assert_close(layout.gap, 10., "sidebar gap");
+        assert_close(layout.column_width, 742., "column width");
+        assert_close(layout.main_height, 558., "main height");
+        assert_close(layout.column_height, 540., "column height");
+
+        // 742px column with 14px compact sides -> 714px content, 680px prose.
+        assert_close(layout.content_box_max, 742., "content box");
+        assert_close(layout.transcript_pad_x, 14., "transcript pad x");
+        assert_close(layout.content_inner_width, 714., "content inner width");
+        assert_close(layout.prose_max_width, PROSE_MEASURE_MAX, "prose measure");
+
+        assert_close(layout.composer_width, 714., "composer width");
+        assert_close(layout.composer_side_pad, 14., "composer side pad");
+        assert_close(layout.composer_inner_width, 690., "composer inner width");
+        assert_close(layout.composer_input_min_h, 40., "composer input min");
+        assert_close(layout.composer_card_height, 128., "composer card height");
+        assert_close(layout.composer_bottom_pad, 12., "composer bottom pad");
+        assert_close(layout.composer_block_height, 148., "composer block");
+        assert_close(layout.transcript_height, 348., "transcript height");
+        assert!(layout.transcript_height > 0.);
+        assert_close(layout.user_bubble_fraction, 0.86, "user bubble fraction");
+        assert_close(layout.action_card_fraction, 0.9, "action card fraction");
+        assert_close(layout.sidebar_text_width, 128., "sidebar text width");
+        assert_close(
+            layout.sidebar_text_width,
+            sidebar_row_text_width(204.),
+            "derived elision",
+        );
+        assert_close(
+            layout.sidebar_meta_text_width,
+            117.,
+            "compact meta width excludes LED + gap",
+        );
+    }
+
+    #[test]
+    fn toolbar_budgets_account_for_badge_gaps_and_meta() {
+        // 1320px: 720px inner width, 97px build badge (LED+gap+tag),
+        // two 8px gaps, 185px natural meta.
+        let (title, meta) = toolbar_text_budgets(720., Some(97.), 185.);
+        assert_close(title, 422., "wide title budget");
+        assert_close(meta, 185., "wide meta budget");
+        assert!(title + meta + 97. + 2. * 8. <= 720. + 0.01);
+
+        // Compact 980px with shortened meta and a long title.
+        let (title, meta) = toolbar_text_budgets(714., Some(97.), 190.);
+        assert_close(title, 411., "compact title budget");
+        assert_close(meta, 190., "compact meta budget");
+        assert!(title + meta + 97. + 2. * 8. <= 714. + 0.01);
+
+        // Very long metadata is capped so the title keeps its minimum and the
+        // elided pieces still fit the inner width.
+        let (title, meta) = toolbar_text_budgets(600., Some(97.), 600.);
+        assert_close(title, 120., "minimum title budget");
+        assert!(meta <= 600. - 97. - 16. - 120. + 0.01);
+        assert!(title + meta + 97. + 16. <= 600. + 0.01);
+
+        // No badge: only one gap is reserved.
+        let (title, meta) = toolbar_text_budgets(400., None, 150.);
+        assert_close(meta, 150., "no-badge meta budget");
+        assert_close(title, 242., "no-badge title budget");
+    }
+
+    #[test]
+    fn history_card_caution_stays_short_and_honest() {
+        let note = super::GRAPH_BUILD_HISTORICAL_NOTE_COMPACT;
+        assert!(note.contains("already ran"));
+        assert!(note.contains("only to new messages"));
+        assert!(note.len() < super::GRAPH_BUILD_HISTORICAL_NOTE.len());
+        assert!(note.chars().count() <= 86);
+    }
+
+    #[test]
+    fn build_caution_and_transcript_fit_at_980x624_short_client() {
+        let layout = chat_layout(980., 624.);
+        assert!(layout.compact);
+        assert_close(layout.composer_width, 714., "composer width unchanged");
+        assert_close(layout.main_height, 522., "short main height");
+        assert_close(layout.column_height, 504., "short column height");
+        assert_close(layout.transcript_height, 312., "short transcript height");
+        assert!(layout.transcript_height > 200.);
+        // Composer helper gets row 1 minus the segmented control and gap.
+        assert_close(layout.composer_helper_width, 450., "helper width");
+        assert!(
+            layout.composer_helper_width >= 420.,
+            "Build mode caution must stay visible at 980px"
+        );
+        // Conservative 11px estimate for the Build caution sentence.
+        let caution = super::ComposerMode::Build.hint();
+        let estimated = caution.chars().count() as f32 * 5.5;
+        assert!(
+            estimated <= layout.composer_helper_width,
+            "Build caution needs ~{estimated}px but helper has {}px",
+            layout.composer_helper_width
+        );
+        assert_eq!(caution.chars().count(), 79);
+    }
+
+    #[test]
+    fn compact_breakpoint_switches_at_1120_and_reading_column_stays_centered() {
+        let just_wide = chat_layout(d::COMPACT_WIDTH, 860.);
+        let just_compact = chat_layout(d::COMPACT_WIDTH - 0.1, 860.);
+        assert!(!just_wide.compact);
+        assert!(just_compact.compact);
+        // Both sides of the breakpoint keep the 760px composer and prose.
+        assert_close(just_wide.composer_width, 760., "wide composer");
+        assert_close(just_compact.composer_width, 760., "compact composer");
+        assert_close(just_wide.prose_max_width, 680., "wide prose");
+        assert_close(just_compact.prose_max_width, 680., "compact prose");
+
+        // Narrower than the reading column: everything shrinks by the gutter.
+        let narrow = chat_layout(760., 600.);
+        assert!(narrow.compact);
+        assert!(narrow.column_width > 0.);
+        assert!(narrow.prose_max_width <= narrow.content_inner_width);
+        assert!(narrow.composer_width <= narrow.column_width);
+        assert!(narrow.transcript_height > 0.);
+        // The 2px iris bar, 2px gap and 28px delete hit target never overlap text.
+        assert!(sidebar_row_text_width(204.) > 120.);
+        assert!(sidebar_row_text_width(100.) >= 0.);
+        let _: ChatLayout = narrow;
     }
 }

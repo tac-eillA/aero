@@ -3,6 +3,7 @@ use std::io::Cursor;
 use image::{ImageFormat, RgbaImage};
 
 use super::*;
+use crate::design as d;
 use crate::gesture::Region;
 use crate::graph::{Graph, InkPoint, NodeKind, Stroke};
 
@@ -66,8 +67,28 @@ fn is_magenta(c: [u8; 4]) -> bool {
     c[0] > 170 && c[2] > 170 && c[1] < 110
 }
 
-fn is_wire_aqua(c: [u8; 4]) -> bool {
-    c[2] > 130 && c[1] > 100 && c[0] < 120 && c[2] > c[0].saturating_add(40)
+fn is_function_wire(c: [u8; 4]) -> bool {
+    // Iris kind wire at rest strength over the graphite ground.
+    c[2] > 135 && c[2] > c[0].saturating_add(35) && c[0] > 80 && c[1] > 70 && c[1] < c[2]
+}
+
+fn is_system_wire(c: [u8; 4]) -> bool {
+    // Jade kind wire at rest strength over the graphite ground.
+    c[1] > 120 && c[1] > c[0].saturating_add(35) && c[2] > c[0].saturating_add(20) && c[0] < 130
+}
+
+fn is_note_wire(c: [u8; 4]) -> bool {
+    // Sand kind wire at rest strength over the graphite ground.
+    c[0] > 115 && c[0] > c[1].saturating_add(12) && c[1] > c[2].saturating_add(20) && c[2] > 60
+}
+
+fn rgb(hex: u32) -> [u8; 4] {
+    [
+        ((hex >> 16) & 0xFF) as u8,
+        ((hex >> 8) & 0xFF) as u8,
+        (hex & 0xFF) as u8,
+        255,
+    ]
 }
 
 #[test]
@@ -94,7 +115,7 @@ fn rejects_empty_invalid_and_oversize_regions() {
 }
 
 #[test]
-fn sparse_region_is_a_valid_opaque_png_with_petrol_ground_and_grid() {
+fn sparse_region_is_a_valid_opaque_png_with_graphite_ground_and_grid() {
     let graph = Graph::new();
     // 100 x 60 graph units -> 200 x 120 px at the fixed 2x capture scale.
     let png = render_region(&graph, region(-50.0, -30.0, 50.0, 30.0)).expect("render sparse");
@@ -104,22 +125,26 @@ fn sparse_region_is_a_valid_opaque_png_with_petrol_ground_and_grid() {
         img.pixels().all(|p| p.0[3] == 255),
         "capture must be fully opaque"
     );
-    // Corners are deep petrol, with the top lighter than the bottom.
+    // Corners are the same calm flat graphite ground (#0C0E13): no gradient,
+    // sheen, vignette or petrol cast.
     let top = pixel(&img, 2, 2);
     let bottom = pixel(&img, 2, 118);
-    assert!(top[2] > top[1] && top[1] > top[0], "top is petrol: {top:?}");
+    let ground = rgb(d::GRAPH);
+    for (name, sample) in [("top", top), ("bottom", bottom)] {
+        for (ch, &expected) in ground[..3].iter().enumerate() {
+            assert!(
+                (sample[ch] as i32 - expected as i32).abs() <= 1,
+                "{name} corner {sample:?} is not flat graphite ground {ground:?}"
+            );
+        }
+    }
     assert!(
-        bottom[2] > bottom[1] && bottom[1] > bottom[0],
-        "bottom is petrol: {bottom:?}"
+        top[2] > top[1] && top[1] > top[0],
+        "graphite ground keeps a cool cast: {top:?}"
     );
     assert!(
-        u16::from(top[0]) + u16::from(top[1]) + u16::from(top[2])
-            > u16::from(bottom[0]) + u16::from(bottom[1]) + u16::from(bottom[2]),
-        "top should be lighter than bottom: {top:?} vs {bottom:?}"
-    );
-    assert!(
-        top[0] < 60 && top[1] < 90 && top[2] < 120,
-        "deep background: {top:?}"
+        top[0] < 30 && top[1] < 30 && top[2] < 40,
+        "ground stays dark: {top:?}"
     );
     // World origin is a major grid dot centred at pixel (100, 60).
     let dot = pixel(&img, 100, 60);
@@ -128,10 +153,69 @@ fn sparse_region_is_a_valid_opaque_png_with_petrol_ground_and_grid() {
         u16::from(dot[1]) + u16::from(dot[2]) > u16::from(near[1]) + u16::from(near[2]) + 10,
         "major grid dot should be brighter than ground: {dot:?} vs {near:?}"
     );
+    // Non-dominating: even the major dot stays subtle against the ground.
+    assert!(
+        dot[0] < 100 && dot[1] < 105 && dot[2] < 115,
+        "major grid dot must stay quiet: {dot:?}"
+    );
+    assert!(
+        d::contrast_ratio(d::alpha_over(d::TERTIARY, d::GRAPH, 0.46), d::GRAPH) < 3.0,
+        "decorative grid dots stay below 3:1"
+    );
     // A tiny positive selection still yields a valid 1x1 PNG.
     let tiny = render_region(&graph, region(0.0, 0.0, 0.0001, 0.0001)).expect("tiny");
     let tiny_img = decode(&tiny);
     assert_eq!(tiny_img.dimensions(), (1, 1));
+}
+
+#[test]
+fn grid_tiers_are_fine_ordered_and_subtle_over_graphite() {
+    // 120 x 120 world units -> 240 x 240 px at 2x. World origin is the major
+    // tier, (52, 52) is mid, (26, 26) is minor, (10, 10) is bare ground.
+    let img = decode(&render_region(&Graph::new(), region(-60.0, -60.0, 60.0, 60.0)).unwrap());
+    assert_eq!(img.dimensions(), (240, 240));
+    let at_world =
+        |wx: f32, wy: f32| pixel(&img, ((wx + 60.0) * 2.0) as u32, ((wy + 60.0) * 2.0) as u32);
+    let ground = at_world(10.0, 10.0);
+    let minor = at_world(26.0, 26.0);
+    let mid = at_world(52.0, 52.0);
+    let major = at_world(0.0, 0.0);
+    let expected = |alpha: f32| {
+        let hex = d::alpha_over(d::TERTIARY, d::GRAPH, alpha);
+        [
+            ((hex >> 16) & 0xFF) as i32,
+            ((hex >> 8) & 0xFF) as i32,
+            (hex & 0xFF) as i32,
+        ]
+    };
+    for (name, sample, alpha) in [
+        ("minor", minor, 0.18_f32),
+        ("mid", mid, 0.30),
+        ("major", major, 0.46),
+    ] {
+        let exp = expected(alpha);
+        for ch in 0..3 {
+            assert!(
+                (sample[ch] as i32 - exp[ch]).abs() <= 5,
+                "{name} dot {sample:?} should match tertiary at {alpha} over graphite {exp:?}"
+            );
+        }
+        assert!(
+            d::contrast_ratio(d::alpha_over(d::TERTIARY, d::GRAPH, alpha), d::GRAPH) < 3.0,
+            "{name} dot must stay below 3:1"
+        );
+    }
+    assert_eq!(ground, rgb(d::GRAPH), "bare ground is flat #0C0E13");
+    let sum = |c: [u8; 4]| u16::from(c[0]) + u16::from(c[1]) + u16::from(c[2]);
+    assert!(sum(ground) < sum(minor), "minor dot visible above ground");
+    assert!(
+        sum(minor) < sum(mid),
+        "mid tier above minor: {minor:?} vs {mid:?}"
+    );
+    assert!(
+        sum(mid) < sum(major),
+        "major tier above mid: {mid:?} vs {major:?}"
+    );
 }
 
 #[test]
@@ -346,17 +430,26 @@ fn wire_entering_and_exiting_selection_is_clipped_and_placed_at_graph_position()
     assert_eq!(img.dimensions(), (180, 104));
     let wire_y = ((66.08_f64 - 40.0) * 2.0).round() as u32;
     assert!(
-        is_wire_aqua(pixel(&img, 0, wire_y)),
+        is_function_wire(pixel(&img, 0, wire_y)),
         "wire enters left edge at graph y"
     );
     assert!(
-        is_wire_aqua(pixel(&img, 179, wire_y)),
+        is_function_wire(pixel(&img, 179, wire_y)),
         "wire exits right edge at graph y"
     );
     assert!(
-        is_wire_aqua(pixel(&img, 90, wire_y)),
+        is_function_wire(pixel(&img, 90, wire_y)),
         "wire visible mid-selection"
     );
+    // Rest wires are the source kind colour at 72% over the graphite ground.
+    let sample = pixel(&img, 30, wire_y);
+    let expected = rgb(d::alpha_over(d::FUNCTION, d::GRAPH, 0.72));
+    for ch in 0..3 {
+        assert!(
+            (sample[ch] as i32 - expected[ch] as i32).abs() <= 6,
+            "function wire body {sample:?} should match 72% kind colour over graphite {expected:?}"
+        );
+    }
     // Outside the wire band the selected area is clean background/grid: no node
     // card pixels from the off-selection cards.
     let plain = render_region(&Graph::new(), region(-10.0, 40.0, 80.0, 92.0)).unwrap();
@@ -408,10 +501,10 @@ fn node_card_thumbnail_and_adjacent_outside_content() {
         count_matching(&img, is_magenta) > 2_000,
         "thumbnail area drawn"
     );
-    // Card header accent and badge pixels exist.
+    // Iris Function marker pixels (kind strip, badge letter, port rings) exist.
     assert!(
-        img.pixels()
-            .any(|p| p.0[1] > 120 && p.0[2] > 150 && p.0[0] < 120)
+        count_matching(&img, |c| c == rgb(d::FUNCTION)) > 50,
+        "Function accent marker pixels are drawn"
     );
     // No text/path metadata leaks into PNG bytes.
     for needle in [
@@ -515,24 +608,49 @@ fn card_renders_all_kinds_and_empty_placeholder_text() {
     let png = render_region(&graph, region(0.0, 0.0, 780.0, 150.0)).unwrap();
     let img = decode(&png);
     assert_eq!(img.dimensions(), (1560, 300));
-    // Header gradients differ per kind: sample clear header areas away from
-    // the badge, label and any pill (world y=30 for cards starting at y=10).
-    let sample_header = |x_world: f32| pixel(&img, (x_world * 2.0) as u32, 60);
-    let function_header = sample_header(210.0);
-    let system_header = sample_header(470.0);
-    let note_header = sample_header(730.0);
-    assert!(
-        system_header[1] > system_header[2],
-        "system header is lime-tinted: {system_header:?}"
-    );
-    assert!(
-        note_header[2] > note_header[1] && note_header[0] > 40,
-        "note header is violet-tinted: {note_header:?}"
-    );
-    assert!(
-        function_header[2] > function_header[0] && function_header[1] > 60,
-        "function header is aqua-tinted: {function_header:?}"
-    );
+    // Cards at world x = 10, 270, 530 -> capture x0 = 20, 540, 1060.
+    // Every header is the same flat neutral #161A23 surface (no coloured,
+    // glossy or gradient header blocks), sampled away from badge/label/tag.
+    for world_x in [10.0_f32, 270.0, 530.0] {
+        let header_px = ((world_x + 200.0) * 2.0) as u32;
+        assert_eq!(
+            pixel(&img, header_px, 60),
+            rgb(d::NODE),
+            "header of card at x={world_x} is flat node surface"
+        );
+        assert_eq!(
+            pixel(&img, header_px, 100),
+            rgb(d::NODE),
+            "card body of card at x={world_x} is flat node surface"
+        );
+    }
+    // Each card carries its own kind: a 3px left accent strip and a soft
+    // F/S/N badge (sampled above the letter inside the badge's soft fill).
+    for (world_x, accent, soft) in [
+        (10.0_f32, d::FUNCTION, d::FUNCTION_SOFT),
+        (270.0, d::SYSTEM, d::SYSTEM_SOFT),
+        (530.0, d::NOTE, d::NOTE_SOFT),
+    ] {
+        let x0 = (world_x * 2.0) as u32;
+        // Strip starts just inside the 1px card border, 3 world units wide.
+        assert_eq!(
+            pixel(&img, x0 + 5, 120),
+            rgb(accent),
+            "kind strip at card x={world_x}"
+        );
+        // Badge starts at content + 8 world px padding; sample its top band.
+        let badge_x = x0 + 2 + 8 * 2;
+        let badge_y = 33;
+        assert_eq!(
+            pixel(&img, badge_x + 20, badge_y + 3),
+            rgb(soft),
+            "soft kind badge at card x={world_x}"
+        );
+        assert!(
+            count_matching(&img, |c| c == rgb(accent)) > 60,
+            "kind accent {accent:#08X} marker pixels are drawn"
+        );
+    }
 }
 
 #[test]
@@ -754,7 +872,7 @@ fn nonhorizontal_wire_uses_output_to_input_jacks_and_arrow_direction() {
                     && y >= 0
                     && x < img.width() as i32
                     && y < img.height() as i32
-                    && is_wire_aqua(pixel(&img, x as u32, y as u32))
+                    && is_function_wire(pixel(&img, x as u32, y as u32))
                 {
                     return true;
                 }
@@ -801,49 +919,62 @@ fn nonhorizontal_wire_uses_output_to_input_jacks_and_arrow_direction() {
 }
 
 #[test]
-fn overview_zoom_hides_description_and_meta_and_matches_detail_threshold() {
-    let mut hidden_one = Graph::new();
-    add_demo_node(
-        &mut hidden_one,
-        NodeKind::Function,
-        "Shared title",
-        "SECRET_ALPHA body one with several words",
-        40.0,
-        30.0,
-    );
-    let mut hidden_two = Graph::new();
-    add_demo_node(
-        &mut hidden_two,
-        NodeKind::Function,
-        "Shared title",
-        "DIFFERENT_TEXT_WITH_A_MUCH_LONGER_DESCRIPTION\nand a second line",
-        40.0,
-        30.0,
-    );
+fn overview_zoom_matches_preview_and_meta_thresholds() {
     let reg = region(20.0, 10.0, 300.0, 180.0);
+    // A and B share their entire two-line preview (same words, same wrapping
+    // at every detail zoom) and differ only in trailing body text, which can
+    // only show through the meta row's line/char counts.
+    let body_a = "Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron";
+    let body_b = "Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron EXTRA_TAIL";
+    let body_c = "Omega begins a completely different description of the work with extra words beyond two lines";
+    // Guard the fixture: the first two wrapped preview lines must be equal for
+    // A and B across the preview char budgets of detail zoom levels.
+    for budget in 20..=39 {
+        assert_eq!(
+            super::raster::wrap_preview(body_a, budget, 2).0,
+            super::raster::wrap_preview(body_b, budget, 2).0,
+            "A/B previews must stay identical at budget {budget}"
+        );
+    }
+    let graph = |body: &str| {
+        let mut g = Graph::new();
+        add_demo_node(&mut g, NodeKind::Function, "Shared title", body, 40.0, 30.0);
+        g
+    };
+    let a = graph(body_a);
+    let b = graph(body_b);
+    let c = graph(body_c);
 
-    let overview_one = render_region_at_zoom(&hidden_one, reg, 0.5).unwrap();
-    let overview_two = render_region_at_zoom(&hidden_two, reg, 0.5).unwrap();
-    assert_eq!(
-        overview_one, overview_two,
-        "body preview and meta must not be rendered below the editor detail threshold"
-    );
+    // Below the 0.72 detail threshold the title is all that remains.
+    for z in [0.5_f32, 0.71] {
+        let ra = render_region_at_zoom(&a, reg, z).unwrap();
+        assert_eq!(ra, render_region_at_zoom(&b, reg, z).unwrap());
+        assert_eq!(ra, render_region_at_zoom(&c, reg, z).unwrap());
+    }
 
-    // Just below and at the editor's 0.72 threshold: still hidden at 0.71,
-    // visible at 0.72.
-    let below = render_region_at_zoom(&hidden_one, reg, 0.71).unwrap();
-    let below_two = render_region_at_zoom(&hidden_two, reg, 0.71).unwrap();
-    assert_eq!(below, below_two);
-    let detail_one = render_region_at_zoom(&hidden_one, reg, 0.72).unwrap();
-    let detail_two = render_region_at_zoom(&hidden_two, reg, 0.72).unwrap();
-    assert_ne!(
-        detail_one, detail_two,
-        "description/meta must render at and above 0.72"
-    );
-    let one_x = render_region(&hidden_one, reg).unwrap();
-    let two_x = render_region(&hidden_two, reg).unwrap();
-    assert_eq!(one_x, render_region_at_zoom(&hidden_one, reg, 1.0).unwrap());
-    assert_ne!(one_x, two_x);
+    // At 0.72 the preview appears (A != C) while meta is still hidden
+    // (A == B: same preview, no line/char counters yet).
+    let a72 = render_region_at_zoom(&a, reg, 0.72).unwrap();
+    let b72 = render_region_at_zoom(&b, reg, 0.72).unwrap();
+    let c72 = render_region_at_zoom(&c, reg, 0.72).unwrap();
+    assert_eq!(a72, b72, "meta must stay hidden below zoom 0.88");
+    assert_ne!(a72, c72, "description preview must render at zoom 0.72");
+
+    // Meta appears exactly at 0.88: A and B now diverge on their counters.
+    let a87 = render_region_at_zoom(&a, reg, 0.87).unwrap();
+    let b87 = render_region_at_zoom(&b, reg, 0.87).unwrap();
+    assert_eq!(a87, b87, "meta still hidden at 0.87");
+    let a88 = render_region_at_zoom(&a, reg, 0.88).unwrap();
+    let b88 = render_region_at_zoom(&b, reg, 0.88).unwrap();
+    assert_ne!(a88, b88, "meta must render at zoom 0.88");
+
+    // 1x uses the preview + meta rendering and matches explicit zoom 1.0.
+    let one_a = render_region(&a, reg).unwrap();
+    let one_b = render_region(&b, reg).unwrap();
+    let one_c = render_region(&c, reg).unwrap();
+    assert_eq!(one_a, render_region_at_zoom(&a, reg, 1.0).unwrap());
+    assert_ne!(one_a, one_b);
+    assert_ne!(one_a, one_c);
 }
 
 #[test]
@@ -1276,6 +1407,246 @@ fn coincident_multi_point_ink_renders_as_single_dot() {
         assert_eq!(
             multi_png, single_png,
             "{n} coincident points should render the same dot as one point"
+        );
+    }
+}
+
+#[test]
+fn wires_use_source_kind_colour_at_rest_strength() {
+    // Three horizontal wires at the same y range in separate graphs so each
+    // source kind can be sampled on its own centreline away from the midpoint
+    // chevron. All cards sit outside the crop.
+    let reg = region(-10.0, 40.0, 80.0, 92.0);
+    type WirePredicate = fn([u8; 4]) -> bool;
+    let cases: [(NodeKind, u32, WirePredicate); 3] = [
+        (NodeKind::Function, d::FUNCTION, is_function_wire),
+        (NodeKind::System, d::SYSTEM, is_system_wire),
+        (NodeKind::Note, d::NOTE, is_note_wire),
+    ];
+    let mut distinct = std::collections::HashSet::new();
+    for (kind, accent, predicate) in cases {
+        let mut graph = Graph::new();
+        let a = add_demo_node(&mut graph, kind, "A", "source", -300.0, 0.0);
+        let b = add_demo_node(&mut graph, kind, "B", "target", 250.0, 0.0);
+        graph.connect(a, b).unwrap();
+        let img = decode(&render_region(&graph, reg).unwrap());
+        let h_world = match kind {
+            NodeKind::Function => 118.0_f32,
+            NodeKind::System => 108.0,
+            NodeKind::Note => 128.0,
+        };
+        let wire_world_y = h_world * 0.56;
+        let row = ((wire_world_y - reg.top) * 2.0).round() as u32;
+        // World x=30 is left of the 93.0 midpoint chevron and on the straight
+        // segment of the horizontal wire.
+        let px = ((30.0 - reg.left) * 2.0) as u32;
+        let sample = pixel(&img, px, row);
+        assert!(
+            predicate(sample),
+            "{kind:?} wire sample {sample:?} does not read as its kind colour"
+        );
+        let expected = rgb(d::alpha_over(accent, d::GRAPH, 0.72));
+        for ch in 0..3 {
+            assert!(
+                (sample[ch] as i32 - expected[ch] as i32).abs() <= 6,
+                "{kind:?} wire body {sample:?} should be 72% kind colour over graphite {expected:?}"
+            );
+        }
+        assert!(
+            d::contrast_ratio(d::alpha_over(accent, d::GRAPH, 0.72), d::GRAPH) >= 3.0,
+            "{kind:?} rest wire stays at least 3:1 on the ground"
+        );
+        distinct.insert(sample);
+    }
+    assert_eq!(
+        distinct.len(),
+        3,
+        "Function, System and Note wires must be distinct"
+    );
+}
+
+#[test]
+fn capture_palette_matches_shared_design_and_hover_border_is_visible() {
+    for (kind, accent, soft) in [
+        (NodeKind::Function, d::FUNCTION, d::FUNCTION_SOFT),
+        (NodeKind::System, d::SYSTEM, d::SYSTEM_SOFT),
+        (NodeKind::Note, d::NOTE, d::NOTE_SOFT),
+    ] {
+        let p = super::palette::kind_palette(kind);
+        assert_eq!(p.accent, accent, "{kind:?} accent");
+        assert_eq!(p.soft, soft, "{kind:?} soft");
+        assert_eq!(super::palette::wire_accent(kind), accent, "{kind:?} wire");
+    }
+    assert_eq!(d::kind_color(NodeKind::Function), d::FUNCTION);
+    assert_eq!(d::kind_color(NodeKind::System), d::SYSTEM);
+    assert_eq!(d::kind_color(NodeKind::Note), d::NOTE);
+    assert_eq!(super::palette::CARD_BORDER, d::GRAPH_CARD_BORDER);
+    let ratio = d::contrast_ratio(d::GRAPH_CARD_BORDER_HOVER, d::NODE);
+    assert!(
+        ratio > 3.0,
+        "hover border on node surface must exceed 3:1, got {ratio:.2}:1"
+    );
+    assert!(
+        d::contrast_ratio(d::GRAPH_CARD_BORDER, d::NODE) < ratio,
+        "hover border is a visible step above resting border"
+    );
+    // Kind ink stays high contrast on the node surface and soft badges.
+    for kind in [NodeKind::Function, NodeKind::System, NodeKind::Note] {
+        assert!(d::contrast_ratio(d::kind_color(kind), d::NODE) >= 4.5);
+        assert!(d::contrast_ratio(d::kind_color(kind), d::kind_soft(kind)) >= 4.5);
+    }
+}
+
+#[test]
+fn ports_match_shared_13px_ring_and_5_4px_contact_contract() {
+    let mut graph = Graph::new();
+    // Function card top-left at (40, 33.92): port centre is at y = 100 exactly.
+    add_demo_node(&mut graph, NodeKind::Function, "Ports", "", 40.0, 33.92);
+    // 276 x 40 world units -> 552 x 80 capture pixels at zoom 1 (k = 2).
+    let img = decode(
+        &render_region_at_zoom(&graph, region(20.0, 80.0, 296.0, 120.0), 1.0).expect("port render"),
+    );
+    assert_eq!(img.dimensions(), (552, 80));
+    let cy = 40;
+    let node = rgb(d::NODE);
+    let accent = rgb(d::FUNCTION);
+    let ground = rgb(d::GRAPH);
+    let input_cx = 40u32; // world x = 40
+    let output_cx = 512u32; // world x = 276
+
+    // Output: accent contact (radius 5 capture px = 5px diameter at 1x),
+    // NODE gap, 3px ring (1.5 screen px), then ground.
+    assert_eq!(pixel(&img, output_cx, cy), accent, "output contact centre");
+    assert_eq!(
+        pixel(&img, output_cx + 2, cy),
+        accent,
+        "output pin interior"
+    );
+    assert_eq!(pixel(&img, output_cx + 7, cy), node, "output ring gap");
+    assert_eq!(
+        pixel(&img, output_cx + 8, cy),
+        node,
+        "output ring gap outer"
+    );
+    assert_eq!(pixel(&img, output_cx + 11, cy), accent, "output ring band");
+    assert_eq!(
+        pixel(&img, output_cx + 15, cy),
+        ground,
+        "outside output jack"
+    );
+
+    // Input: graph-coloured socket (radius 4 capture px = 4px diameter at 1x),
+    // NODE gap, 3px ring, then ground.
+    assert_eq!(pixel(&img, input_cx, cy), ground, "input socket centre");
+    assert_eq!(
+        pixel(&img, input_cx - 2, cy),
+        ground,
+        "input socket interior"
+    );
+    assert_eq!(pixel(&img, input_cx - 7, cy), node, "input ring gap");
+    assert_eq!(pixel(&img, input_cx - 8, cy), node, "input ring gap outer");
+    assert_eq!(pixel(&img, input_cx - 11, cy), accent, "input ring band");
+    assert_eq!(pixel(&img, input_cx - 15, cy), ground, "outside input jack");
+}
+
+#[test]
+fn wide_unicode_titles_and_previews_never_leave_the_text_column() {
+    let _cache_guard = super::raster::lock_thumb_cache_tests();
+    let mut graph = Graph::new();
+    let title = format!(
+        "{} \n {} \r\n {}",
+        "W".repeat(160),
+        "界".repeat(80),
+        "é".repeat(120)
+    );
+    let body = format!("{}\n{}", "M".repeat(160), "界".repeat(120));
+    let node = add_demo_node(&mut graph, NodeKind::System, &title, &body, 40.0, 30.0);
+    let magenta = png_bytes(16, 9, [255, 0, 220, 255]);
+    graph
+        .attach_image_bytes(node, Some("wide.png".into()), &magenta)
+        .unwrap();
+    let reg = region(20.0, 10.0, 300.0, 180.0);
+
+    for z in [0.4_f32, 0.65, 0.88, 1.0] {
+        let png = render_region_at_zoom(&graph, reg, z).expect("wide card renders");
+        let img = decode(&png);
+        let k = 2.0 / f64::from(z);
+        let zf = f64::from(z);
+        let x0 = 40.0;
+        let y0 = 40.0;
+        let w = 236.0 * 2.0;
+        let h = 108.0 * 2.0;
+        let inset = k;
+        let pad_x = (10.0 * zf).max(7.0) * k;
+        let pad_top = (7.0 * zf).max(4.0) * k;
+        let gap_x = (8.0 * zf).max(5.0) * k;
+        let tsize = (46.0 * zf).max(30.0) * k;
+        let header_h = (30.0 * zf).max(19.0) * k;
+        let inner_w = (w - 2.0 * inset - 2.0 * pad_x).max(40.0 * k);
+        let text_w = (inner_w - tsize - gap_x).max(24.0 * k);
+        let text_x = x0 + inset + pad_x;
+        let text_right = text_x + text_w;
+        let box_x = text_right + gap_x;
+        let body_top = y0 + inset + header_h;
+        let content_bottom = y0 + h - inset - (6.0 * zf).max(4.0) * k;
+        let top = (body_top + pad_top).ceil() as u32;
+        let bottom = content_bottom.floor().min(f64::from(img.height())) as u32;
+        let left = (text_right + 2.0 * k / 2.0).ceil() as u32;
+        let right = (box_x - 2.0 * k / 2.0).floor().min(f64::from(img.width())) as u32;
+        assert!(right > left + 2, "zoom {z}: expected a clear gap column");
+        let node_bg = rgb(d::NODE);
+        for y in top..bottom {
+            for x in left..right {
+                assert_eq!(
+                    pixel(&img, x, y),
+                    node_bg,
+                    "zoom {z}: text intruded into gap at ({x}, {y})"
+                );
+            }
+        }
+        // The thumbnail must still be drawn for the image-bearing card.
+        assert!(
+            count_matching(&img, is_magenta) > 100,
+            "zoom {z}: thumbnail still drawn"
+        );
+    }
+}
+
+#[test]
+fn system_card_with_image_and_long_title_keeps_preview_and_meta_at_point_eight_eight() {
+    let _cache_guard = super::raster::lock_thumb_cache_tests();
+    let reg = region(20.0, 10.0, 300.0, 170.0);
+    let long_title = "Verify every dependency before running the workflow";
+    let body_prefix =
+        "Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron";
+    let build = |body: &str| {
+        let mut graph = Graph::new();
+        let node = add_demo_node(&mut graph, NodeKind::System, long_title, body, 40.0, 30.0);
+        let magenta = png_bytes(16, 9, [255, 0, 220, 255]);
+        graph
+            .attach_image_bytes(node, Some("system.png".into()), &magenta)
+            .unwrap();
+        graph
+    };
+    let a = build(body_prefix);
+    let b = build(&format!("{body_prefix} EXTRA_TAIL"));
+    let c =
+        build("Omega opens a different description that also runs past two wrapped lines easily");
+    for z in [0.88_f32, 1.0] {
+        let a_png = render_region_at_zoom(&a, reg, z).unwrap();
+        let b_png = render_region_at_zoom(&b, reg, z).unwrap();
+        let c_png = render_region_at_zoom(&c, reg, z).unwrap();
+        assert!(
+            count_matching(&decode(&a_png), is_magenta) > 500,
+            "image-bearing System card draws its thumbnail at zoom {z}"
+        );
+        assert_ne!(
+            a_png, c_png,
+            "System preview must stay visible at zoom {z} with image and long title"
+        );
+        assert_ne!(
+            a_png, b_png,
+            "System meta must stay visible at zoom {z} with image and long title"
         );
     }
 }

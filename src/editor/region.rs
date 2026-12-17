@@ -173,6 +173,21 @@ impl RegionState {
         changed
     }
 
+    /// Drop an in-progress press and any pending first-tap pairing consent
+    /// while keeping the visible marquee (and its ink) intact. Overlay/sheet
+    /// interruptions call this so the next tap must start a fresh deliberate
+    /// pair instead of pairing with a contact from before the interruption.
+    pub fn cancel_pending_tap(&mut self) -> bool {
+        let changed =
+            self.press.is_some() || self.awaiting_second || self.last_completion.is_some();
+        self.press = None;
+        self.last_completion = None;
+        self.awaiting_second = false;
+        self.double_tap.reset();
+        self.seen_interruption = crate::tablet::input_interruption_epoch();
+        changed
+    }
+
     /// Consume any intervening native-pointer interruption. Pending tap
     /// pairing and an in-progress contact are dropped; the visible marquee is
     /// deliberately kept so the user can tap again without redrawing the box.
@@ -1159,6 +1174,89 @@ mod tests {
             })
         );
         assert!(state.marquee().is_none());
+    }
+
+    #[test]
+    fn sheet_interruption_discards_pending_pair_but_keeps_marquee_and_requires_two_fresh_taps() {
+        let p = (100.0, 100.0);
+        // Native Wayland timestamps: first tap completes inside the double-tap
+        // window, then a compact overlay interruption resets consent without
+        // dismissing the armed marquee or touching its ink stroke.
+        let (mut state, _) = armed_state(20.0, 20.0, 240.0, 180.0);
+        assert_eq!(
+            with_native(1000, || state.begin_contact(p, p, ms(500))),
+            ContactStart::Inside
+        );
+        assert_eq!(
+            with_native(1050, || state.end_contact(Some(p), Some(p), ms(500))),
+            ContactEnd::TapPending
+        );
+        assert!(state.cancel_pending_tap());
+        assert!(state.marquee().is_some());
+        assert_eq!(state.marquee().unwrap().stroke_index, Some(0));
+        assert!(!state.is_tracking_tap());
+        assert!(!state.cancel_pending_tap(), "already cleared");
+
+        // One fresh tap inside the still-armed marquee must not pair with the
+        // pre-interruption tap, even when it lands within the old window.
+        assert_eq!(
+            with_native(1150, || state.begin_contact(p, p, ms(500))),
+            ContactStart::Inside
+        );
+        assert_eq!(
+            with_native(1200, || state.end_contact(Some(p), Some(p), ms(500))),
+            ContactEnd::TapPending
+        );
+        assert!(state.marquee().is_some());
+
+        // A second fresh deliberate tap completes exactly one capture.
+        assert_eq!(
+            with_native(1300, || state.begin_contact(p, p, ms(500))),
+            ContactStart::Inside
+        );
+        assert_eq!(
+            with_native(1350, || state.end_contact(Some(p), Some(p), ms(500))),
+            ContactEnd::Captured(CapturedRegion {
+                region: state_region(20.0, 20.0, 240.0, 180.0),
+                stroke_index: Some(0),
+            })
+        );
+        assert!(state.marquee().is_none());
+
+        // An in-progress press is also discarded, while the marquee survives
+        // for a fresh pair.
+        let (mut state, _) = armed_state(20.0, 20.0, 240.0, 180.0);
+        assert_eq!(
+            with_native(2000, || state.begin_contact(p, p, ms(500))),
+            ContactStart::Inside
+        );
+        assert!(state.is_tracking_tap());
+        assert!(state.cancel_pending_tap());
+        assert!(state.marquee().is_some());
+        assert_eq!(
+            with_native(2050, || state.end_contact(Some(p), Some(p), ms(500))),
+            ContactEnd::None
+        );
+        assert!(state.marquee().is_some());
+        assert_eq!(
+            with_native(2100, || state.begin_contact(p, p, ms(500))),
+            ContactStart::Inside
+        );
+        assert_eq!(
+            with_native(2150, || state.end_contact(Some(p), Some(p), ms(500))),
+            ContactEnd::TapPending
+        );
+        assert_eq!(
+            with_native(2200, || state.begin_contact(p, p, ms(500))),
+            ContactStart::Inside
+        );
+        assert_eq!(
+            with_native(2250, || state.end_contact(Some(p), Some(p), ms(500))),
+            ContactEnd::Captured(CapturedRegion {
+                region: state_region(20.0, 20.0, 240.0, 180.0),
+                stroke_index: Some(0),
+            })
+        );
     }
 
     #[test]

@@ -12,13 +12,13 @@ use std::sync::{Arc, Mutex, OnceLock};
 use anyhow::{Result, anyhow, bail};
 use sha2::{Digest, Sha256};
 use tiny_skia::{
-    Color, FillRule, GradientStop, LineCap, LineJoin, LinearGradient, Mask, Paint, Path,
-    PathBuilder, Pixmap, PixmapPaint, Point, Rect, Shader, SpreadMode, Stroke as SkStroke,
-    Transform,
+    Color, FillRule, LineCap, LineJoin, Mask, Paint, Path, PathBuilder, Pixmap, PixmapPaint, Rect,
+    Shader, Stroke as SkStroke, Transform,
 };
 
-use crate::capture::palette::{self, KindPalette};
+use crate::capture::palette;
 use crate::capture::text;
+use crate::design as d;
 use crate::graph::{Graph, MAX_IMAGE_PIXELS, Node, NodeId, NodeKind, StoredImage};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,13 +33,6 @@ enum PortSide {
 
 pub(crate) const MAX_VISIBLE_NODES: usize = 512;
 pub(crate) const MAX_VISIBLE_EDGES: usize = 4_096;
-/// Legacy per-capture image count (now also the global thumbnail cache entry
-/// budget). Reaching it never drops valid thumbnails: work is bounded by the
-/// decode-pixel budget, cache entries are evicted LRU only when not reused by
-/// the current render, and an entry that cannot fit is simply kept in that
-/// render's local memo instead of churning the cache.
-#[allow(dead_code)]
-pub(crate) const MAX_DECODED_THUMBS: usize = 128;
 pub(crate) const MAX_RASTER_WORK: u64 = 1_200_000_000;
 const MAX_INK_SAMPLES: usize = 1_000_000;
 
@@ -239,22 +232,6 @@ fn solid(color: Color) -> Paint<'static> {
     }
 }
 
-fn vertical_gradient(x: f32, y0: f32, y1: f32, top: Color, bottom: Color) -> Paint<'static> {
-    let shader = LinearGradient::new(
-        Point::from_xy(x, y0),
-        Point::from_xy(x, y1),
-        vec![GradientStop::new(0.0, top), GradientStop::new(1.0, bottom)],
-        SpreadMode::Pad,
-        Transform::identity(),
-    )
-    .unwrap_or(Shader::SolidColor(top));
-    Paint {
-        shader,
-        anti_alias: true,
-        ..Default::default()
-    }
-}
-
 fn rrect_path(x: f32, y: f32, w: f32, h: f32, radius: f32) -> Option<Path> {
     if !(x.is_finite() && y.is_finite() && w.is_finite() && h.is_finite()) || w <= 0.0 || h <= 0.0 {
         return None;
@@ -277,39 +254,12 @@ fn rrect_path(x: f32, y: f32, w: f32, h: f32, radius: f32) -> Option<Path> {
     b.finish()
 }
 
-fn top_rrect_path(x: f32, y: f32, w: f32, h: f32, radius: f32) -> Option<Path> {
-    if !(x.is_finite() && y.is_finite() && w.is_finite() && h.is_finite()) || w <= 0.0 || h <= 0.0 {
-        return None;
-    }
-    let r = radius.max(0.0).min(w * 0.5).min(h);
-    let mut b = PathBuilder::new();
-    if r <= 0.01 {
-        b.move_to(x, y);
-    } else {
-        b.move_to(x + r, y);
-        b.line_to(x + w - r, y);
-        b.quad_to(x + w, y, x + w, y + r);
-    }
-    b.line_to(x + w, y + h);
-    b.line_to(x, y + h);
-    if r > 0.01 {
-        b.line_to(x, y + r);
-        b.quad_to(x, y, x + r, y);
-    }
-    b.close();
-    b.finish()
-}
-
 fn fill_path(canvas: &mut Pixmap, path: &Path, paint: &Paint<'_>) {
     fill_path_masked(canvas, path, paint, None);
 }
 
 fn fill_path_masked(canvas: &mut Pixmap, path: &Path, paint: &Paint<'_>, mask: Option<&Mask>) {
     canvas.fill_path(path, paint, FillRule::Winding, Transform::identity(), mask);
-}
-
-fn stroke_path(canvas: &mut Pixmap, path: &Path, color: Color, width: f32) {
-    stroke_path_masked(canvas, path, color, width, None);
 }
 
 fn stroke_path_masked(
@@ -331,10 +281,6 @@ fn stroke_path_masked(
         ..Default::default()
     };
     canvas.stroke_path(path, &paint, &stroke, Transform::identity(), mask);
-}
-
-fn fill_rrect(canvas: &mut Pixmap, x: f32, y: f32, w: f32, h: f32, r: f32, color: Color) {
-    fill_rrect_masked(canvas, x, y, w, h, r, color, None);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -804,30 +750,14 @@ fn tangent_at_fraction(points: &[(f64, f64)], fraction: f64) -> (f64, f64) {
 pub(crate) fn draw_background(canvas: &mut Pixmap, _view: &View) {
     let w = canvas.width() as f32;
     let h = canvas.height() as f32;
-    let top = palette::rgb(palette::surface_top());
-    let bottom = palette::rgb(palette::surface_bottom());
+    // One calm, flat graphite ground (mirrors `editor::canvas::paint_background`).
     if let Some(rect) = Rect::from_xywh(0.0, 0.0, w, h) {
         let path = PathBuilder::from_rect(rect);
-        let paint = vertical_gradient(0.0, 0.0, h, top, bottom);
-        fill_path(canvas, &path, &paint);
-    }
-    // Cool sheen over the top 42%, mirroring editor/canvas.rs.
-    let sheen_h = h * 0.42;
-    if sheen_h > 0.0
-        && let Some(rect) = Rect::from_xywh(0.0, 0.0, w, sheen_h)
-    {
-        let path = PathBuilder::from_rect(rect);
-        let sheen_hex = palette::tint(palette::AQUA, 0.55);
-        let paint = vertical_gradient(
-            0.0,
-            0.0,
-            sheen_h,
-            palette::rgba(sheen_hex, 0.07),
-            palette::rgba(sheen_hex, 0.0),
-        );
-        fill_path(canvas, &path, &paint);
+        fill_path(canvas, &path, &solid(palette::rgb(palette::GRAPH)));
     }
 }
+
+// Grid dot radii/tiers are shared with editor/canvas.rs via design.rs.
 
 pub(crate) fn draw_grid(canvas: &mut Pixmap, view: &View) {
     let zoom = view.zoom;
@@ -865,11 +795,11 @@ pub(crate) fn draw_grid(canvas: &mut Pixmap, view: &View) {
             let is_major = i % (4 * stride) == 0 && j % (4 * stride) == 0;
             let is_mid = !is_major && i % (2 * stride) == 0 && j % (2 * stride) == 0;
             let radius_screen = if is_major {
-                1.9
+                f64::from(d::GRAPH_GRID_MAJOR_RADIUS)
             } else if is_mid {
-                1.5
+                f64::from(d::GRAPH_GRID_MID_RADIUS)
             } else {
-                1.1
+                f64::from(d::GRAPH_GRID_MINOR_RADIUS)
             };
             let r = view.screen_len(radius_screen);
             if !(r.is_finite() && r >= view.screen_len(0.05)) {
@@ -901,19 +831,33 @@ pub(crate) fn draw_grid(canvas: &mut Pixmap, view: &View) {
         }
     }
     if any_minor && let Some(path) = minor.finish() {
-        fill_path(canvas, &path, &solid(palette::rgba(palette::MUTED, 0.16)));
+        fill_path(
+            canvas,
+            &path,
+            &solid(palette::rgba(palette::TERTIARY, d::GRAPH_GRID_MINOR_ALPHA)),
+        );
     }
     if any_mid && let Some(path) = mid.finish() {
-        fill_path(canvas, &path, &solid(palette::rgba(palette::MUTED, 0.24)));
+        fill_path(
+            canvas,
+            &path,
+            &solid(palette::rgba(palette::TERTIARY, d::GRAPH_GRID_MID_ALPHA)),
+        );
     }
     if any_major && let Some(path) = major.finish() {
-        fill_path(canvas, &path, &solid(palette::rgba(palette::AQUA, 0.34)));
+        fill_path(
+            canvas,
+            &path,
+            &solid(palette::rgba(palette::TERTIARY, d::GRAPH_GRID_MAJOR_ALPHA)),
+        );
     }
 }
 
 // ---------------------------------------------------------------------------
 // Wires
 // ---------------------------------------------------------------------------
+
+// Rest wire styling is shared with editor/theme.rs via design.rs.
 
 #[derive(Clone, Copy)]
 struct WireCurve {
@@ -1158,18 +1102,12 @@ pub(crate) fn draw_wires(
                 "selected region contains more than {MAX_VISIBLE_EDGES} connections; select a smaller area"
             );
         }
+        // Flat rest wire: 1.75px source-kind colour at 72% alpha with a 7px
+        // midpoint direction chevron. Mirrors `editor::canvas::paint_wire`.
         let accent = palette::wire_accent(from.kind);
-        let glow = palette::rgba(accent, 0.08);
-        let glow_half = 3.0 * k;
-        let shadow_half = 1.7 * k;
-        let shadow_offset = (0.0, 1.7 * k);
-        let main_half = 1.15 * k;
-        let highlight_half = (2.3 * 0.17_f64).max(0.75) * k;
-        let highlight_offset = (-0.2 * k, -0.55 * k);
-        let core = palette::rgba(accent, 0.96);
-        let highlight = palette::rgba(palette::tint(accent, 0.75), 0.5);
-        let arrow_color = palette::rgba(palette::tint(accent, 0.15), 0.98);
-        let arrow_size = 8.5 * k;
+        let main_half = f64::from(d::GRAPH_WIRE_REST_W) * 0.5 * k;
+        let core = palette::rgba(accent, d::GRAPH_WIRE_REST_ALPHA);
+        let arrow_size = f64::from(d::GRAPH_WIRE_REST_CHEVRON) * k;
         let arrow_half = (arrow_size * 0.19).clamp(1.0 * k, 1.9 * k);
         for run in &runs {
             let pts: Vec<(f64, f64)> = run.iter().map(|p| (p.x, p.y)).collect();
@@ -1190,30 +1128,13 @@ pub(crate) fn draw_wires(
             let cy1 = ry1.min(view.height + pad).max(0.0);
             let area = ((cx1 - cx0).max(0.0) * (cy1 - cy0).max(0.0)) as u64;
             budget.charge(area.saturating_mul(5).saturating_add(pts.len() as u64))?;
-            draw_ribbon(canvas, &pts, glow_half, (0.0, 0.0), glow, clip_exact);
-            draw_ribbon(
-                canvas,
-                &pts,
-                shadow_half,
-                shadow_offset,
-                palette::rgba(0x000000, 0.5),
-                clip_exact,
-            );
             draw_ribbon(canvas, &pts, main_half, (0.0, 0.0), core, clip_exact);
-            draw_ribbon(
-                canvas,
-                &pts,
-                highlight_half,
-                highlight_offset,
-                highlight,
-                clip_exact,
-            );
         }
         draw_wire_arrow(
             canvas,
             &centerline,
             arrow_size,
-            arrow_color,
+            core,
             arrow_half,
             clip_exact,
             budget,
@@ -1254,7 +1175,6 @@ impl GlobalThumbCache {
     }
 
     #[cfg(test)]
-    #[allow(dead_code)]
     fn clear(&mut self) {
         self.entries.clear();
         self.thumb_bytes = 0;
@@ -1424,7 +1344,6 @@ pub(crate) fn thumb_decode_attempts() -> usize {
 }
 
 #[cfg(test)]
-#[allow(dead_code)]
 pub(crate) fn reset_thumb_cache() {
     lock_thumb_cache().clear();
 }
@@ -1643,6 +1562,29 @@ fn display_title(node: &Node) -> Cow<'_, str> {
     }
 }
 
+/// Normalize control characters and Unicode line separators to spaces so a
+/// captured card line can never introduce an unplanned line break or overflow.
+fn clean_inline(text: &str) -> Cow<'_, str> {
+    let needs_clean = text
+        .chars()
+        .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'));
+    if needs_clean {
+        Cow::Owned(
+            text.chars()
+                .map(|c| {
+                    if c.is_control() || matches!(c, '\u{2028}' | '\u{2029}') {
+                        ' '
+                    } else {
+                        c
+                    }
+                })
+                .collect(),
+        )
+    } else {
+        Cow::Borrowed(text)
+    }
+}
+
 /// Lazy word stream equivalent to `preview_text(body).split_whitespace()`.
 /// Stops pulling body lines once the layout has all the words it can show,
 /// avoiding allocation/scanning of a huge multi-megabyte body.
@@ -1708,20 +1650,6 @@ fn plural_images(count: usize) -> String {
         1 => "1 image".to_string(),
         n => format!("{n} images"),
     }
-}
-
-fn ellipsize_chars(text: &str, max_chars: usize) -> String {
-    let max_chars = max_chars.max(2);
-    let mut out = String::new();
-    for (count, ch) in text.chars().enumerate() {
-        if count == max_chars {
-            out.pop();
-            out.push('…');
-            return out;
-        }
-        out.push(ch);
-    }
-    out
 }
 
 fn push_word(
@@ -1802,7 +1730,7 @@ const PREVIEW_PLACEHOLDER: &str = "No description yet — add one in the inspect
 /// Wrap the collapsed body preview lazily. Returns `(lines, is_empty)` where
 /// `is_empty` matches `preview_text(body).is_empty()` without materializing
 /// hidden trailing lines.
-fn wrap_preview(body: &str, max_chars: usize, max_lines: usize) -> (Vec<String>, bool) {
+pub(super) fn wrap_preview(body: &str, max_chars: usize, max_lines: usize) -> (Vec<String>, bool) {
     let mut words = PreviewWords::new(body);
     match words.next() {
         Some(first) => (
@@ -1843,6 +1771,86 @@ fn centered_baseline(center_y: f32, size: f32, bold: bool) -> f32 {
 // Node cards + ports
 // ---------------------------------------------------------------------------
 
+// Card styling constants are shared with editor/theme.rs via design.rs.
+
+/// Measured vertical type budget for one card, identical to
+/// `editor::nodes::card_text_plan` (values in editor screen pixels).
+#[derive(Clone, Copy, Debug)]
+struct CardTextPlan {
+    title_font: f32,
+    title_line_h: f32,
+    title_max_lines: usize,
+    preview_lines: usize,
+    preview_font: f32,
+    preview_line_h: f32,
+    show_meta: bool,
+    meta_font: f32,
+    meta_line_h: f32,
+    gap: f32,
+}
+
+fn card_text_plan(z: f32, card_height_world: f64) -> CardTextPlan {
+    let header_h = (HEADER_H as f32 * z).max(19.0);
+    let pad_top = (7.0 * z).max(4.0);
+    let pad_bottom = (6.0 * z).max(4.0);
+    let avail = (card_height_world as f32 * z - 2.0 - header_h - pad_top - pad_bottom).max(0.0);
+
+    let title_font = (d::GRAPH_TITLE_WORLD * z).max(d::GRAPH_TITLE_MIN);
+    let title_line_h = title_font * d::GRAPH_TITLE_LINE;
+    let preview_font = (d::GRAPH_PREVIEW_WORLD * z).max(d::GRAPH_PREVIEW_MIN);
+    let preview_line_h = preview_font * d::GRAPH_PREVIEW_LINE;
+    let meta_font = (d::GRAPH_META_WORLD * z).max(d::GRAPH_META_MIN);
+    let meta_line_h = meta_font * d::GRAPH_META_LINE;
+    let gap = (1.5 * z).max(1.0);
+
+    if z < d::GRAPH_DETAIL_ZOOM {
+        let title_max_lines = if avail + 0.01 >= title_line_h * 2.0 {
+            2
+        } else {
+            1
+        };
+        return CardTextPlan {
+            title_font,
+            title_line_h,
+            title_max_lines,
+            preview_lines: 0,
+            preview_font,
+            preview_line_h,
+            show_meta: false,
+            meta_font,
+            meta_line_h,
+            gap,
+        };
+    }
+
+    // Detail mode: the title always gets one full line; meta and up to two
+    // preview lines are admitted only when the measured column can hold them.
+    let mut remaining = avail - title_line_h;
+    let mut show_meta = false;
+    if z >= d::GRAPH_META_ZOOM && remaining + 0.01 >= gap + meta_line_h {
+        show_meta = true;
+        remaining -= gap + meta_line_h;
+    }
+    let preview_lines = if remaining + 0.01 >= gap + preview_line_h {
+        let extra = remaining - gap - preview_line_h;
+        if extra + 0.01 >= preview_line_h { 2 } else { 1 }
+    } else {
+        0
+    };
+    CardTextPlan {
+        title_font,
+        title_line_h,
+        title_max_lines: 1,
+        preview_lines,
+        preview_font,
+        preview_line_h,
+        show_meta,
+        meta_font,
+        meta_line_h,
+        gap,
+    }
+}
+
 pub(crate) fn draw_cards(
     canvas: &mut Pixmap,
     graph: &Graph,
@@ -1862,8 +1870,8 @@ pub(crate) fn draw_cards(
         }
         let h_world = card_height(node.kind);
         // Strict actual-card intersection against the exact world selection:
-        // cards wholly outside the region (even with shadows or just across
-        // the ceil overhang) never render or reveal metadata.
+        // cards wholly outside the region (even with just across the ceil
+        // overhang) never render or reveal metadata.
         if !rects_intersect(
             nx,
             ny,
@@ -1906,8 +1914,6 @@ fn draw_card(
     card_mask: &mut Mask,
 ) -> Result<()> {
     let z = view.zoom as f32;
-    let fs = z.clamp(0.86, 1.28);
-    let show_detail = z >= 0.72;
     let k = view.screen_len(1.0) as f32;
     let (cx, cy) = view.px(f64::from(node.x), f64::from(node.y));
     let x0 = cx as f32;
@@ -1917,31 +1923,14 @@ fn draw_card(
     if !(x0.is_finite() && y0.is_finite() && w.is_finite() && h.is_finite()) {
         return Ok(());
     }
-    let radius = (10.0 * z).max(7.0) * k;
+    let radius = (d::GRAPH_CARD_RADIUS_WORLD * z).max(d::GRAPH_CARD_RADIUS_MIN) * k;
     let palette = palette::kind_palette(node.kind);
-
-    // Soft outer drop shadow made from concentric translucent rounded rects.
-    let shadow_layers = 6;
-    let shadow_grow = (15.0 * z).max(7.0) * k;
-    let shadow_offset_y = (5.0 * z).max(2.5) * k;
-    for i in 0..shadow_layers {
-        let grow = shadow_grow * (1.0 - i as f32 / shadow_layers as f32);
-        let alpha = 0.085;
-        fill_rrect(
-            canvas,
-            x0 - grow,
-            y0 - grow + shadow_offset_y,
-            w + grow * 2.0,
-            h + grow * 2.0,
-            radius + grow * 0.6,
-            palette::rgba(0x000000, alpha),
-        );
-    }
+    let plan = card_text_plan(z, card_height(node.kind));
+    let show_detail = z >= d::GRAPH_DETAIL_ZOOM;
 
     // Children are clipped to the rounded card shape, mirroring the editor's
-    // `overflow_hidden` card (important at low zoom where typography and
-    // thumbnails can exceed the card's body height). The outer shadow above
-    // intentionally remains unclipped.
+    // `overflow_hidden` card (important at low zoom where clamped typography
+    // can exceed the card's body height). There is no rest shadow.
     card_mask.clear();
     let canvas_w = canvas.width() as f32;
     let canvas_h = canvas.height() as f32;
@@ -1963,146 +1952,137 @@ fn draw_card(
     }
     let card_clip = Some(&*card_mask);
 
-    // Card body gradient.
+    // Flat neutral card body.
+    let inset = 1.0 * k;
+    let content_x = x0 + inset;
+    let content_y = y0 + inset;
+    let content_w = w - 2.0 * inset;
+    let content_h = h - 2.0 * inset;
     if let Some(body_path) = rrect_path(x0, y0, w, h, radius) {
-        let paint = vertical_gradient(
-            x0,
-            y0,
-            y0 + h,
-            palette::rgb(palette.body_top),
-            palette::rgb(palette.body_bottom),
+        fill_path_masked(
+            canvas,
+            &body_path,
+            &solid(palette::rgb(palette::NODE)),
+            card_clip,
         );
-        fill_path_masked(canvas, &body_path, &paint, card_clip);
     }
 
-    // Header band (rounded top corners, square bottom edge).
-    let inset = 1.0 * k;
-    let header_h = (HEADER_H as f32 * z).max(19.0) * k;
-    let header_y = y0 + inset;
-    if let Some(header_path) = top_rrect_path(
-        x0 + inset,
-        header_y,
-        w - 2.0 * inset,
-        header_h,
-        radius - inset,
-    ) {
-        let paint = vertical_gradient(
-            x0,
-            header_y,
-            header_y + header_h,
-            palette::rgb(palette.header_top),
-            palette::rgb(palette.header_bottom),
-        );
-        fill_path_masked(canvas, &header_path, &paint, card_clip);
-    }
-    // Header bottom hairline.
+    // 3px kind strip along the inside left edge, clipped by the rounded card.
     fill_rrect_masked(
         canvas,
-        x0 + inset,
-        header_y + header_h - 1.0 * k,
-        w - 2.0 * inset,
-        1.0 * k,
+        content_x,
+        content_y,
+        d::GRAPH_KIND_STRIP_WORLD * z * k,
+        content_h,
         0.0,
-        palette::rgba(palette::shade(palette::DEEP, 0.45), 0.55),
+        palette::rgb(palette.accent),
         card_clip,
     );
 
-    let header_center = header_y + header_h * 0.5;
-    let content_x = x0 + inset;
-    let content_w = w - 2.0 * inset;
-    let header_pad_x = (8.0 * z).max(6.0) * k;
-    let header_gap = (6.0 * fs).max(4.0) * k;
+    // Header band is the same neutral surface; only a bottom hairline and the
+    // badge carry structure.
+    let header_h = (HEADER_H as f32 * z).max(19.0) * k;
+    let header_y = content_y;
+    let header_inner_h = (header_h - inset).max(0.0);
+    fill_rrect_masked(
+        canvas,
+        content_x,
+        header_y + header_h - inset,
+        content_w,
+        inset,
+        0.0,
+        palette::rgb(palette::LINE_SUBTLE),
+        card_clip,
+    );
 
-    // Kind badge.
-    let badge = (15.5 * fs).max(13.0) * k;
+    let header_center = header_y + header_inner_h * 0.5;
+    let header_pad_x = (8.0 * z).max(6.0) * k;
+    let header_gap = (6.0 * z).max(4.0) * k;
+
+    // Soft F/S/N kind badge.
+    let badge_w = (d::GRAPH_BADGE_W_WORLD * z).max(d::GRAPH_BADGE_W_MIN) * k;
+    let badge_h = (d::GRAPH_BADGE_H_WORLD * z).max(d::GRAPH_BADGE_H_MIN) * k;
+    let badge_r = (5.0 * z).max(4.0) * k;
     let badge_x = content_x + header_pad_x;
-    let badge_y = header_center - badge * 0.5;
-    let badge_r = (4.5 * z).max(3.0) * k;
+    let badge_y = header_center - badge_h * 0.5;
     fill_rrect_masked(
         canvas,
         badge_x,
         badge_y,
-        badge,
-        badge,
+        badge_w,
+        badge_h,
         badge_r,
-        palette::rgba(palette::shade(palette::DEEP, 0.2), 0.86),
+        palette::rgb(palette.soft),
         card_clip,
     );
-    if let Some(path) = rrect_path(badge_x, badge_y, badge, badge, badge_r) {
-        stroke_path_masked(
-            canvas,
-            &path,
-            palette::rgba(palette::tint(palette.accent, 0.5), 0.55),
-            1.0 * k,
-            card_clip,
-        );
-    }
-    let badge_font = 9.5 * fs * k;
+    let badge_font = (d::GRAPH_BADGE_LETTER_WORLD * z).max(d::GRAPH_BADGE_LETTER_MIN) * k;
     text::draw_centered(
         canvas,
         kind_letter(node.kind),
-        badge_x + badge * 0.5,
+        badge_x + badge_w * 0.5,
         centered_baseline(header_center, badge_font, true),
         badge_font,
         true,
-        palette::rgb(palette.accent_soft),
+        palette::rgb(palette.accent),
         card_clip,
     );
 
-    // Header kind label.
-    let label_x = badge_x + badge + header_gap;
+    // Explicit kind word in quiet secondary ink.
+    let label_x = badge_x + badge_w + header_gap;
     let label_text = node.kind.label().to_uppercase();
 
-    // Image count pill on the right.
-    let mut label_max_w = content_x + content_w - header_pad_x - label_x;
+    // Plain mono-style image tag on the right (no pill/chip background).
+    // Mirrors editor/nodes.rs header columns: each column has an explicit
+    // width and truncated text can never bleed into its neighbour.
+    let header_inner_w = (content_w - 2.0 * header_pad_x).max(0.0);
+    let after_badge = (header_inner_w - badge_w - header_gap).max(0.0);
     let image_count = node.image_ids.len();
-    if image_count > 0 {
-        let pill_font = (8.6 * fs).max(8.0) * k;
-        let pill_text = format!("{image_count} IMG");
-        let pill_text_w = text::measure(&pill_text, pill_font, true);
-        let pill_pad_x = (5.0 * z).max(4.0) * k;
-        let pill_pad_y = 1.0 * k;
-        let (asc, desc) = text::line_metrics(pill_font, true);
-        let pill_h = asc + desc + pill_pad_y * 2.0;
-        let pill_w = pill_text_w + pill_pad_x * 2.0;
-        let pill_right = content_x + content_w - header_pad_x;
-        let pill_x = pill_right - pill_w;
-        let pill_y = header_center - pill_h * 0.5;
-        fill_rrect_masked(
-            canvas,
-            pill_x,
-            pill_y,
-            pill_w,
-            pill_h,
-            4.0 * k,
-            palette::rgba(palette::shade(palette::DEEP, 0.3), 0.82),
-            card_clip,
-        );
+    let tag_font = (d::GRAPH_IMAGE_TAG_WORLD * z).max(d::GRAPH_IMAGE_TAG_MIN) * k;
+    let tag_text = (image_count > 0).then(|| format!("{image_count} IMG"));
+    let tag_measured = tag_text
+        .as_ref()
+        .map(|text| text::measure(text, tag_font, false));
+    let (label_max_w, tag_w) = match tag_measured {
+        None => (after_badge, 0.0),
+        Some(measured) => {
+            let tag_w = measured.clamp(0.0, after_badge);
+            if tag_w + header_gap < after_badge {
+                (after_badge - tag_w - header_gap, tag_w)
+            } else {
+                (0.0, after_badge)
+            }
+        }
+    };
+    if let Some(tag_text) = tag_text
+        && tag_w > 0.0
+    {
+        let tag_x = content_x + content_w - header_pad_x - tag_w;
         text::draw(
             canvas,
-            &pill_text,
-            pill_x + pill_pad_x,
-            centered_baseline(header_center, pill_font, true),
-            pill_font,
-            true,
-            palette::rgb(palette.accent_soft),
-            None,
+            &tag_text,
+            tag_x,
+            centered_baseline(header_center, tag_font, false),
+            tag_font,
+            false,
+            palette::rgb(palette::TERTIARY),
+            Some(tag_w.max(1.0)),
             card_clip,
         );
-        label_max_w = (pill_x - header_gap - label_x).max(0.0);
     }
-    let label_font = 9.8 * fs * k;
-    text::draw(
-        canvas,
-        &label_text,
-        label_x,
-        centered_baseline(header_center, label_font, true),
-        label_font,
-        true,
-        palette::rgb(palette.header_ink),
-        Some(label_max_w.max(1.0)),
-        card_clip,
-    );
+    if label_max_w > 0.0 {
+        let label_font = (d::GRAPH_KIND_WORD_WORLD * z).max(d::GRAPH_KIND_WORD_MIN) * k;
+        text::draw(
+            canvas,
+            &label_text,
+            label_x,
+            centered_baseline(header_center, label_font, true),
+            label_font,
+            true,
+            palette::rgb(palette::SECONDARY),
+            Some(label_max_w.max(1.0)),
+            card_clip,
+        );
+    }
 
     // Body layout mirrors editor/nodes.rs at the captured viewport zoom.
     let body_top = header_y + header_h;
@@ -2121,24 +2101,28 @@ fn draw_card(
     };
     let text_x = content_x + pad_x;
     let text_top = body_top + pad_top;
-    let text_gap = (3.0 * z).max(2.0) * k;
+    let content_bottom = body_bottom - pad_bottom;
+    let text_gap = plan.gap * k;
 
-    let title_font = 13.6 * fs * k;
-    let title_line_h = title_font * 1.22;
+    let title_font = plan.title_font * k;
+    let title_line_h = plan.title_line_h * k;
     let title_trimmed = node.title.trim().is_empty();
     let display_title = display_title(node);
+    let title_clean = clean_inline(&display_title);
+    let title_text = title_clean.as_ref();
     let title_budget = ((text_w / (title_font * 0.58)).floor() as usize).max(6);
-    // Mirrors editor/nodes.rs: detailed cards get one ellipsized title line,
-    // while overview zoom wraps up to two lines and hides preview/meta.
+    // Mirrors editor/nodes.rs: detailed cards get one measured/ellipsized title
+    // line, while overview zoom wraps up to the budgeted lines and hides
+    // preview/meta.
     let title_lines: Vec<String> = if show_detail {
-        vec![ellipsize_chars(&display_title, title_budget)]
+        vec![title_text.to_string()]
     } else {
-        wrap_chars(&display_title, title_budget, 2)
+        wrap_chars(title_text, title_budget, plan.title_max_lines)
     };
     let title_color = if title_trimmed {
-        palette::rgba(palette::PAPER, 0.55)
+        palette::rgb(palette::TERTIARY)
     } else {
-        palette::rgba(palette::PAPER, 0.98)
+        palette::rgb(palette::TEXT)
     };
     for (i, line) in title_lines.iter().enumerate() {
         let top = text_top + i as f32 * title_line_h;
@@ -2157,17 +2141,18 @@ fn draw_card(
     }
     let title_bottom = text_top + title_lines.len() as f32 * title_line_h;
 
-    if show_detail {
-        // Preview (two wrapped lines). Layout consumes only the prefix it can
-        // display; the rest of a large body is never scanned/copied here.
-        let preview_font = 10.8 * fs * k;
-        let preview_line_h = preview_font * 1.32;
+    if plan.preview_lines > 0 {
+        // Preview (up to the budgeted lines). Layout consumes only the prefix
+        // it can display; the rest of a large body is never scanned/copied.
+        let preview_font = plan.preview_font * k;
+        let preview_line_h = plan.preview_line_h * k;
         let preview_budget = ((text_w / (preview_font * 0.52)).floor() as usize).max(8);
-        let (preview_lines, preview_empty) = wrap_preview(&node.body, preview_budget, 2);
+        let (preview_lines, preview_empty) =
+            wrap_preview(&node.body, preview_budget, plan.preview_lines);
         let preview_color = if preview_empty {
-            palette::rgba(palette::MUTED, 0.62)
+            palette::rgb(palette::TERTIARY)
         } else {
-            palette::rgba(palette::MUTED, 0.95)
+            palette::rgb(palette::SECONDARY)
         };
         let preview_top = title_bottom + text_gap;
         for (i, line) in preview_lines.iter().enumerate() {
@@ -2185,14 +2170,15 @@ fn draw_card(
                 card_clip,
             );
         }
+    }
 
+    if plan.show_meta {
         // Meta row pinned to the bottom of the body.
-        let content_bottom = body_bottom - pad_bottom;
-        let meta_font = (9.4 * fs).max(8.5) * k;
-        let meta_line_h = meta_font * 1.15;
-        let meta_top = content_bottom - meta_line_h + 2.0 * k;
+        let meta_font = plan.meta_font * k;
+        let meta_line_h = plan.meta_line_h * k;
+        let meta_top = content_bottom - meta_line_h;
         let meta_baseline = baseline_in_line(meta_top, meta_line_h, meta_font, false);
-        let meta_color = palette::rgba(palette::MUTED, 0.6);
+        let meta_color = palette::rgb(palette::TERTIARY);
         let (body_lines, body_chars) = body_stats(&node.body);
         let left_meta = if body_chars == 0 {
             String::new()
@@ -2259,18 +2245,7 @@ fn draw_card(
             view.height,
         );
         if box_intersects {
-            let box_r = (7.0 * z).max(4.0) * k;
-            // Subtle box shadow.
-            fill_rrect_masked(
-                canvas,
-                box_x - 1.0 * k,
-                box_y + 1.5 * k,
-                tsize + 2.0 * k,
-                tsize + 2.0 * k,
-                box_r,
-                palette::rgba(0x000000, 0.25),
-                card_clip,
-            );
+            let box_r = (6.0 * z).max(4.0) * k;
             fill_rrect_masked(
                 canvas,
                 box_x,
@@ -2278,7 +2253,7 @@ fn draw_card(
                 tsize,
                 tsize,
                 box_r,
-                palette::rgba(palette::shade(palette::DEEP, 0.1), 0.7),
+                palette::rgb(palette::SUNKEN),
                 card_clip,
             );
             let image_id =
@@ -2299,14 +2274,14 @@ fn draw_card(
                 f64::from(box_x),
                 f64::from(box_y),
                 f64::from(tsize),
-                f64::from((6.0 * z).max(3.5) * k),
+                f64::from(box_r),
                 card_clip,
             )?;
             if let Some(path) = rrect_path(box_x, box_y, tsize, tsize, box_r) {
                 stroke_path_masked(
                     canvas,
                     &path,
-                    palette::rgba(palette::tint(palette.accent, 0.35), 0.75),
+                    palette::rgb(palette::LINE),
                     1.0 * k,
                     card_clip,
                 );
@@ -2314,12 +2289,12 @@ fn draw_card(
         }
     }
 
-    // Crisp card border on top.
+    // Crisp resting card border on top.
     if let Some(path) = rrect_path(x0, y0, w, h, radius) {
         stroke_path_masked(
             canvas,
             &path,
-            palette::rgba(palette.border, 0.95),
+            palette::rgb(palette::CARD_BORDER),
             1.0 * k,
             card_clip,
         );
@@ -2330,10 +2305,13 @@ fn draw_card(
 
 fn draw_ports(canvas: &mut Pixmap, node: &Node, view: &View) {
     let k = view.screen_len(1.0);
-    let palette: KindPalette = palette::kind_palette(node.kind);
+    let palette = palette::kind_palette(node.kind);
     let accent = palette.accent;
     // editor/geometry.rs: port_visual_radius(zoom) = max(PORT_R * zoom, 5.4)
-    let base_vis = (6.5 * view.zoom).max(5.4) * k;
+    let base_vis = (f64::from(d::GRAPH_PORT_DIAMETER) * 0.5 * view.zoom)
+        .max(f64::from(d::GRAPH_PORT_MIN_RADIUS))
+        * k;
+    let ring_w = f64::from(d::GRAPH_PORT_RING) * k;
     let h_world = card_height(node.kind);
     let nx = f64::from(node.x);
     let ny = f64::from(node.y);
@@ -2350,41 +2328,21 @@ fn draw_ports(canvas: &mut Pixmap, node: &Node, view: &View) {
         if !(cx.is_finite() && cy.is_finite() && vis.is_finite() && vis > 0.0) {
             continue;
         }
-        // Jack shadow.
-        fill_circle(
-            canvas,
-            cx,
-            cy + (1.2 * k) as f32,
-            vis + (1.6 * k) as f32,
-            palette::rgba(0x000000, 0.35),
-        );
-        // Outer jack with vertical glossy gradient.
-        if let Some(path) = PathBuilder::from_circle(cx, cy, vis) {
-            let paint = vertical_gradient(
-                cx,
-                cy - vis,
-                cy + vis,
-                palette::rgb(palette::tint(accent, 0.58)),
-                palette::rgb(palette::shade(accent, 0.08)),
-            );
-            fill_path(canvas, &path, &paint);
-            stroke_path(
-                canvas,
-                &path,
-                palette::rgb(palette::tint(accent, 0.26)),
-                (1.0 * k) as f32,
-            );
+        // Refined flat port: 1.5px kind ring, neutral interior, 5px output
+        // kind pin or 4px graph-coloured input socket.
+        fill_circle(canvas, cx, cy, vis, palette::rgb(accent));
+        let inner = vis - ring_w as f32;
+        if inner > 0.0 {
+            fill_circle(canvas, cx, cy, inner, palette::rgb(palette::NODE));
         }
-        // Inner contact pin/socket.
-        let (contact_r, contact_color) = match side {
-            PortSide::Input => (
-                vis * 0.66 * 0.5,
-                palette::rgba(palette::shade(palette::DEEP, 0.55), 0.96),
-            ),
-            PortSide::Output => (
-                vis * 0.74 * 0.5,
-                palette::rgba(palette::tint(palette::PAPER, 0.3), 0.95),
-            ),
+        let contact_diameter = match side {
+            PortSide::Input => d::GRAPH_PORT_INPUT_DIAMETER,
+            PortSide::Output => d::GRAPH_PORT_OUTPUT_DIAMETER,
+        };
+        let contact_r = vis * contact_diameter / d::GRAPH_PORT_DIAMETER;
+        let contact_color = match side {
+            PortSide::Input => palette::rgb(palette::GRAPH),
+            PortSide::Output => palette::rgb(accent),
         };
         fill_circle(canvas, cx, cy, contact_r, contact_color);
     }

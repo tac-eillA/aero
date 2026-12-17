@@ -144,6 +144,25 @@ class StagePositiveTests(unittest.TestCase):
             self.assertTrue((stage / "README.md").is_file())
             self.assertFalse((stage / "docs" / "design.pdf").exists())
 
+    def test_performance_csv_link_is_validated_and_not_staged_for_pdf(self):
+        csv_bytes = b"phase,value\nstartup,1\n"
+        html = VALID_HTML.replace(
+            '<a href="../README.md">Product tour</a>',
+            '<a href="performance-runs.csv">Performance measurements</a>\n'
+            '  <a href="../README.md">Product tour</a>',
+        )
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            docs = make_repo(root, html)
+            (docs / "performance-runs.csv").write_bytes(csv_bytes)
+            proc, stage = stage_in(root)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn("assets=3", proc.stdout)
+            staged = (stage / "docs" / "design.html").read_text(encoding="utf-8")
+            self.assertNotIn('href="performance-runs.csv"', staged)
+            self.assertIn("Performance measurements", staged)
+            self.assertFalse((stage / "docs" / "performance-runs.csv").exists())
+
     def test_source_html_keeps_interactive_scripts(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
@@ -170,6 +189,33 @@ class StageNegativeTests(unittest.TestCase):
             self.assertIn(needle.lower(), proc.stderr.lower(), proc.stderr)
             self.assertFalse((root / "stage-out").exists())
             return root
+
+    def test_unrelated_csv_link_and_invalid_performance_csv_denied(self):
+        other_html = VALID_HTML.replace(
+            '<a href="../README.md">Product tour</a>',
+            '<a href="other.csv">Other measurements</a>\n'
+            '  <a href="../README.md">Product tour</a>',
+        )
+
+        def add_other_csv(root):
+            (root / "docs" / "other.csv").write_bytes(b"phase,value\nstartup,1\n")
+
+        self.assert_fails(
+            other_html,
+            "unsupported or executable link target type",
+            setup=add_other_csv,
+        )
+
+        csv_html = VALID_HTML.replace(
+            '<a href="../README.md">Product tour</a>',
+            '<a href="performance-runs.csv">Performance measurements</a>\n'
+            '  <a href="../README.md">Product tour</a>',
+        )
+
+        def add_invalid_csv(root):
+            (root / "docs" / "performance-runs.csv").write_bytes(b"phase,value\n\x00bad\n")
+
+        self.assert_fails(csv_html, "NUL byte in CSV file", setup=add_invalid_csv)
 
     def test_missing_single_quoted_html_ref(self):
         self.assert_fails(
@@ -658,11 +704,15 @@ class ArchiveTests(unittest.TestCase):
         (root / "docs" / "export-designer-zip.sh").write_text("#!/bin/sh\n", encoding="utf-8")
         (root / "docs" / "verification.md").write_text("verify", encoding="utf-8")
         (root / "docs" / "security-performance.md").write_text("security", encoding="utf-8")
+        (root / "docs" / "performance-runs.csv").write_bytes(b"phase,value\nstartup,1\n")
         (root / "docs" / "rustsec-audit.md").write_text("audit", encoding="utf-8")
         (root / "docs" / "screens" / "one.png").write_bytes(PNG_1X1)
         (root / "docs" / "visuals" / "plate.svg").write_text(TINY_SVG, encoding="utf-8")
         # Stray proof render like the docs/design-*.jpg files must be excluded.
         (root / "docs" / "design-99_1.jpg").write_bytes(b"stray")
+        # Unrelated CSVs must not be swept in by extension.
+        (root / "docs" / "other.csv").write_bytes(b"private,value\nx,1\n")
+        (root / "docs" / "performance-runs-extra.csv").write_bytes(b"phase,value\nworkload,3\n")
         return root
 
     def test_archive_structure_determinism_and_atomic_output(self):
@@ -673,10 +723,16 @@ class ArchiveTests(unittest.TestCase):
             out = Path(td) / "dist" / "aero-designer.zip"
             proc = run_helper("archive", "--repo", root, "--out", out)
             self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn("20 entries", proc.stdout)
+            performance_csv = (root / "docs" / "performance-runs.csv").read_bytes()
             first = out.read_bytes()
             self.assertEqual(stat.S_IMODE(out.stat().st_mode), 0o644)
             with __import__("zipfile").ZipFile(out) as zf:
                 names = zf.namelist()
+                self.assertEqual(
+                    zf.read("aero-design-handbook/docs/performance-runs.csv"),
+                    performance_csv,
+                )
             expected = {
                 "aero-design-handbook/",
                 "aero-design-handbook/assets/",
@@ -692,6 +748,7 @@ class ArchiveTests(unittest.TestCase):
                 "aero-design-handbook/docs/export-designer-zip.sh",
                 "aero-design-handbook/docs/verification.md",
                 "aero-design-handbook/docs/security-performance.md",
+                "aero-design-handbook/docs/performance-runs.csv",
                 "aero-design-handbook/docs/rustsec-audit.md",
                 "aero-design-handbook/docs/screens/",
                 "aero-design-handbook/docs/screens/one.png",
@@ -700,6 +757,8 @@ class ArchiveTests(unittest.TestCase):
             }
             self.assertEqual(set(names), expected)
             self.assertNotIn("aero-design-handbook/docs/design-99_1.jpg", names)
+            self.assertNotIn("aero-design-handbook/docs/other.csv", names)
+            self.assertNotIn("aero-design-handbook/docs/performance-runs-extra.csv", names)
             # Rebuild is deterministic.
             proc2 = run_helper("archive", "--repo", root, "--out", out)
             self.assertEqual(proc2.returncode, 0, proc2.stderr)

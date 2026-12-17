@@ -1,547 +1,209 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1400" height="760" viewBox="0 0 1400 760" role="img" aria-labelledby="rf-title rf-desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="760" viewBox="0 0 1400 760" role="img" aria-labelledby="rf-title rf-desc">
   <title id="rf-title">Reusable functions — pinned on Linkboard, triggered from any canvas</title>
-  <desc id="rf-desc">Three-step explanatory plate for reusable Functions in aero. One workspace holds three named canvas tabs, Linkboard, Campaign and Docs. Step 1 defines a reusable Function named Greeting block on the Linkboard canvas, with template text Hello, {{name}} and a prerequisite edge from Header shell. A named placeholder such as {{name}} is asked for each run. The user pins this one Function from the active Linkboard canvas using the + Pin control in the Actions rail. Ask is the default access and Build requires explicit authorization. Step 2 shows that the same pinned workspace action can be triggered from any canvas in the workspace, while it still resolves its source canvas. Step 3 shows the pinned action tapped while on Campaign. This is the critical correction. The tap is on Campaign, but the action resolves the CURRENT SAVED SOURCE on Linkboard and its prerequisites on Linkboard, Header shell and Greeting block. It does not read Campaign as a source, and Campaign nodes, notes or ink are not sent. A dim unrelated Pricing table on Linkboard is outside the Function target scope and is left out. The user fills the named placeholder {{name}} with the example value Maya, and the resolved text becomes Hello, Maya. Ask is selected as the default read-only mode. A pin with no inputs runs directly from the run key in one tap with no panel. With placeholders the user fills fields, previews the exact prompt in the panel and presses Run Ask (read-only) ▸. Build access is chosen when pinning, but every Build run opens the prompt preview and waits for Authorize &amp; run Build ▸, a fresh authorization for that run only that is never reused. Cancel sends nothing. Four bottom cards explain that the pin is bound to Linkboard as currently saved, not Campaign, and carries no stale graph copy; that named placeholders are asked each run, values are not stored by aero and a model reply may still quote them or other content it sees, and tapping runs no arbitrary code; that no-input Ask runs in one tap from the run key while Ask with inputs previews the exact prompt before Run Ask (read-only); and that every Build run needs fresh explicit authorization.</desc>
+  <desc id="rf-desc">Three-step explanatory plate for reusable Functions in aero. One workspace holds three named canvas tabs, Linkboard, Campaign and Docs. Step 1 defines a reusable Function named Greeting block on the Linkboard canvas, with template text Hello, {{name}} and a prerequisite edge from Header shell. A named placeholder such as {{name}} is asked for each run. The user pins this one Function from the active Linkboard canvas with the neutral Pin control in the ACTIONS rail, drawn with an #A7AEC0 pin glyph. Ask is the default access and Build requires explicit authorization. Step 2 shows that the same pinned workspace action can be triggered from any canvas in the workspace while it still resolves its source canvas. Step 3 shows the pinned action tapped while on Campaign. The tap is on Campaign, and the action resolves the current saved source on Linkboard plus its prerequisites Header shell and Greeting block. Campaign nodes, notes and ink stay out of the run. A dim unrelated Pricing table on Linkboard sits outside the Function target scope and joins no run. The user fills the named placeholder {{name}} with the example value Maya, and the resolved text becomes Hello, Maya. Ask is the default read-only mode. A pin with no inputs runs directly from the run key in one tap with no panel. With placeholders the user fills fields, previews the exact prompt in the panel and presses Run Ask (read-only). Build access is chosen when pinning, and every Build run opens the prompt preview and waits for Authorize &amp; run Build, a fresh authorization for that run alone. Cancel sends nothing. Four bottom cards explain that the pin binds to Linkboard as currently saved and carries no stale graph copy, that named placeholders are asked each run with values unstored by aero and possibly quoted in a model reply, that a no-input Ask runs in one tap while Ask with inputs previews the exact prompt first, and that every Build run needs fresh explicit authorization.</desc>
   <defs>
     <style>
     .ui { font-family: 'DejaVu Sans', 'Liberation Sans', Arial, sans-serif; }
     .mono { font-family: 'DejaVu Sans Mono', 'Liberation Mono', Menlo, Consolas, monospace; }
-    .kicker { font-family: 'DejaVu Sans Mono', 'Liberation Mono', Menlo, Consolas, monospace; font-size: 10px; font-weight: 700; letter-spacing: 1.7px; fill: #86A9B5; }
-    .h1 { font-family: 'DejaVu Sans', 'Liberation Sans', Arial, sans-serif; font-size: 38px; font-weight: 700; letter-spacing: -0.7px; fill: #EAF6F4; }
-    .deck { font-family: 'DejaVu Sans', 'Liberation Sans', Arial, sans-serif; font-size: 14.5px; font-weight: 400; fill: #9DB3C6; }
-    .hl { pointer-events: none; }
-</style>
-    
-    <linearGradient id="bgBase" x1="0" y1="0" x2="0" y2="760" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#0A222D"/>
-      <stop offset="0.48" stop-color="#071821"/>
-      <stop offset="1" stop-color="#050F16"/>
-    </linearGradient>
-    <radialGradient id="glowAqua" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0" stop-color="#24C4E4" stop-opacity="0.22"/>
-      <stop offset="0.55" stop-color="#24C4E4" stop-opacity="0.06"/>
-      <stop offset="1" stop-color="#24C4E4" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="glowViolet" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0" stop-color="#B6A4F0" stop-opacity="0.13"/>
-      <stop offset="1" stop-color="#B6A4F0" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="panelFill" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#0C2733"/>
-      <stop offset="1" stop-color="#071923"/>
-    </linearGradient>
-    <linearGradient id="wellFill" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#071B25"/>
-      <stop offset="1" stop-color="#040E14"/>
-    </linearGradient>
-    <linearGradient id="wellTopShade" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#010609" stop-opacity="0.62"/>
-      <stop offset="0.22" stop-color="#010609" stop-opacity="0"/>
-      <stop offset="0.84" stop-color="#3FC6E6" stop-opacity="0"/>
-      <stop offset="1" stop-color="#3FC6E6" stop-opacity="0.08"/>
-    </linearGradient>
-    <linearGradient id="chromeTray" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#EDF4FA"/>
-      <stop offset="0.52" stop-color="#D2E0EC"/>
-      <stop offset="1" stop-color="#A6BDD1"/>
-    </linearGradient>
-    <linearGradient id="chromeSheen" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.55"/>
-      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
-    </linearGradient>
-    <filter id="fblur2" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="2"/></filter>
-    <filter id="fblur4" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="4"/></filter>
-    <filter id="fblur5" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="5"/></filter>
-    <filter id="fblur7" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="7"/></filter>
-    <filter id="fblur10" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="10"/></filter>
-    <filter id="fblur16" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="16"/></filter>
-    <filter id="fblur22" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="22"/></filter>
-
-    
-    <!-- Atmosphere -->
-    <radialGradient id="am-halo" cx="128" cy="121" r="104" gradientUnits="userSpaceOnUse">
-      <stop offset="0.78" stop-color="#65e7ff" stop-opacity="0.5"/>
-      <stop offset="0.86" stop-color="#3bcbff" stop-opacity="0.28"/>
-      <stop offset="0.94" stop-color="#2a9dff" stop-opacity="0.08"/>
-      <stop offset="1" stop-color="#2a9dff" stop-opacity="0"/>
-    </radialGradient>
-
-    <!-- Glass orb -->
-    <radialGradient id="am-orbBody" cx="32%" cy="24%" r="90%" fx="25%" fy="15%">
-      <stop offset="0" stop-color="#d6feff"/>
-      <stop offset="0.1" stop-color="#86f0ff"/>
-      <stop offset="0.27" stop-color="#2fc4ff"/>
-      <stop offset="0.46" stop-color="#0f8df5"/>
-      <stop offset="0.66" stop-color="#075bd3"/>
-      <stop offset="0.84" stop-color="#05359b"/>
-      <stop offset="1" stop-color="#02144a"/>
-    </radialGradient>
-    <radialGradient id="am-orbBounce" cx="68%" cy="84%" r="64%">
-      <stop offset="0" stop-color="#48ecff" stop-opacity="0.78"/>
-      <stop offset="0.34" stop-color="#0fb2ff" stop-opacity="0.34"/>
-      <stop offset="0.7" stop-color="#0a6bdc" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="am-orbEdge" cx="50%" cy="50%" r="50%">
-      <stop offset="0.68" stop-color="#021246" stop-opacity="0"/>
-      <stop offset="0.88" stop-color="#021246" stop-opacity="0.2"/>
-      <stop offset="1" stop-color="#010c34" stop-opacity="0.62"/>
-    </radialGradient>
-    <linearGradient id="am-rim" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.98"/>
-      <stop offset="0.22" stop-color="#a9f4ff" stop-opacity="0.92"/>
-      <stop offset="0.48" stop-color="#36bfff" stop-opacity="0.68"/>
-      <stop offset="0.68" stop-color="#0645b4" stop-opacity="0.8"/>
-      <stop offset="0.86" stop-color="#1f9af0" stop-opacity="0.9"/>
-      <stop offset="1" stop-color="#c5fbff" stop-opacity="0.96"/>
-    </linearGradient>
-    <linearGradient id="am-caustic" x1="68" y1="160" x2="188" y2="170" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#4ff2ff" stop-opacity="0"/>
-      <stop offset="0.24" stop-color="#50f3ff" stop-opacity="0.72"/>
-      <stop offset="0.5" stop-color="#dcffff" stop-opacity="0.95"/>
-      <stop offset="0.76" stop-color="#50f3ff" stop-opacity="0.72"/>
-      <stop offset="1" stop-color="#4ff2ff" stop-opacity="0"/>
-    </linearGradient>
-    <radialGradient id="am-softSheen" cx="50%" cy="50%" r="50%">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.62"/>
-      <stop offset="0.55" stop-color="#ffffff" stop-opacity="0.22"/>
-      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="am-specular" x1="78" y1="48" x2="112" y2="90" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.94"/>
-      <stop offset="0.5" stop-color="#ffffff" stop-opacity="0.68"/>
-      <stop offset="1" stop-color="#ffffff" stop-opacity="0.14"/>
-    </linearGradient>
-
-    <!-- Lowercase a -->
-    <linearGradient id="am-glyphPaint" x1="88" y1="67" x2="160" y2="144" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#ffffff"/>
-      <stop offset="0.3" stop-color="#f3fdff"/>
-      <stop offset="0.6" stop-color="#c7f4ff"/>
-      <stop offset="0.84" stop-color="#8bdcff"/>
-      <stop offset="1" stop-color="#55c3ff"/>
-    </linearGradient>
-
-    <!-- Chrome orbit -->
-    <linearGradient id="am-backSilver" x1="18" y1="132" x2="238" y2="132" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#ffffff"/>
-      <stop offset="0.18" stop-color="#c3ddf5"/>
-      <stop offset="0.42" stop-color="#8eafd2"/>
-      <stop offset="0.62" stop-color="#f4fbff"/>
-      <stop offset="0.82" stop-color="#a7c5e2"/>
-      <stop offset="1" stop-color="#ffffff"/>
-    </linearGradient>
-    <linearGradient id="am-swoosh" x1="18" y1="132" x2="238" y2="132" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#ffffff"/>
-      <stop offset="0.08" stop-color="#c6e1f8"/>
-      <stop offset="0.23" stop-color="#7ea2c9"/>
-      <stop offset="0.37" stop-color="#e9f7ff"/>
-      <stop offset="0.49" stop-color="#ffffff"/>
-      <stop offset="0.58" stop-color="#b2d3f0"/>
-      <stop offset="0.73" stop-color="#6e91b9"/>
-      <stop offset="0.87" stop-color="#d7eeff"/>
-      <stop offset="1" stop-color="#ffffff"/>
-    </linearGradient>
-
-    <!-- Lime graph nodes -->
-    <radialGradient id="am-nodeGlow" cx="50%" cy="50%" r="50%">
-      <stop offset="0" stop-color="#e6ff89" stop-opacity="0.66"/>
-      <stop offset="0.3" stop-color="#baff42" stop-opacity="0.4"/>
-      <stop offset="0.62" stop-color="#96ff26" stop-opacity="0.13"/>
-      <stop offset="1" stop-color="#8dff1e" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="am-nodeBody" cx="35%" cy="28%" r="76%" fx="29%" fy="22%">
-      <stop offset="0" stop-color="#ffffe2"/>
-      <stop offset="0.18" stop-color="#ebff80"/>
-      <stop offset="0.42" stop-color="#b6ff30"/>
-      <stop offset="0.68" stop-color="#7bea12"/>
-      <stop offset="0.86" stop-color="#4ac609"/>
-      <stop offset="1" stop-color="#218007"/>
-    </radialGradient>
-
-    <!-- Blur and clipping helpers -->
-    <filter id="am-haloBlur" x="-20%" y="-20%" width="140%" height="140%">
-      <feGaussianBlur stdDeviation="2.4"/>
-    </filter>
-    <filter id="am-blur1" x="-40%" y="-40%" width="180%" height="180%">
-      <feGaussianBlur stdDeviation="0.7"/>
-    </filter>
-    <filter id="am-blur2" x="-45%" y="-45%" width="190%" height="190%">
-      <feGaussianBlur stdDeviation="2.2"/>
-    </filter>
-    <filter id="am-blur3" x="-30%" y="-60%" width="160%" height="220%">
-      <feGaussianBlur stdDeviation="3"/>
-    </filter>
-    <filter id="am-blur4" x="-40%" y="-60%" width="180%" height="220%">
-      <feGaussianBlur stdDeviation="4.5"/>
-    </filter>
-    <filter id="am-blurCaustic" x="-30%" y="-60%" width="160%" height="220%">
-      <feGaussianBlur stdDeviation="2.4"/>
-    </filter>
-    <clipPath id="am-orbClip">
-      <circle cx="128" cy="121" r="82"/>
-    </clipPath>
-  
-    <symbol id="aero-mark" viewBox="0 0 256 256"><g transform="translate(0 5)">
-
-  <!-- Soft atmosphere, no tile or plate -->
-  <circle cx="128" cy="121" r="104" fill="url(#am-halo)" filter="url(#am-haloBlur)"/>
-
-  <!-- Far side of the orbit, hidden behind the orb -->
-  <g transform="rotate(-20 128 132)" fill="none" stroke-linecap="round">
-    <path d="M 18 132 A 110 32 0 0 1 238 132" stroke="#123b79" stroke-width="6.6" opacity="0.34"/>
-    <path d="M 18 132 A 110 32 0 0 1 238 132" stroke="url(#am-backSilver)" stroke-width="4.6"/>
-  </g>
-
-  <!-- Aqua glass orb -->
-  <circle cx="128" cy="121" r="82" fill="url(#am-orbBody)"/>
-
-  <g clip-path="url(#am-orbClip)">
-    <circle cx="128" cy="121" r="82" fill="url(#am-orbBounce)"/>
-    <circle cx="128" cy="121" r="82" fill="url(#am-orbEdge)"/>
-
-    <!-- Refracted light pooled along the bottom curve -->
-    <path d="M 71.7 168.3 A 73.5 73.5 0 0 0 184.3 168.3" fill="none" stroke="url(#am-caustic)" stroke-width="6.5" filter="url(#am-blurCaustic)"/>
-    <path d="M 84.4 170.2 A 66 66 0 0 0 171.6 170.2" fill="none" stroke="#c9fbff" stroke-width="1.6" opacity="0.44" filter="url(#am-blur1)"/>
-
-    <!-- Broad sheen and crisp window reflection -->
-    <ellipse cx="98" cy="78" rx="46" ry="26" transform="rotate(-33 98 78)" fill="url(#am-softSheen)" filter="url(#am-blur4)"/>
-    <path d="M 73 78 C 75.5 63 88.5 51.5 106 46.5 C 114 44.5 121 45.5 123.5 48.5 C 125 51 121.5 53.5 116.5 54.5 C 101 57.5 88.5 66.5 82 79.5 C 79 86.5 72 85 73 78 Z" fill="url(#am-specular)" filter="url(#am-blur1)"/>
-    <ellipse cx="95" cy="67.5" rx="13" ry="3.2" transform="rotate(-31 95 67.5)" fill="#ffffff" opacity="0.86" filter="url(#am-blur1)"/>
-    <circle cx="131.5" cy="53.5" r="2.8" fill="#ffffff" opacity="0.58" filter="url(#am-blur1)"/>
-
-    <!-- Soft drop shadow and bevel of the lowercase a -->
-    <g transform="translate(1.5 4)" fill="none" stroke="#03266f" stroke-width="20" stroke-linecap="round" stroke-linejoin="round" opacity="0.46" filter="url(#am-blur2)">
-      <ellipse cx="122" cy="103" rx="31" ry="31"/>
-      <path d="M 162 76 V 134"/>
-    </g>
-    <g fill="none" stroke="url(#am-glyphPaint)" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
-      <ellipse cx="122" cy="103" rx="31" ry="31"/>
-      <path d="M 162 76 V 134"/>
-    </g>
-    <!-- Glass bevel on the a -->
-    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M 97.6 83.8 A 31 31 0 0 1 116.2 72.4" stroke="#ffffff" stroke-width="3.3" opacity="0.92"/>
-      <path d="M 162 80 V 113" stroke="#ffffff" stroke-width="3.2" opacity="0.64"/>
-    </g>
-  </g>
-
-  <!-- Polished rim -->
-  <circle cx="128" cy="121" r="80.8" fill="none" stroke="url(#am-rim)" stroke-width="2.4"/>
-  <path d="M 63.8 171.7 A 79.8 79.8 0 0 0 192.2 171.7" fill="none" stroke="#d7fdff" stroke-width="1.2" opacity="0.42" filter="url(#am-blur1)"/>
-
-  <!-- Near side chrome orbit and lime graph nodes -->
-  <g transform="rotate(-20 128 132)">
-    <!-- Dimensional shadow cast onto the glass -->
-    <path d="M 18 132 A 110 39.5 0 0 0 238 132 A 110 29 0 0 1 18 132 Z" transform="translate(0 4.5)" fill="#031b58" opacity="0.44" filter="url(#am-blur3)"/>
-
-    <!-- Tapered silver swoosh -->
-    <path d="M 18 132 A 110 38.5 0 0 0 238 132 A 110 28.5 0 0 1 18 132 Z" fill="url(#am-swoosh)" stroke="#153b70" stroke-width="1" stroke-opacity="0.55" stroke-linejoin="round"/>
-    <path d="M 28.3 145.2 A 110 30.1 0 0 0 227.7 145.2" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" opacity="0.94"/>
-    <path d="M 37.9 153.4 A 110 37.3 0 0 0 218.1 153.4" fill="none" stroke="#e4f8ff" stroke-width="1.2" stroke-linecap="round" opacity="0.86"/>
-
-    <!-- Lime terminal on the left -->
-    <g transform="translate(18 132)">
-      <circle r="16" fill="url(#am-nodeGlow)"/>
-      <circle cy="1.8" r="10" fill="#0a4f08" opacity="0.42" filter="url(#am-blur2)"/>
-      <circle r="9.6" fill="url(#am-nodeBody)" stroke="#115c08" stroke-width="1.2"/>
-      <path d="M 6.7 2.4 A 7.1 7.1 0 0 1 -0.6 7.1" fill="none" stroke="#efffa8" stroke-width="1.3" stroke-linecap="round" opacity="0.6"/>
-      <ellipse cx="-2.8" cy="-3.2" rx="3.4" ry="2" transform="rotate(-25 -2.8 -3.2)" fill="#ffffff" opacity="0.84"/>
-      <circle cx="-4.6" cy="-4.7" r="1" fill="#ffffff" opacity="0.92"/>
-    </g>
-
-    <!-- Lime terminal on the right -->
-    <g transform="translate(238 132)">
-      <circle r="16" fill="url(#am-nodeGlow)"/>
-      <circle cy="1.8" r="10" fill="#0a4f08" opacity="0.42" filter="url(#am-blur2)"/>
-      <circle r="9.6" fill="url(#am-nodeBody)" stroke="#115c08" stroke-width="1.2"/>
-      <path d="M 6.7 2.4 A 7.1 7.1 0 0 1 -0.6 7.1" fill="none" stroke="#efffa8" stroke-width="1.3" stroke-linecap="round" opacity="0.6"/>
-      <ellipse cx="-2.8" cy="-3.2" rx="3.4" ry="2" transform="rotate(-25 -2.8 -3.2)" fill="#ffffff" opacity="0.84"/>
-      <circle cx="-4.6" cy="-4.7" r="1" fill="#ffffff" opacity="0.92"/>
-    </g>
-  </g>
-  </g></symbol>
-    <!-- Reusable functions additions -->
-    <pattern id="rfDots" width="16" height="16" patternUnits="userSpaceOnUse">
-      <circle cx="1.2" cy="1.2" r="0.95" fill="#9FD9EA" opacity="0.24"/>
-    </pattern>
-    <linearGradient id="rfLimeButton" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#E4FF9B"/>
-      <stop offset="0.5" stop-color="#A6EE4F"/>
-      <stop offset="1" stop-color="#7FCC37"/>
-    </linearGradient>
-    <linearGradient id="rfPinnedTile" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#11303C"/>
-      <stop offset="1" stop-color="#0A202B"/>
-    </linearGradient>
-    <radialGradient id="rfPinHalo" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0" stop-color="#A6EE4F" stop-opacity="0.26"/>
-      <stop offset="0.55" stop-color="#A6EE4F" stop-opacity="0.08"/>
-      <stop offset="1" stop-color="#A6EE4F" stop-opacity="0"/>
-    </radialGradient>
+  </style>
+<pattern id="rfDots" width="26" height="26" patternUnits="userSpaceOnUse"><circle cx="13.0" cy="13.0" r="0.9" fill="#8F97AA" opacity="0.2"/></pattern>
   </defs>
-
-  <g id="plate-background">
-    <rect x="0" y="0" width="1400" height="760" fill="#06131A"/>
-    <rect x="0" y="0" width="1400" height="760" fill="url(#bgBase)"/>
-    <ellipse cx="190" cy="20" rx="620" ry="330" fill="url(#glowAqua)"/>
-    <ellipse cx="1280" cy="754" rx="470" ry="280" fill="url(#glowViolet)"/>
-    <rect x="22" y="22" width="1356" height="716" rx="24" fill="none" stroke="#9FD9EA" stroke-width="1" stroke-opacity="0.13"/>
-  </g>
-
-  <g id="plate-header">
-    <use href="#aero-mark" xlink:href="#aero-mark" x="64" y="35" width="25" height="25"/>
-    <text x="98" y="52" class="kicker">aero visual handbook  ·  reusable functions</text>
-    <text x="64" y="107" class="h1">Reusable functions</text>
-    <text x="64" y="136" class="deck">Pin from one source canvas, trigger from any canvas. The action always resolves the current saved source graph and its prerequisites, never the canvas you are viewing.</text>
-    <line x1="64" y1="161" x2="1336" y2="161" stroke="#9FD9EA" stroke-width="1" opacity="0.16"/>
-    <rect x="1060" y="33" width="276" height="26" rx="13" fill="#06131A" stroke="#9FD9EA" stroke-width="1" stroke-opacity="0.32" opacity="0.62"/>
-    <circle cx="1075" cy="46" r="8" fill="#A6EE4F" fill-opacity="0.28" filter="url(#fblur4)"/>
-    <circle cx="1075" cy="46" r="2.6" fill="#A6EE4F"/>
-    <text x="1087" y="49.4" class="mono" font-size="9.2" font-weight="700" fill="#86A9B5" letter-spacing="0.9">EXPLANATORY PLATE · NOT A SCREENSHOT</text>
-  </g>
-
-  <!-- Three stages · define, pin, invoke -->
-  <g id="function-stages">
-    <g id="rf-stage-define">
-    <rect x="64" y="172" width="436" height="368" rx="16" fill="url(#panelFill)" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.34"/>
-    <text x="84" y="194" class="mono" font-size="10" font-weight="700" fill="#24C4E4" letter-spacing="1.5">01</text>
-    <line x1="105" y1="190.5" x2="127" y2="190.5" stroke="#24C4E4" stroke-width="1" opacity="0.6"/>
-    <text x="135" y="194" class="mono" font-size="9.6" font-weight="700" fill="#74E7F8" letter-spacing="1.6">DEFINE ONCE</text>
-    <text x="480" y="194" class="mono" font-size="8.2" font-weight="700" fill="#86A9B5" text-anchor="end" letter-spacing="0.95">LINKBOARD CANVAS</text>
-    <line x1="84" y1="203" x2="480" y2="203" stroke="#9FD9EA" stroke-width="1" opacity="0.1"/>
-    <text x="84" y="226" class="ui" font-size="17" font-weight="700" fill="#EAF6F4" letter-spacing="-0.15">A reusable Function with a value to fill</text>
-    <rect x="84" y="238" width="396" height="28" rx="9" fill="#051118" stroke="#9FD9EA" stroke-width="1" stroke-opacity="0.14"/>
-    <rect x="87" y="241" width="112" height="22" rx="7" fill="#24C4E4" fill-opacity="0.15" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.6"/>
-    <circle cx="100" cy="252" r="2.3" fill="#74E7F8"/>
-    <text x="108" y="256.4" class="ui" font-size="10" font-weight="700" fill="#EAF6F4">Linkboard</text>
-    <text x="224" y="256.5" class="ui" font-size="10" font-weight="500" fill="#B7CAD8">Campaign</text>
-    <text x="322" y="256.5" class="ui" font-size="10" font-weight="500" fill="#B7CAD8">Docs</text>
-    <text x="469" y="256.2" class="ui" font-size="8.2" font-weight="400" fill="#86A9B5" text-anchor="end">3 named canvases</text>
-    <g id="rf-define-canvas" transform="translate(84 278)">
-    <rect x="0" y="0" width="396" height="184" rx="10" fill="url(#wellFill)" stroke="#9FD9EA" stroke-width="1" stroke-opacity="0.16"/>
-    <rect x="1" y="1" width="394" height="182" rx="9" fill="url(#rfDots)" opacity="0.6"/>
-    <g id="rf-pricing-dim" opacity="0.58">
-        <text x="343" y="131.5" class="mono" font-size="6.8" font-weight="700" fill="#FF9A8A" text-anchor="middle" letter-spacing="0.25">not in scope</text>
-        <rect x="304" y="137" width="78" height="40" rx="7" fill="#0A222D" stroke="#9FD9EA" stroke-width="1" stroke-opacity="0.24"/>
-        <text x="312" y="151" class="mono" font-size="5.8" font-weight="700" fill="#86A9B5" letter-spacing="0.65">FUNCTION</text>
-        <text x="312" y="165" class="ui" font-size="8.2" font-weight="700" fill="#B7CAD8">Pricing table</text>
-      </g>
-    <g id="rf-header-shell">
-        <rect x="8" y="46" width="80" height="58" rx="8" fill="#0A222D" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.55"/>
-        <text x="17" y="62" class="mono" font-size="6.2" font-weight="700" fill="#74E7F8" letter-spacing="0.7">FUNCTION</text>
-        <text x="17" y="77" class="ui" font-size="9.4" font-weight="700" fill="#EAF6F4">Header shell</text>
-        <text x="17" y="90" class="mono" font-size="7.1" font-weight="500" fill="#86A9B5">sets the slot</text>
-        <circle cx="88" cy="75" r="3.3" fill="#071821" stroke="#24C4E4" stroke-width="1.5"/>
-      </g>
-    <g id="rf-prerequisite-edge">
-        <line x1="90.5" y1="75" x2="128" y2="75" stroke="#24C4E4" stroke-width="5" opacity="0.28" filter="url(#fblur4)"/>
-        <line x1="91.6" y1="75" x2="141" y2="75" stroke="#9FD9EA" stroke-width="1.7" opacity="0.92"/>
-        <polygon points="147.5,75 140.8,71.4 140.8,78.6" fill="#9FD9EA"/>
-        <rect x="91" y="55" width="58" height="16" rx="8" fill="#06131A" stroke="#9FD9EA" stroke-width="1" stroke-opacity="0.3"/>
-        <text x="120" y="66.2" class="mono" font-size="6.6" font-weight="700" fill="#D5E4EC" text-anchor="middle" letter-spacing="0.15">prerequisite</text>
-      </g>
-    <g id="rf-greeting-function">
-        <rect x="152" y="28" width="194" height="96" rx="11" fill="#B6A4F0" fill-opacity="0.08" stroke="#B6A4F0" stroke-width="5" stroke-opacity="0.28" filter="url(#fblur5)"/>
-        <rect x="152" y="26" width="194" height="98" rx="9" fill="#0C2733" stroke="#B6A4F0" stroke-width="1" stroke-opacity="0.85"/>
-        <text x="166" y="43" class="mono" font-size="6.8" font-weight="700" fill="#D0C4F5" letter-spacing="1">REUSABLE FUNCTION</text>
-        <g transform="translate(330 39) rotate(25) scale(0.8)"><line x1="0" y1="1.0" x2="0" y2="8.4" stroke="#A6EE4F" stroke-width="1.35" stroke-linecap="round"/><path d="M -3.4 -3.4 H 3.4 L 1.9 1.8 H -1.9 Z" fill="#A6EE4F"/><rect x="-6.0" y="-7.6" width="12.0" height="3.7" rx="1.85" fill="#A6EE4F"/><line x1="-3.6" y1="-2.9" x2="3.6" y2="-2.9" stroke="#0B2630" stroke-width="0.75" stroke-linecap="round" opacity="0.55"/></g>
-        <text x="166" y="63" class="ui" font-size="13" font-weight="700" fill="#EAF6F4">Greeting block</text>
-        <text x="166" y="84.9" class="mono" font-size="8.8" font-weight="500" fill="#B7CAD8">Hello,</text>
-        <rect x="202" y="72" width="58" height="18" rx="5" fill="#B6A4F0" fill-opacity="0.16" stroke="#B6A4F0" stroke-width="1" stroke-opacity="0.55"/>
-        <text x="231" y="84.7" class="mono" font-size="8.8" font-weight="700" fill="#F1EDFF" text-anchor="middle" letter-spacing="0.1">{{name}}</text>
-        <circle cx="170" cy="104" r="2" fill="#B6A4F0"/>
-        <text x="176" y="107" class="ui" font-size="8.5" font-weight="400" fill="#B7CAD8">1 named placeholder, asked each run</text>
-        <circle cx="152" cy="75" r="3.3" fill="#071821" stroke="#B6A4F0" stroke-width="1.5"/>
-        <circle cx="346" cy="75" r="3.3" fill="#071821" stroke="#B6A4F0" stroke-width="1.5"/>
-      </g>
-    </g>
-    <g id="rf-pin-row">
-        <rect x="84" y="474" width="396" height="50" rx="10" fill="#071821" stroke="#A6EE4F" stroke-width="1" stroke-opacity="0.32"/>
-        <circle cx="106" cy="499" r="12.5" fill="#A6EE4F" fill-opacity="0.13" stroke="#A6EE4F" stroke-width="1" stroke-opacity="0.48"/>
-        <g transform="translate(106 500.5) rotate(25) scale(0.95)"><line x1="0" y1="1.0" x2="0" y2="8.4" stroke="#A6EE4F" stroke-width="1.35" stroke-linecap="round"/><path d="M -3.4 -3.4 H 3.4 L 1.9 1.8 H -1.9 Z" fill="#A6EE4F"/><rect x="-6.0" y="-7.6" width="12.0" height="3.7" rx="1.85" fill="#A6EE4F"/><line x1="-3.6" y1="-2.9" x2="3.6" y2="-2.9" stroke="#0B2630" stroke-width="0.75" stroke-linecap="round" opacity="0.55"/></g>
-        <text x="126" y="495.5" class="ui" font-size="11.6" font-weight="700" fill="#EAF6F4">Pin from “Linkboard” · active canvas</text>
-        <text x="126" y="511.5" class="ui" font-size="9.2" font-weight="400" fill="#9DB3C6">Pin One Function. Ask is default. Build requires authorization.</text>
-        <rect x="418" y="485" width="48" height="28" rx="7" fill="#A6EE4F" fill-opacity="0.16" stroke="#A6EE4F" stroke-width="1" stroke-opacity="0.72"/>
-        <text x="442" y="503.2" class="mono" font-size="9.6" font-weight="700" fill="#D9FF85" text-anchor="middle">+ Pin</text>
-    </g>
-    </g>
-
-    <g id="rf-stage-pin">
-    <rect x="528" y="172" width="234" height="368" rx="16" fill="url(#panelFill)" stroke="#A6EE4F" stroke-width="1" stroke-opacity="0.3"/>
-    <text x="548" y="194" class="mono" font-size="10" font-weight="700" fill="#A6EE4F" letter-spacing="1.5">02</text>
-    <line x1="569" y1="190.5" x2="589" y2="190.5" stroke="#A6EE4F" stroke-width="1" opacity="0.6"/>
-    <text x="597" y="194" class="mono" font-size="9.6" font-weight="700" fill="#C8F58A" letter-spacing="1.5">PIN ONCE</text>
-    <g transform="translate(737 190) rotate(25) scale(0.72)"><line x1="0" y1="1.0" x2="0" y2="8.4" stroke="#A6EE4F" stroke-width="1.35" stroke-linecap="round"/><path d="M -3.4 -3.4 H 3.4 L 1.9 1.8 H -1.9 Z" fill="#A6EE4F"/><rect x="-6.0" y="-7.6" width="12.0" height="3.7" rx="1.85" fill="#A6EE4F"/><line x1="-3.6" y1="-2.9" x2="3.6" y2="-2.9" stroke="#0B2630" stroke-width="0.75" stroke-linecap="round" opacity="0.55"/></g>
-    <line x1="548" y1="203" x2="742" y2="203" stroke="#9FD9EA" stroke-width="1" opacity="0.1"/>
-    <text x="548" y="226" class="ui" font-size="17" font-weight="700" fill="#EAF6F4" letter-spacing="-0.15">Pin once, trigger</text>
-    <text x="548" y="245" class="ui" font-size="17" font-weight="700" fill="#EAF6F4" letter-spacing="-0.15">from any canvas</text>
-    <circle cx="645" cy="354" r="96" fill="url(#rfPinHalo)"/>
-    <rect x="546" y="268" width="198" height="176" rx="20" fill="#A6EE4F" fill-opacity="0.025" stroke="#A6EE4F" stroke-width="1" stroke-opacity="0.32" stroke-dasharray="4 5"/>
-    <rect x="555" y="280" width="68" height="24" rx="7" fill="#071821" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.35"/>
-    <circle cx="564" cy="292" r="2" fill="#74E7F8"/>
-    <text x="570" y="295.4" class="mono" font-size="6.8" font-weight="700" fill="#D8E6EE" letter-spacing="0.15">Linkboard</text>
-    <rect x="627" y="280" width="64" height="24" rx="7" fill="#071821" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.35"/>
-    <circle cx="636" cy="292" r="2" fill="#74E7F8"/>
-    <text x="642" y="295.4" class="mono" font-size="6.8" font-weight="700" fill="#D8E6EE" letter-spacing="0.15">Campaign</text>
-    <rect x="695" y="280" width="40" height="24" rx="7" fill="#071821" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.35"/>
-    <circle cx="703" cy="292" r="2" fill="#74E7F8"/>
-    <text x="709" y="295.4" class="mono" font-size="6.8" font-weight="700" fill="#D8E6EE" letter-spacing="0.15">Docs</text>
-    <path d="M 589 306 C 589 319 618 317 618 330" fill="none" stroke="#A6EE4F" stroke-width="1.3" stroke-opacity="0.7" stroke-dasharray="2.5 3.5" stroke-linecap="round"/>
-    <path d="M 659 306 V 330" fill="none" stroke="#A6EE4F" stroke-width="1.3" stroke-opacity="0.7" stroke-dasharray="2.5 3.5" stroke-linecap="round"/>
-    <path d="M 715 306 C 715 319 684 317 684 330" fill="none" stroke="#A6EE4F" stroke-width="1.3" stroke-opacity="0.7" stroke-dasharray="2.5 3.5" stroke-linecap="round"/>
-    <g id="rf-workspace-action-tile">
-        <rect x="566" y="332" width="158" height="80" rx="12" fill="#A6EE4F" fill-opacity="0.08" stroke="#A6EE4F" stroke-width="5" stroke-opacity="0.32" filter="url(#fblur5)"/>
-        <rect x="566" y="330" width="158" height="80" rx="11" fill="url(#rfPinnedTile)" stroke="#A6EE4F" stroke-width="1" stroke-opacity="0.8"/>
-        <text x="578" y="346" class="mono" font-size="6.8" font-weight="700" fill="#D9FF85" letter-spacing="0.85">PINNED ACTION</text>
-        <g transform="translate(710 342) rotate(25) scale(0.78)"><line x1="0" y1="1.0" x2="0" y2="8.4" stroke="#A6EE4F" stroke-width="1.35" stroke-linecap="round"/><path d="M -3.4 -3.4 H 3.4 L 1.9 1.8 H -1.9 Z" fill="#A6EE4F"/><rect x="-6.0" y="-7.6" width="12.0" height="3.7" rx="1.85" fill="#A6EE4F"/><line x1="-3.6" y1="-2.9" x2="3.6" y2="-2.9" stroke="#0B2630" stroke-width="0.75" stroke-linecap="round" opacity="0.55"/></g>
-        <text x="578" y="365" class="ui" font-size="12.4" font-weight="700" fill="#EAF6F4">Greeting block</text>
-        <rect x="578" y="375" width="58" height="18" rx="5" fill="#B6A4F0" fill-opacity="0.16" stroke="#B6A4F0" stroke-width="1" stroke-opacity="0.55"/>
-        <text x="607" y="387.7" class="mono" font-size="8.6" font-weight="700" fill="#F1EDFF" text-anchor="middle" letter-spacing="0.1">{{name}}</text>
-        <text x="640" y="387.8" class="ui" font-size="7.4" font-weight="700" fill="#74E7F8">from Linkboard</text>
-        <circle cx="618" cy="330" r="2.2" fill="#A6EE4F"/>
-        <circle cx="659" cy="330" r="2.2" fill="#A6EE4F"/>
-        <circle cx="684" cy="330" r="2.2" fill="#A6EE4F"/>
-      </g>
-    <text x="645" y="433" class="mono" font-size="6.8" font-weight="700" fill="#A6EE4F" text-anchor="middle" letter-spacing="0.9" opacity="0.74">ONE WORKSPACE</text>
-    <text x="548" y="468" class="ui" font-size="11.2" font-weight="700" fill="#EAF6F4">Trigger on any canvas.</text>
-    <text x="548" y="484" class="ui" font-size="10.4" font-weight="400" fill="#B7CAD8">It still resolves Linkboard,</text>
-    <text x="548" y="499" class="ui" font-size="10.4" font-weight="400" fill="#B7CAD8">the saved source it was</text>
-    <text x="548" y="514" class="ui" font-size="10.4" font-weight="400" fill="#B7CAD8">pinned from. <tspan fill="#C8F58A" font-weight="700">Not Campaign.</tspan></text>
-    </g>
-
-    <g id="rf-stage-invoke">
-    <rect x="790" y="172" width="546" height="368" rx="16" fill="url(#panelFill)" stroke="#B6A4F0" stroke-width="1" stroke-opacity="0.34"/>
-    <text x="810" y="194" class="mono" font-size="10" font-weight="700" fill="#B6A4F0" letter-spacing="1.5">03</text>
-    <line x1="831" y1="190.5" x2="853" y2="190.5" stroke="#B6A4F0" stroke-width="1" opacity="0.6"/>
-    <text x="861" y="194" class="mono" font-size="9.6" font-weight="700" fill="#D0C4F5" letter-spacing="1.5">INVOKE ON ANOTHER CANVAS</text>
-    <text x="1316" y="194" class="mono" font-size="8.2" font-weight="700" fill="#86A9B5" text-anchor="end" letter-spacing="0.95">TAPPED ON CAMPAIGN</text>
-    <line x1="810" y1="203" x2="1316" y2="203" stroke="#9FD9EA" stroke-width="1" opacity="0.1"/>
-    <text x="810" y="226" class="ui" font-size="17" font-weight="700" fill="#EAF6F4" letter-spacing="-0.15">Trigger on Campaign. It resolves Linkboard.</text>
-    <rect x="810" y="238" width="506" height="28" rx="9" fill="#051118" stroke="#9FD9EA" stroke-width="1" stroke-opacity="0.14"/>
-    <circle cx="826" cy="252" r="2.2" fill="#74E7F8" fill-opacity="0.85"/>
-    <text x="833" y="256.4" class="ui" font-size="10" font-weight="500" fill="#B7CAD8">Linkboard</text>
-    <rect x="913" y="241" width="112" height="22" rx="7" fill="#B6A4F0" fill-opacity="0.16" stroke="#B6A4F0" stroke-width="1" stroke-opacity="0.62"/>
-    <circle cx="927" cy="252" r="2.3" fill="#D0C4F5"/>
-    <text x="935" y="256.4" class="ui" font-size="10" font-weight="700" fill="#EAF6F4">Campaign</text>
-    <circle cx="1044" cy="252" r="2.2" fill="#74E7F8" fill-opacity="0.85"/>
-    <text x="1051" y="256.4" class="ui" font-size="10" font-weight="500" fill="#B7CAD8">Docs</text>
-    <text x="1304" y="255.8" class="mono" font-size="7.1" font-weight="700" fill="#86A9B5" text-anchor="end" letter-spacing="0.55">TAPPED ON CAMPAIGN · SOURCE LINKBOARD</text>
-    <rect x="810" y="278" width="506" height="244" rx="10" fill="url(#wellFill)" stroke="#9FD9EA" stroke-width="1" stroke-opacity="0.16"/>
-    <rect x="811" y="279" width="504" height="242" rx="9" fill="url(#rfDots)" opacity="0.56"/>
-    <g id="rf-invocation-sheet">
-    <rect x="822" y="290" width="328" height="220" rx="11" fill="#071821" stroke="#B6A4F0" stroke-width="1" stroke-opacity="0.42"/>
-    <rect x="834" y="297" width="22" height="22" rx="6" fill="#B6A4F0" fill-opacity="0.16" stroke="#B6A4F0" stroke-width="1" stroke-opacity="0.5"/>
-    <path d="M 845 302.5 L 846.2 306.3 L 850 307.5 L 846.2 308.7 L 845 312.5 L 843.8 308.7 L 840 307.5 L 843.8 306.3 Z" fill="#D0C4F5"/>
-    <text x="864" y="306" class="ui" font-size="12.2" font-weight="700" fill="#EAF6F4">Greeting block</text>
-    <text x="864" y="318" class="ui" font-size="7.6" font-weight="400" fill="#86A9B5">pinned Function + prerequisites</text>
-    <rect x="1040" y="298" width="98" height="18" rx="9" fill="#A6EE4F" fill-opacity="0.1" stroke="#A6EE4F" stroke-width="1" stroke-opacity="0.45"/>
-    <text x="1089" y="310.2" class="mono" font-size="6.4" font-weight="700" fill="#D9FF85" text-anchor="middle" letter-spacing="0.45">FROM LINKBOARD</text>
-    <line x1="834" y1="327" x2="1138" y2="327" stroke="#9FD9EA" stroke-width="1" opacity="0.1"/>
-    <rect x="834" y="333" width="304" height="34" rx="7" fill="#24C4E4" fill-opacity="0.07" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.32"/>
-    <text x="844" y="346.2" class="mono" font-size="6.6" font-weight="700" fill="#74E7F8" letter-spacing="0.8">CURRENT SAVED SOURCE</text>
-    <text x="844" y="359.4" class="ui" font-size="8.1" font-weight="500" fill="#EAF6F4"><tspan fill="#74E7F8" font-weight="700">Linkboard</tspan> as saved now · Header shell + Greeting block</text>
-    <text x="834" y="378.5" class="mono" font-size="7.2" font-weight="700" fill="#86A9B5" letter-spacing="0.8">VALUE FOR <tspan fill="#D0C4F5" font-weight="700">{{name}}</tspan></text>
-    <rect x="834" y="384" width="304" height="30" rx="8" fill="#0C2733" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.55"/>
-    <rect x="842" y="389" width="54" height="20" rx="5" fill="#B6A4F0" fill-opacity="0.16" stroke="#B6A4F0" stroke-width="1" stroke-opacity="0.5"/>
-    <text x="869" y="402.6" class="mono" font-size="7.4" font-weight="700" fill="#F1EDFF" text-anchor="middle">{{name}}</text>
-    <text x="906" y="403.2" class="mono" font-size="9.4" font-weight="500" fill="#86A9B5">=</text>
-    <text x="920" y="403.4" class="ui" font-size="12.2" font-weight="700" fill="#EAF6F4">Maya</text>
-    <text x="1128" y="403" class="ui" font-size="8.2" font-weight="400" fill="#86A9B5" text-anchor="end">example value</text>
-    <rect x="834" y="419" width="304" height="28" rx="7" fill="#051118" stroke="#9FD9EA" stroke-width="1" stroke-opacity="0.16"/>
-    <text x="844" y="436.8" class="mono" font-size="6.8" font-weight="700" fill="#86A9B5" letter-spacing="0.85">BECOMES</text>
-    <text x="904" y="437" class="mono" font-size="10.6" font-weight="500" fill="#B7CAD8">Hello,</text>
-    <rect x="950" y="422" width="54" height="22" rx="11" fill="#24C4E4" fill-opacity="0.16" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.6"/>
-    <text x="977" y="436.8" class="ui" font-size="10" font-weight="700" fill="#EAF6F4" text-anchor="middle">Maya</text>
-    <rect x="834" y="454" width="146" height="27" rx="7" fill="#24C4E4" fill-opacity="0.14" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.65"/>
-    <circle cx="846" cy="467.5" r="5.4" fill="#24C4E4"/><path d="M 843.57 467.6 l 1.72 1.72 l 3.24 -3.36" fill="none" stroke="#06131A" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
-    <text x="856" y="471" class="ui" font-size="8.2" font-weight="700" fill="#EAF6F4">Run Ask (read-only) ▸</text>
-    <rect x="986" y="454" width="152" height="27" rx="7" fill="#0A202B" stroke="#A6EE4F" stroke-width="1" stroke-opacity="0.55"/>
-    <g transform="translate(997 467.8) scale(0.8)"><path d="M -3.6 -1.2 V -3.9 A 3.6 3.6 0 0 1 3.6 -3.9 V -1.2" fill="none" stroke="#D9FF85" stroke-width="1.4" stroke-linecap="round"/><rect x="-5.6" y="-1.6" width="11.2" height="8.4" rx="2.2" fill="#D9FF85"/><circle cx="0" cy="2.1" r="1.25" fill="#0A222D"/></g>
-    <text x="1007" y="471" class="ui" font-size="8.2" font-weight="700" fill="#D9FF85">Authorize &amp; run Build ▸</text>
-    <text x="986" y="497.5" class="ui" font-size="8.1" font-weight="500" fill="#9DB3C6" text-anchor="middle">Ask is the default. Every Build waits for authorization.</text>
-    </g>
-    <g id="rf-source-and-tap">
-      <rect x="1162" y="290" width="142" height="90" rx="12" fill="#A6EE4F" fill-opacity="0.08" stroke="#24C4E4" stroke-width="5" stroke-opacity="0.22" filter="url(#fblur5)"/>
-      <rect x="1162" y="290" width="142" height="90" rx="10" fill="url(#rfPinnedTile)" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.7"/>
-      <text x="1172" y="305" class="mono" font-size="6.4" font-weight="700" fill="#74E7F8" letter-spacing="0.8">PINNED FROM</text>
-      <text x="1172" y="322" class="ui" font-size="13" font-weight="700" fill="#EAF6F4">Linkboard</text>
-      <line x1="1172" y1="329" x2="1294" y2="329" stroke="#9FD9EA" stroke-width="1" opacity="0.12"/>
-      <text x="1172" y="342" class="mono" font-size="6.1" font-weight="700" fill="#D9FF85" letter-spacing="0.55">CURRENT SAVED SOURCE</text>
-      <text x="1172" y="356" class="ui" font-size="8.2" font-weight="500" fill="#B7CAD8">Header shell →</text>
-      <text x="1172" y="368" class="ui" font-size="8.2" font-weight="500" fill="#EAF6F4">Greeting block</text>
-    </g>
-    <g id="rf-tapped-canvas">
-      <rect x="1162" y="390" width="142" height="48" rx="9" fill="#0A202B" stroke="#B6A4F0" stroke-width="1" stroke-opacity="0.35"/>
-      <text x="1172" y="405" class="mono" font-size="6.2" font-weight="700" fill="#D0C4F5" letter-spacing="0.65">YOU TAPPED ON</text>
-      <text x="1172" y="420" class="ui" font-size="10.6" font-weight="700" fill="#EAF6F4">Campaign</text>
-      <text x="1172" y="431.5" class="ui" font-size="7.4" font-weight="400" fill="#86A9B5">tap canvas · not read</text>
-    </g>
-    <text x="1233" y="460" class="ui" font-size="8.8" font-weight="400" fill="#86A9B5" text-anchor="middle">Campaign nodes, notes</text>
-    <text x="1233" y="473" class="ui" font-size="8.8" font-weight="400" fill="#86A9B5" text-anchor="middle">and ink stay out.</text>
-    <text x="1233" y="491" class="ui" font-size="8.8" font-weight="400" fill="#86A9B5" text-anchor="middle">Unrelated Linkboard</text>
-    <text x="1233" y="504" class="ui" font-size="8.8" font-weight="400" fill="#86A9B5" text-anchor="middle">content stays out too.</text>
-    </g>
-    <g id="rf-flow-arrow-1">
-      <circle cx="511" cy="356" r="11" fill="#06131A" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.65"/>
-      <circle cx="511" cy="356" r="11" fill="none" stroke="#24C4E4" stroke-width="3" stroke-opacity="0.2" filter="url(#fblur4)"/>
-      <path d="M 508.8 351.8 L 513.8 356 L 508.8 360.2" fill="none" stroke="#74E7F8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-    </g>
-    <g id="rf-flow-arrow-2">
-      <circle cx="773" cy="356" r="11" fill="#06131A" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.65"/>
-      <circle cx="773" cy="356" r="11" fill="none" stroke="#24C4E4" stroke-width="3" stroke-opacity="0.2" filter="url(#fblur4)"/>
-      <path d="M 770.8 351.8 L 775.8 356 L 770.8 360.2" fill="none" stroke="#74E7F8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-    </g>
-  </g>
-
-  <!-- Four rules of the workspace action -->
-  <g id="function-contract">
-    <g id="rf-card-saved-source">
-    <rect x="64" y="552" width="306" height="134" rx="13" fill="url(#panelFill)" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.3"/>
-    <rect x="80" y="567" width="28" height="28" rx="8" fill="#24C4E4" fill-opacity="0.13" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.48"/>
-    <g transform="translate(94 581.5) rotate(-38) scale(0.96)" fill="none" stroke="#74E7F8" stroke-width="1.7" stroke-linecap="round"><path d="M -1.5 -4.4 H -5.2 A 4.2 4.2 0 0 0 -5.2 4.0 H -1.5"/><path d="M 1.5 -4.4 H 5.2 A 4.2 4.2 0 0 1 5.2 4.0 H 1.5"/><line x1="-3.4" y1="0" x2="3.4" y2="0"/></g>
-    <text x="117" y="586" class="ui" font-size="11.6" font-weight="700" fill="#EAF6F4" letter-spacing="-0.05">Pinned to Linkboard, not Campaign</text>
-    <text x="80" y="611" class="mono" font-size="7.2" font-weight="700" fill="#74E7F8" letter-spacing="0.95">CURRENT SAVED SOURCE · LINKBOARD</text>
-    <text x="80" y="632" class="ui" font-size="10.4" font-weight="400" fill="#B7CAD8">Triggering on Campaign still loads</text>
-    <text x="80" y="647.5" class="ui" font-size="10.4" font-weight="400" fill="#B7CAD8">Linkboard as it is saved now.</text>
-    <text x="80" y="663" class="ui" font-size="10.4" font-weight="400" fill="#B7CAD8">The pin stores no stale graph copy.</text>
-    </g>
-    <g id="rf-card-not-a-script">
-    <rect x="386" y="552" width="306" height="134" rx="13" fill="url(#panelFill)" stroke="#B6A4F0" stroke-width="1" stroke-opacity="0.3"/>
-    <rect x="402" y="567" width="28" height="28" rx="8" fill="#B6A4F0" fill-opacity="0.13" stroke="#B6A4F0" stroke-width="1" stroke-opacity="0.48"/>
-    <text x="416" y="586" class="mono" font-size="15" font-weight="700" fill="#D0C4F5" text-anchor="middle">{}</text>
-    <text x="439" y="586" class="ui" font-size="11.6" font-weight="700" fill="#EAF6F4" letter-spacing="-0.05">Named placeholders per run</text>
-    <text x="402" y="611" class="mono" font-size="7.2" font-weight="700" fill="#D0C4F5" letter-spacing="0.95">INPUTS · {{name}} · NO ARBITRARY CODE</text>
-    <text x="402" y="632" class="ui" font-size="10.4" font-weight="400" fill="#B7CAD8">Write {{name}} in node text. Each run asks</text>
-    <text x="402" y="647.5" class="ui" font-size="10.4" font-weight="400" fill="#B7CAD8">for a non-blank value and fills it once.</text>
-    <text x="402" y="663" class="ui" font-size="10.4" font-weight="400" fill="#B7CAD8">Aero never saves input values. Replies may quote them.</text>
-    </g>
-    <g id="rf-card-ask-default">
-    <rect x="708" y="552" width="306" height="134" rx="13" fill="url(#panelFill)" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.3"/>
-    <rect x="724" y="567" width="28" height="28" rx="8" fill="#24C4E4" fill-opacity="0.13" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.48"/>
-    <circle cx="738" cy="581.5" r="7.6" fill="#24C4E4"/><path d="M 734.58 581.65 l 2.43 2.43 l 4.56 -4.71" fill="none" stroke="#06131A" stroke-width="1.824" stroke-linecap="round" stroke-linejoin="round"/>
-    <text x="761" y="586" class="ui" font-size="11.6" font-weight="700" fill="#EAF6F4" letter-spacing="-0.05">No-input Ask runs in one tap</text>
-    <text x="724" y="611" class="mono" font-size="7.2" font-weight="700" fill="#74E7F8" letter-spacing="0.95">READ-ONLY DEFAULT · ONE-TAP ASK</text>
-    <text x="724" y="632" class="ui" font-size="10.4" font-weight="400" fill="#B7CAD8">Ask is the default. With no placeholders,</text>
-    <text x="724" y="647.5" class="ui" font-size="10.4" font-weight="400" fill="#B7CAD8">one tap runs Ask read-only. With inputs,</text>
-    <text x="724" y="663" class="ui" font-size="10.4" font-weight="400" fill="#B7CAD8">fill fields, review, then press Run Ask.</text>
-    </g>
-    <g id="rf-card-build-gated">
-    <rect x="1030" y="552" width="306" height="134" rx="13" fill="url(#panelFill)" stroke="#A6EE4F" stroke-width="1" stroke-opacity="0.3"/>
-    <rect x="1046" y="567" width="28" height="28" rx="8" fill="#A6EE4F" fill-opacity="0.13" stroke="#A6EE4F" stroke-width="1" stroke-opacity="0.48"/>
-    <g transform="translate(1060 581.5) scale(1.15)"><path d="M -3.6 -1.2 V -3.9 A 3.6 3.6 0 0 1 3.6 -3.9 V -1.2" fill="none" stroke="#D9FF85" stroke-width="1.4" stroke-linecap="round"/><rect x="-5.6" y="-1.6" width="11.2" height="8.4" rx="2.2" fill="#D9FF85"/><circle cx="0" cy="2.1" r="1.25" fill="#0A222D"/></g>
-    <text x="1083" y="586" class="ui" font-size="11.6" font-weight="700" fill="#EAF6F4" letter-spacing="-0.05">Every Build waits for authorization</text>
-    <text x="1046" y="611" class="mono" font-size="7.2" font-weight="700" fill="#C8F58A" letter-spacing="0.95">PIN BUILD ACCESS · AUTHORIZE EVERY RUN</text>
-    <text x="1046" y="627" class="ui" font-size="9.9" font-weight="400" fill="#B7CAD8">Build access is chosen when pinning.</text>
-    <text x="1046" y="640" class="ui" font-size="9.9" font-weight="400" fill="#B7CAD8">Each Build run previews the exact prompt</text>
-    <text x="1046" y="653" class="ui" font-size="9.9" font-weight="400" fill="#B7CAD8">and waits for Authorize &amp; run Build ▸.</text>
-    <text x="1046" y="666" class="ui" font-size="9.9" font-weight="400" fill="#B7CAD8">Cancel sends nothing. Authorization is never reused.</text>
-    </g>
-  </g>
-
-  <g id="plate-footer">
-    <line x1="64" y1="700" x2="1336" y2="700" stroke="#9FD9EA" stroke-width="1" opacity="0.1"/>
-    <text x="64" y="726" class="mono" font-size="9.2" font-weight="700" fill="#86A9B5" letter-spacing="0.8" opacity="0.78">aero visual handbook</text>
-    <text x="700" y="726" class="mono" font-size="9.2" font-weight="500" fill="#86A9B5" text-anchor="middle" letter-spacing="0.8" opacity="0.78">Reusable functions</text>
-    <text x="1336" y="726" class="mono" font-size="9.2" font-weight="500" fill="#86A9B5" text-anchor="end" letter-spacing="0.6" opacity="0.78">Editable SVG · 1400 × 760</text>
-  </g>
+<rect x="0" y="0" width="1400" height="760" fill="#08090D"/>
+<text x="48" y="41" class="ui" font-size="18" font-weight="700" fill="#E9ECF3">aero</text>
+<circle cx="100.1" cy="38.48" r="2.5" fill="#9D8FFF"/>
+<text x="122" y="40" class="mono" font-size="11.5" font-weight="700" fill="#8F97AA" letter-spacing="1">VISUAL HANDBOOK  /  REUSABLE FUNCTIONS</text>
+<rect x="1083.85" y="23" width="268.15" height="25" rx="12.5" fill="#0E1015" stroke="#2C3342" stroke-width="1"/>
+<circle cx="1096.85" cy="35.5" r="2.4" fill="#8F97AA"/>
+<text x="1104.85" y="39.5" class="mono" font-size="11.5" font-weight="700" fill="#8F97AA" letter-spacing="0.6">EXPLANATORY PLATE · EDITABLE SVG</text>
+<text x="48" y="93" class="ui" font-size="30" font-weight="700" fill="#E9ECF3" letter-spacing="-0.3">Reusable functions</text>
+<text x="48" y="119" class="ui" font-size="13" fill="#A7AEC0">Pin from one source canvas, then trigger the action from any canvas. Each run resolves the current saved source and its prerequisites.</text>
+<line x1="48" y1="140" x2="1352" y2="140" stroke="#1F242F" stroke-width="1"/>
+<rect x="48" y="158" width="432" height="356" rx="10" fill="#12151C" stroke="#1F242F" stroke-width="1"/>
+<text x="64" y="182" class="mono" font-size="11.5" font-weight="700" fill="#9D8FFF" letter-spacing="0.8">01</text>
+<text x="86.65" y="182" class="mono" font-size="11.5" font-weight="700" fill="#8F97AA" letter-spacing="1.1">DEFINE ONCE</text>
+<text x="464" y="182" class="mono" font-size="11.5" font-weight="700" fill="#8F97AA" text-anchor="end" letter-spacing="0.4">LINKBOARD CANVAS</text>
+<text x="64" y="206" class="ui" font-size="17" font-weight="700" fill="#E9ECF3">A reusable Function with a value to fill</text>
+<rect x="64" y="220" width="400" height="30" rx="6" fill="#0B0D12" stroke="#2C3342" stroke-width="1"/>
+<rect x="67" y="223" width="96" height="24" rx="5" fill="#25213A" stroke="#6C5FE0" stroke-width="1"/>
+<text x="115" y="239.5" class="ui" font-size="11.5" font-weight="700" fill="#CFC8FF" text-anchor="middle">Linkboard</text>
+<text x="209" y="239.5" class="ui" font-size="11.5" fill="#A7AEC0" text-anchor="middle">Campaign</text>
+<text x="283" y="239.5" class="ui" font-size="11.5" fill="#A7AEC0" text-anchor="middle">Docs</text>
+<text x="454" y="239.5" class="ui" font-size="11.5" fill="#8F97AA" text-anchor="end">3 named canvases</text>
+<rect x="64" y="258" width="400" height="190" rx="8" fill="#0C0E13" stroke="#1F242F" stroke-width="1"/>
+<rect x="64" y="258" width="400" height="190" rx="8" fill="url(#rfDots)"/>
+<text x="78" y="278" class="mono" font-size="11.5" font-weight="700" fill="#8F97AA" letter-spacing="0.2">LINKBOARD · TEMPLATE + PREREQ</text>
+<text x="450" y="278" class="mono" font-size="11.5" font-weight="700" fill="#8F97AA" text-anchor="end" letter-spacing="0.2">1 VALUE TO FILL</text>
+<rect x="78" y="300" width="112" height="68" rx="8" fill="#161A23" stroke="#2E3546" stroke-width="1"/>
+<rect x="79.5" y="306" width="3" height="56" rx="1.5" fill="#A99BFF"/>
+<rect x="88" y="307" width="18" height="16" rx="4" fill="#2A2442"/>
+<text x="97" y="319.02" class="mono" font-size="11.5" font-weight="700" fill="#A99BFF" text-anchor="middle">F</text>
+<text x="108" y="319.5" class="mono" font-size="11.5" fill="#A7AEC0" letter-spacing="0.2">FUNCTION</text>
+<line x1="88" y1="327" x2="181" y2="327" stroke="#1F242F" stroke-width="1"/>
+<text x="88" y="344" class="ui" font-size="12.5" font-weight="700" fill="#E9ECF3">Header shell</text>
+<text x="88" y="359" class="ui" font-size="12" fill="#A7AEC0">sets the slot</text>
+<line x1="190" y1="334" x2="226" y2="334" stroke="#A99BFF" stroke-width="1.75" opacity="0.72"/>
+<polygon points="232,334 225.5,330.6 225.5,337.4" fill="#A99BFF"/>
+<rect x="232" y="287" width="190" height="94" rx="9" fill="#161A23" stroke="#2E3546" stroke-width="1"/>
+<rect x="233.5" y="293" width="3" height="82" rx="1.5" fill="#A99BFF"/>
+<rect x="244" y="294" width="18" height="16" rx="4" fill="#2A2442"/>
+<text x="253" y="306.02" class="mono" font-size="11.5" font-weight="700" fill="#A99BFF" text-anchor="middle">F</text>
+<text x="266" y="306.5" class="mono" font-size="11.5" fill="#A7AEC0" letter-spacing="0.3">FUNCTION</text>
+<text x="410" y="306.5" class="mono" font-size="11.5" font-weight="700" fill="#A99BFF" text-anchor="end" letter-spacing="0.4">REUSABLE</text>
+<line x1="244" y1="315" x2="410" y2="315" stroke="#1F242F" stroke-width="1"/>
+<text x="244" y="337" class="ui" font-size="13.5" font-weight="700" fill="#E9ECF3">Greeting block</text>
+<text x="244" y="356" class="ui" font-size="12" fill="#E9ECF3"><tspan font-size="12" fill="#E9ECF3">Hello, </tspan><tspan class="mono" font-size="11.5" font-weight="700" fill="#A99BFF">{{name}}</tspan></text>
+<text x="244" y="372" class="ui" font-size="11.5" fill="#8F97AA">1 named placeholder</text>
+<circle cx="190" cy="334" r="6" fill="#0C0E13" stroke="#A99BFF" stroke-width="1.5"/>
+<circle cx="190" cy="334" r="2.4" fill="#A99BFF"/>
+<circle cx="232" cy="334" r="6" fill="#0C0E13" stroke="#A99BFF" stroke-width="1.5"/>
+<circle cx="232" cy="334" r="1.9" fill="#0C0E13"/>
+<circle cx="422" cy="334" r="6" fill="#0C0E13" stroke="#A99BFF" stroke-width="1.5"/>
+<circle cx="422" cy="334" r="2.4" fill="#A99BFF"/>
+<text x="78" y="408" class="ui" font-size="12" fill="#A7AEC0">Header shell is a prerequisite</text>
+<text x="78" y="425" class="ui" font-size="12" fill="#A7AEC0">of Greeting block.</text>
+<text x="318" y="397" class="mono" font-size="11.5" font-weight="700" fill="#8F97AA" letter-spacing="0.3">OUTSIDE THIS PIN</text>
+<g opacity="0.82">
+<rect x="318" y="404" width="132" height="32" rx="6" fill="#161A23" stroke="#2E3546" stroke-width="1"/>
+<rect x="319.5" y="410" width="3" height="20" rx="1.5" fill="#A99BFF"/>
+<rect x="328" y="411" width="18" height="16" rx="4" fill="#2A2442"/>
+<text x="337" y="423.02" class="mono" font-size="11.5" font-weight="700" fill="#A99BFF" text-anchor="middle">F</text>
+<text x="350" y="422.5" class="ui" font-size="12" font-weight="700" fill="#E9ECF3">Pricing table</text>
+</g>
+<text x="64" y="472" class="ui" font-size="12" fill="#A7AEC0">Pin it from the ACTIONS rail.</text>
+<text x="64" y="491" class="ui" font-size="12" fill="#8F97AA">Ask is the default. Build asks every run.</text>
+<rect x="396" y="462" width="68" height="28" rx="6" fill="#181C25" stroke="#2C3342" stroke-width="1"/>
+<g transform="translate(405 469) scale(0.88)"><path d="M6 3 L10 3 L9.2 6.2 L11.6 8.6 H4.4 L6.8 6.2 Z M8 8.6 V13.6" fill="none" stroke="#A7AEC0" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="425" y="480" class="ui" font-size="11.5" fill="#A7AEC0">Pin</text>
+<rect x="504" y="158" width="244" height="356" rx="10" fill="#12151C" stroke="#1F242F" stroke-width="1"/>
+<text x="520" y="182" class="mono" font-size="11.5" font-weight="700" fill="#9D8FFF" letter-spacing="0.8">02</text>
+<text x="542.65" y="182" class="mono" font-size="11.5" font-weight="700" fill="#8F97AA" letter-spacing="1.1">PIN ONCE</text>
+<text x="520" y="204" class="ui" font-size="15.5" font-weight="700" fill="#E9ECF3">Pin once, trigger from</text>
+<text x="520" y="223" class="ui" font-size="15.5" font-weight="700" fill="#E9ECF3">any canvas</text>
+<rect x="520" y="238" width="208" height="214" rx="8" fill="#0C0E13" stroke="#1F242F" stroke-width="1"/>
+<rect x="520" y="238" width="208" height="214" rx="8" fill="url(#rfDots)"/>
+<rect x="526" y="250" width="80" height="24" rx="4.5" fill="#25213A" stroke="#6C5FE0" stroke-width="1"/>
+<text x="566" y="266" class="ui" font-size="11.5" font-weight="700" fill="#CFC8FF" text-anchor="middle">Linkboard</text>
+<rect x="609" y="250" width="68" height="24" rx="4.5" fill="#0B0D12" stroke="#1F242F" stroke-width="1"/>
+<text x="643" y="266" class="ui" font-size="11.5" fill="#A7AEC0" text-anchor="middle">Campaign</text>
+<rect x="680" y="250" width="44" height="24" rx="4.5" fill="#0B0D12" stroke="#1F242F" stroke-width="1"/>
+<text x="702" y="266" class="ui" font-size="11.5" fill="#A7AEC0" text-anchor="middle">Docs</text>
+<line x1="566" y1="274" x2="566" y2="306" stroke="#6C5FE0" stroke-width="1.5" opacity="0.8" stroke-dasharray="2 3"/>
+<line x1="643" y1="274" x2="643" y2="306" stroke="#6C5FE0" stroke-width="1.5" opacity="0.8" stroke-dasharray="2 3"/>
+<line x1="702" y1="274" x2="702" y2="306" stroke="#6C5FE0" stroke-width="1.5" opacity="0.8" stroke-dasharray="2 3"/>
+<rect x="532" y="310" width="184" height="106" rx="9" fill="#161A23" stroke="#6C5FE0" stroke-width="1"/>
+<rect x="533.5" y="317" width="3" height="92" rx="1.5" fill="#A99BFF"/>
+<g transform="translate(546 321) scale(0.88)"><path d="M6 3 L10 3 L9.2 6.2 L11.6 8.6 H4.4 L6.8 6.2 Z M8 8.6 V13.6" fill="none" stroke="#A7AEC0" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="566" y="332" class="mono" font-size="11.5" font-weight="700" fill="#9D8FFF" letter-spacing="0.4">PINNED ACTION</text>
+<text x="546" y="356" class="ui" font-size="14" font-weight="700" fill="#E9ECF3">Greeting block</text>
+<rect x="546" y="366" width="66" height="22" rx="4" fill="#2A2442"/>
+<text x="579" y="381.5" class="mono" font-size="11.5" font-weight="700" fill="#A99BFF" text-anchor="middle">{{name}}</text>
+<text x="614" y="381.5" class="ui" font-size="12" fill="#A7AEC0">from Linkboard</text>
+<text x="546" y="405" class="ui" font-size="12" fill="#8F97AA">One Function · Ask default</text>
+<text x="520" y="475" class="ui" font-size="12" fill="#A7AEC0">Stays in ACTIONS on each canvas.</text>
+<text x="520" y="494" class="ui" font-size="12" fill="#8F97AA">Resolves the live saved source.</text>
+<rect x="768" y="158" width="584" height="356" rx="10" fill="#12151C" stroke="#1F242F" stroke-width="1"/>
+<text x="784" y="182" class="mono" font-size="11.5" font-weight="700" fill="#9D8FFF" letter-spacing="0.8">03</text>
+<text x="806.65" y="182" class="mono" font-size="11.5" font-weight="700" fill="#8F97AA" letter-spacing="1.1">INVOKE ON ANOTHER CANVAS</text>
+<text x="1336" y="182" class="mono" font-size="11.5" font-weight="700" fill="#8F97AA" text-anchor="end" letter-spacing="0.4">TAPPED ON CAMPAIGN</text>
+<text x="784" y="206" class="ui" font-size="17" font-weight="700" fill="#E9ECF3">Trigger on Campaign. The pin resolves Linkboard.</text>
+<rect x="784" y="218" width="552" height="30" rx="6" fill="#0B0D12" stroke="#2C3342" stroke-width="1"/>
+<rect x="788" y="221" width="76" height="24" rx="5" fill="#181C25" stroke="#1F242F" stroke-width="1"/>
+<text x="826" y="237.5" class="ui" font-size="11.5" fill="#A7AEC0" text-anchor="middle">Linkboard</text>
+<rect x="868" y="221" width="92" height="24" rx="5" fill="#25213A" stroke="#6C5FE0" stroke-width="1"/>
+<text x="914" y="237.5" class="ui" font-size="11.5" font-weight="700" fill="#CFC8FF" text-anchor="middle">Campaign</text>
+<text x="990" y="237.5" class="ui" font-size="11.5" fill="#A7AEC0" text-anchor="middle">Docs</text>
+<text x="1324" y="237.5" class="mono" font-size="11.5" font-weight="700" fill="#8F97AA" text-anchor="end" letter-spacing="0.3">TAPPED ON CAMPAIGN · SOURCE LINKBOARD</text>
+<rect x="784" y="258" width="316" height="246" rx="10" fill="#191D26" stroke="#343B4A" stroke-width="1"/>
+<text x="798" y="282" class="ui" font-size="14.5" font-weight="700" fill="#E9ECF3">Greeting block</text>
+<rect x="972" y="267" width="112" height="20" rx="10" fill="#2A2442" stroke="#6C5FE0" stroke-width="1"/>
+<text x="1028" y="281.02" class="mono" font-size="11.5" font-weight="700" fill="#A99BFF" text-anchor="middle" letter-spacing="0.2">FROM LINKBOARD</text>
+<text x="798" y="300" class="ui" font-size="12" fill="#A7AEC0">One Function + its prerequisites</text>
+<line x1="798" y1="310" x2="1086" y2="310" stroke="#1F242F" stroke-width="1"/>
+<text x="798" y="328" class="mono" font-size="11.5" font-weight="700" fill="#8F97AA" letter-spacing="0.4">LIVE SAVED SOURCE</text>
+<text x="798" y="346" class="ui" font-size="12" fill="#E9ECF3"><tspan font-size="12.5" font-weight="700" fill="#E9ECF3">Linkboard</tspan><tspan font-size="11.5" fill="#A7AEC0"> · Header shell → Greeting block</tspan></text>
+<line x1="798" y1="356" x2="1086" y2="356" stroke="#1F242F" stroke-width="1"/>
+<text x="798" y="374" class="ui" font-size="12" fill="#E9ECF3"><tspan class="mono" font-size="11.5" font-weight="700" fill="#8F97AA" letter-spacing="0.4">VALUE FOR </tspan><tspan class="mono" font-size="11.5" font-weight="700" fill="#A99BFF">{{name}}</tspan></text>
+<text x="972" y="374" class="mono" font-size="11.5" font-weight="700" fill="#8F97AA" letter-spacing="0.4">BECOMES</text>
+<rect x="798" y="386" width="136" height="32" rx="6" fill="#0B0D12" stroke="#B1A4FF" stroke-width="1"/>
+<rect x="797" y="385" width="138" height="34" rx="7" fill="none" stroke="#B1A4FF" stroke-width="2"/>
+<text x="808" y="406.5" class="ui" font-size="12" fill="#E9ECF3">Maya</text>
+<line x1="942" y1="402" x2="965" y2="402" stroke="#9D8FFF" stroke-width="1.6" stroke-linecap="round"/>
+<polygon points="966,402 960.5,398.59 960.5,405.41" fill="#9D8FFF"/>
+<rect x="972" y="386" width="114" height="32" rx="6" fill="#2A2442" stroke="#6C5FE0" stroke-width="1"/>
+<text x="982" y="406.5" class="ui" font-size="12" font-weight="700" fill="#E9ECF3">Hello, Maya</text>
+<text x="798" y="438" class="mono" font-size="11.5" font-weight="700" fill="#8F97AA" letter-spacing="0.2">EXACT PROMPT PREVIEW · AS SENT</text>
+<rect x="798" y="446" width="180" height="32" rx="6" fill="#8B7BFF"/>
+<text x="810.75" y="466.2" class="ui" font-size="12" font-weight="700" fill="#100D20">Run Ask (read-only)</text>
+<g transform="translate(951.25 455) scale(0.88)"><path d="M2.5 8 H13.3 M9.2 3.9 L13.4 8 L9.2 12.1" fill="none" stroke="#100D20" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="984" y="460" class="ui" font-size="12" fill="#8F97AA">Value sent once,</text>
+<text x="984" y="476" class="ui" font-size="12" fill="#8F97AA">not saved.</text>
+<text x="798" y="494" class="ui" font-size="12" fill="#8F97AA">Ask is the default. Every Build authorizes.</text>
+<rect x="1112" y="258" width="224" height="246" rx="10" fill="#161A23" stroke="#2E3546" stroke-width="1"/>
+<text x="1126" y="279" class="mono" font-size="11.5" font-weight="700" fill="#8F97AA" letter-spacing="0.4">RESOLVED SOURCE</text>
+<text x="1322" y="279" class="mono" font-size="11.5" font-weight="700" fill="#65C99B" text-anchor="end" letter-spacing="0.4">LIVE</text>
+<circle cx="1285.11" cy="275.5" r="2.5" fill="#65C99B"/>
+<text x="1126" y="299" class="ui" font-size="14.5" font-weight="700" fill="#E9ECF3">Linkboard</text>
+<text x="1126" y="316" class="ui" font-size="12" fill="#A7AEC0">Saved now, resolved each run.</text>
+<rect x="1126" y="326" width="196" height="42" rx="7" fill="#181C25" stroke="#2C3342" stroke-width="1"/>
+<rect x="1127.5" y="332" width="3" height="30" rx="1.5" fill="#A99BFF"/>
+<rect x="1136" y="332" width="18" height="16" rx="4" fill="#2A2442"/>
+<text x="1145" y="344.02" class="mono" font-size="11.5" font-weight="700" fill="#A99BFF" text-anchor="middle">F</text>
+<text x="1157" y="344" class="mono" font-size="11.5" font-weight="700" fill="#8F97AA" letter-spacing="0.1">FUNCTION · PREREQUISITE</text>
+<text x="1136" y="362" class="ui" font-size="12" font-weight="700" fill="#E9ECF3">Header shell</text>
+<rect x="1126" y="384" width="196" height="42" rx="7" fill="#181C25" stroke="#2C3342" stroke-width="1"/>
+<rect x="1127.5" y="390" width="3" height="30" rx="1.5" fill="#A99BFF"/>
+<rect x="1136" y="390" width="18" height="16" rx="4" fill="#2A2442"/>
+<text x="1145" y="402.02" class="mono" font-size="11.5" font-weight="700" fill="#A99BFF" text-anchor="middle">F</text>
+<text x="1157" y="402" class="mono" font-size="11.5" font-weight="700" fill="#8F97AA" letter-spacing="0.1">FUNCTION · TEMPLATE</text>
+<text x="1136" y="420" class="ui" font-size="12" font-weight="700" fill="#E9ECF3">Greeting block</text>
+<line x1="1142" y1="369" x2="1142" y2="382" stroke="#9D8FFF" stroke-width="1.75"/>
+<polygon points="1142,383 1139,378 1145,378" fill="#9D8FFF"/>
+<text x="1126" y="448" class="ui" font-size="12" fill="#A7AEC0">Live source stays Linkboard.</text>
+<circle cx="1130" cy="463" r="2.3" fill="#8F97AA"/>
+<text x="1139" y="467" class="ui" font-size="12" fill="#A7AEC0">Campaign nodes stay out.</text>
+<circle cx="1130" cy="482" r="2.3" fill="#8F97AA"/>
+<text x="1139" y="486" class="ui" font-size="12" fill="#A7AEC0">Pricing table stays out.</text>
+<line x1="482" y1="336" x2="501" y2="336" stroke="#9D8FFF" stroke-width="1.75" stroke-linecap="round"/>
+<polygon points="502,336 496,332.28 496,339.72" fill="#9D8FFF"/>
+<line x1="750" y1="336" x2="765" y2="336" stroke="#9D8FFF" stroke-width="1.75" stroke-linecap="round"/>
+<polygon points="766,336 760,332.28 760,339.72" fill="#9D8FFF"/>
+<rect x="48" y="530" width="317" height="170" rx="10" fill="#12151C" stroke="#1F242F" stroke-width="1"/>
+<rect x="64" y="546" width="28" height="28" rx="7" fill="#181C25"/>
+<g transform="translate(70 552) scale(1)"><path d="M6 3 L10 3 L9.2 6.2 L11.6 8.6 H4.4 L6.8 6.2 Z M8 8.6 V13.6" fill="none" stroke="#A7AEC0" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="102" y="566" class="ui" font-size="13.5" font-weight="700" fill="#E9ECF3">Pinned to Linkboard</text>
+<text x="64" y="594" class="mono" font-size="11.5" font-weight="700" fill="#8F97AA" letter-spacing="0.4">LIVE SOURCE · NO GRAPH COPY</text>
+<text x="64" y="617" class="ui" font-size="12" fill="#A7AEC0">The pin stores a source canvas id, optional</text>
+<text x="64" y="634" class="ui" font-size="12" fill="#A7AEC0">Function id, name and access mode. Each run</text>
+<text x="64" y="651" class="ui" font-size="12" fill="#A7AEC0">resolves the current saved source.</text>
+<rect x="377" y="530" width="317" height="170" rx="10" fill="#12151C" stroke="#1F242F" stroke-width="1"/>
+<rect x="393" y="546" width="28" height="28" rx="7" fill="#25213A"/>
+<g transform="translate(399 552) scale(1)"><path d="M5.6 2.6 H4.8 A1.5 1.5 0 0 0 3.3 4.1 V6 a1.8 1.8 0 0 1 -1.8 2 a1.8 1.8 0 0 1 1.8 2 V11.9 A1.5 1.5 0 0 0 4.8 13.4 H5.6 M10.4 2.6 H11.2 A1.5 1.5 0 0 1 12.7 4.1 V6 a1.8 1.8 0 0 0 1.8 2 a1.8 1.8 0 0 0 -1.8 2 V11.9 A1.5 1.5 0 0 1 11.2 13.4 H10.4" fill="none" stroke="#9D8FFF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="431" y="566" class="ui" font-size="13.5" font-weight="700" fill="#E9ECF3">Inputs asked per run</text>
+<text x="393" y="594" class="mono" font-size="11.5" font-weight="700" fill="#8F97AA" letter-spacing="0.4">NO INPUT VALUES SAVED</text>
+<text x="393" y="617" class="ui" font-size="12" fill="#A7AEC0">{{name}} values are asked once per run in</text>
+<text x="393" y="634" class="ui" font-size="12" fill="#A7AEC0">first-use order. aero inserts each value literally</text>
+<text x="393" y="651" class="ui" font-size="12" fill="#A7AEC0">once and stores none of them. A reply may</text>
+<text x="393" y="668" class="ui" font-size="12" fill="#A7AEC0">quote them.</text>
+<rect x="706" y="530" width="317" height="170" rx="10" fill="#12151C" stroke="#1F242F" stroke-width="1"/>
+<rect x="722" y="546" width="28" height="28" rx="7" fill="#25213A"/>
+<g transform="translate(728 552) scale(1)"><path d="M4.6 2.6 L12 8.6 L8.3 9.2 L10.2 13 L8.4 13.8 L6.5 10 L4.6 12 Z" fill="none" stroke="#9D8FFF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="760" y="566" class="ui" font-size="13.5" font-weight="700" fill="#E9ECF3">One-tap Ask runs</text>
+<text x="722" y="594" class="mono" font-size="11.5" font-weight="700" fill="#8F97AA" letter-spacing="0.4">READ-ONLY DEFAULT</text>
+<text x="722" y="617" class="ui" font-size="12" fill="#A7AEC0">An Ask pin with no inputs runs from the run</text>
+<text x="722" y="634" class="ui" font-size="12" fill="#A7AEC0">key in one tap. With inputs it previews the</text>
+<text x="722" y="651" class="ui" font-size="12" fill="#A7AEC0">exact prompt first, then Run Ask (read-only).</text>
+<rect x="1035" y="530" width="317" height="170" rx="10" fill="#12151C" stroke="#1F242F" stroke-width="1"/>
+<rect x="1051" y="546" width="28" height="28" rx="7" fill="#2A2318"/>
+<g transform="translate(1057 552) scale(1)"><path d="M5.5 7.2 V5.2 a2.5 2.5 0 0 1 5 0 V7.2" fill="none" stroke="#E3B565" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><rect x="3.5" y="7.2" width="9" height="6.2" rx="1.6" fill="none" stroke="#E3B565" stroke-width="1.6"/></g>
+<text x="1089" y="566" class="ui" font-size="13.5" font-weight="700" fill="#E9ECF3">Every Build asks first</text>
+<text x="1051" y="594" class="mono" font-size="11.5" font-weight="700" fill="#8F97AA" letter-spacing="0.4">FRESH AUTH EVERY RUN</text>
+<text x="1051" y="617" class="ui" font-size="12" fill="#A7AEC0">Build access is chosen when pinning. Each</text>
+<text x="1051" y="634" class="ui" font-size="12" fill="#A7AEC0">Build run opens the exact preview and waits</text>
+<text x="1051" y="651" class="ui" font-size="12" fill="#A7AEC0">for Authorize &amp; run Build. Cancel sends</text>
+<text x="1051" y="668" class="ui" font-size="12" fill="#A7AEC0">nothing.</text>
+<line x1="48" y1="716" x2="1352" y2="716" stroke="#1F242F" stroke-width="1"/>
+<text x="48" y="738" class="mono" font-size="11.5" fill="#8F97AA" letter-spacing="0.7">aero visual handbook</text>
+<text x="700" y="738" class="mono" font-size="11.5" fill="#8F97AA" text-anchor="middle" letter-spacing="0.7">Graphite Desk · Reusable functions</text>
+<text x="1352" y="738" class="mono" font-size="11.5" fill="#8F97AA" text-anchor="end" letter-spacing="0.4">Editable SVG · 1400 × 760</text>
 </svg>

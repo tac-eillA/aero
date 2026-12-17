@@ -1,695 +1,262 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1400" height="760" viewBox="0 0 1400 760" role="img" aria-labelledby="rc-title rc-desc">
-  <title id="rc-title">Rectangle capture — sketch, frame with a marquee, double tap, review and append</title>
-  <desc id="rc-desc">Explanatory storyboard plate for rectangle capture in aero. Step 1, a stylus draws a pressure-sensitive aqua sketch over a graph canvas holding Save link and Redirect, while Guardrails and an Old idea note sit outside. Step 2, either a rough freehand near-rectangle is drawn around the sketch and both nodes, or the user presses R or Capture and drags a precise box. Releasing the pen or pointer arms a transient displayed marquee when the shape qualifies. A rough box bar offers Double-tap inside to send, Keep as ink for the rough box stroke, and Cancel. R or Capture draws no ink, has no Keep as ink button, ignores tiny drags, and arms the bar on release. Esc cancels a drag or marquee while a drawn box stays as ink; a press outside dismisses the marquee and clears any pending first tap without adding ink, while an outside lift leaves the marquee. Step 3, after the pen lifts, two short taps of at most 300 ms and 12 px travel, completed 30 to 450 ms apart and within 24 px inside the exact displayed marquee, open the Send captured region to model panel once, while hover, a single tap, a slow, held, far or dragged tap never captures. With a vision-capable model ready the tight crop sends automatically. With Pi default or no model selected, the crop waits for the user to choose a vision model and nothing is sent yet. Step 4, the model returns a proposal to add an expiry check before Redirect, shown with Append 1 node to graph and Close. The request carries the exact displayed marquee as one tight crop PNG named captured-region.png plus fixed neutral instructions and a strict graph JSON schema, with no tools and no prior graph, chat, memory, marquee or folder paths. Append is optional and merges the proposal into the graph as one undoable edit. Close leaves the graph untouched. Surrounding nodes, notes and ink stay local. Project files stay untouched, no automatic workspace writes happen, and no build starts. Bottom strip repeats that only the tight crop of the exact displayed marquee and neutral instructions leave the device, that applying updates the graph only, and that no automatic writes or build occur.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="760" viewBox="0 0 1400 760" role="img" aria-labelledby="rc-title rc-desc">
+  <title id="rc-title">Rectangle capture — sketch, frame with a marquee, double-tap, review and append</title>
+  <desc id="rc-desc">Explanatory storyboard plate for rectangle capture in aero. Step 1, a stylus draws a Sketch pad sketch with eight pressure-sensitive iris strokes over a graph canvas holding the Function nodes Sketch pad and Export PNG, while Guardrails and an Old idea Note sit outside. Step 2, either a rough freehand near-rectangle is drawn around the sketch and both nodes, or the user presses R or Capture and drags a precise box. Releasing the pen or pointer arms a transient displayed marquee when the shape qualifies. A rough box bar offers Double-tap inside to send, Keep as ink for the rough box stroke and Cancel. R or Capture draws no ink, has no Keep as ink button, ignores tiny drags and arms the bar on release. Esc cancels a drag or marquee while a drawn box stays as ink. A press outside dismisses the marquee and clears any pending first tap without adding ink, while an outside lift leaves the marquee. Step 3, after the pen lifts, two short taps of at most 300 ms and 12 px travel, completed 30 to 450 ms apart and within 24 px inside the exact displayed marquee, open the Send captured region to model panel once. Hover, a single tap, a slow, held, far or dragged tap never captures. With a vision-capable model ready the tight crop sends automatically. With Pi default or no model selected, the crop waits for the user to choose a vision model and nothing is sent yet. Step 4, the model returns a proposal to add a pressure legend before Export PNG, shown with Append 1 node to graph and Close. The request carries the exact displayed marquee as one tight crop PNG named captured-region.png plus fixed neutral instructions and a strict graph JSON schema, with no tools and no prior graph, chat, memory, marquee or folder paths. Append is optional and merges the proposal into the graph as one undoable edit. Close leaves the graph untouched. Surrounding nodes, notes and ink stay local. Project files stay untouched, no automatic workspace writes happen and no build starts. The bottom strip repeats that only the tight crop of the exact displayed marquee and neutral instructions leave the device, that applying updates the graph only, and that no automatic writes or build occur.</desc>
   <defs>
     <style>
     .ui { font-family: 'DejaVu Sans', 'Liberation Sans', Arial, sans-serif; }
     .mono { font-family: 'DejaVu Sans Mono', 'Liberation Mono', Menlo, Consolas, monospace; }
-    .kicker { font-family: 'DejaVu Sans Mono', 'Liberation Mono', Menlo, Consolas, monospace; font-size: 10px; font-weight: 700; letter-spacing: 1.7px; fill: #86A9B5; }
-    .h1 { font-family: 'DejaVu Sans', 'Liberation Sans', Arial, sans-serif; font-size: 38px; font-weight: 700; letter-spacing: -0.7px; fill: #EAF6F4; }
-    .deck { font-family: 'DejaVu Sans', 'Liberation Sans', Arial, sans-serif; font-size: 14.5px; font-weight: 400; fill: #9DB3C6; }
-    .hl { pointer-events: none; }
-</style>
-    
-    <linearGradient id="bgBase" x1="0" y1="0" x2="0" y2="760" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#0A222D"/>
-      <stop offset="0.48" stop-color="#071821"/>
-      <stop offset="1" stop-color="#050F16"/>
-    </linearGradient>
-    <radialGradient id="glowAqua" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0" stop-color="#24C4E4" stop-opacity="0.22"/>
-      <stop offset="0.55" stop-color="#24C4E4" stop-opacity="0.06"/>
-      <stop offset="1" stop-color="#24C4E4" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="glowViolet" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0" stop-color="#B6A4F0" stop-opacity="0.13"/>
-      <stop offset="1" stop-color="#B6A4F0" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="panelFill" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#0C2733"/>
-      <stop offset="1" stop-color="#071923"/>
-    </linearGradient>
-    <linearGradient id="wellFill" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#071B25"/>
-      <stop offset="1" stop-color="#040E14"/>
-    </linearGradient>
-    <linearGradient id="wellTopShade" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#010609" stop-opacity="0.62"/>
-      <stop offset="0.22" stop-color="#010609" stop-opacity="0"/>
-      <stop offset="0.84" stop-color="#3FC6E6" stop-opacity="0"/>
-      <stop offset="1" stop-color="#3FC6E6" stop-opacity="0.08"/>
-    </linearGradient>
-    <linearGradient id="chromeTray" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#EDF4FA"/>
-      <stop offset="0.52" stop-color="#D2E0EC"/>
-      <stop offset="1" stop-color="#A6BDD1"/>
-    </linearGradient>
-    <linearGradient id="chromeSheen" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.55"/>
-      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
-    </linearGradient>
-    <filter id="fblur2" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="2"/></filter>
-    <filter id="fblur4" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="4"/></filter>
-    <filter id="fblur5" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="5"/></filter>
-    <filter id="fblur7" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="7"/></filter>
-    <filter id="fblur10" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="10"/></filter>
-    <filter id="fblur16" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="16"/></filter>
-    <filter id="fblur22" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="22"/></filter>
-
-    
-    <!-- Atmosphere -->
-    <radialGradient id="am-halo" cx="128" cy="121" r="104" gradientUnits="userSpaceOnUse">
-      <stop offset="0.78" stop-color="#65e7ff" stop-opacity="0.5"/>
-      <stop offset="0.86" stop-color="#3bcbff" stop-opacity="0.28"/>
-      <stop offset="0.94" stop-color="#2a9dff" stop-opacity="0.08"/>
-      <stop offset="1" stop-color="#2a9dff" stop-opacity="0"/>
-    </radialGradient>
-
-    <!-- Glass orb -->
-    <radialGradient id="am-orbBody" cx="32%" cy="24%" r="90%" fx="25%" fy="15%">
-      <stop offset="0" stop-color="#d6feff"/>
-      <stop offset="0.1" stop-color="#86f0ff"/>
-      <stop offset="0.27" stop-color="#2fc4ff"/>
-      <stop offset="0.46" stop-color="#0f8df5"/>
-      <stop offset="0.66" stop-color="#075bd3"/>
-      <stop offset="0.84" stop-color="#05359b"/>
-      <stop offset="1" stop-color="#02144a"/>
-    </radialGradient>
-    <radialGradient id="am-orbBounce" cx="68%" cy="84%" r="64%">
-      <stop offset="0" stop-color="#48ecff" stop-opacity="0.78"/>
-      <stop offset="0.34" stop-color="#0fb2ff" stop-opacity="0.34"/>
-      <stop offset="0.7" stop-color="#0a6bdc" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="am-orbEdge" cx="50%" cy="50%" r="50%">
-      <stop offset="0.68" stop-color="#021246" stop-opacity="0"/>
-      <stop offset="0.88" stop-color="#021246" stop-opacity="0.2"/>
-      <stop offset="1" stop-color="#010c34" stop-opacity="0.62"/>
-    </radialGradient>
-    <linearGradient id="am-rim" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.98"/>
-      <stop offset="0.22" stop-color="#a9f4ff" stop-opacity="0.92"/>
-      <stop offset="0.48" stop-color="#36bfff" stop-opacity="0.68"/>
-      <stop offset="0.68" stop-color="#0645b4" stop-opacity="0.8"/>
-      <stop offset="0.86" stop-color="#1f9af0" stop-opacity="0.9"/>
-      <stop offset="1" stop-color="#c5fbff" stop-opacity="0.96"/>
-    </linearGradient>
-    <linearGradient id="am-caustic" x1="68" y1="160" x2="188" y2="170" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#4ff2ff" stop-opacity="0"/>
-      <stop offset="0.24" stop-color="#50f3ff" stop-opacity="0.72"/>
-      <stop offset="0.5" stop-color="#dcffff" stop-opacity="0.95"/>
-      <stop offset="0.76" stop-color="#50f3ff" stop-opacity="0.72"/>
-      <stop offset="1" stop-color="#4ff2ff" stop-opacity="0"/>
-    </linearGradient>
-    <radialGradient id="am-softSheen" cx="50%" cy="50%" r="50%">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.62"/>
-      <stop offset="0.55" stop-color="#ffffff" stop-opacity="0.22"/>
-      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="am-specular" x1="78" y1="48" x2="112" y2="90" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.94"/>
-      <stop offset="0.5" stop-color="#ffffff" stop-opacity="0.68"/>
-      <stop offset="1" stop-color="#ffffff" stop-opacity="0.14"/>
-    </linearGradient>
-
-    <!-- Lowercase a -->
-    <linearGradient id="am-glyphPaint" x1="88" y1="67" x2="160" y2="144" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#ffffff"/>
-      <stop offset="0.3" stop-color="#f3fdff"/>
-      <stop offset="0.6" stop-color="#c7f4ff"/>
-      <stop offset="0.84" stop-color="#8bdcff"/>
-      <stop offset="1" stop-color="#55c3ff"/>
-    </linearGradient>
-
-    <!-- Chrome orbit -->
-    <linearGradient id="am-backSilver" x1="18" y1="132" x2="238" y2="132" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#ffffff"/>
-      <stop offset="0.18" stop-color="#c3ddf5"/>
-      <stop offset="0.42" stop-color="#8eafd2"/>
-      <stop offset="0.62" stop-color="#f4fbff"/>
-      <stop offset="0.82" stop-color="#a7c5e2"/>
-      <stop offset="1" stop-color="#ffffff"/>
-    </linearGradient>
-    <linearGradient id="am-swoosh" x1="18" y1="132" x2="238" y2="132" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#ffffff"/>
-      <stop offset="0.08" stop-color="#c6e1f8"/>
-      <stop offset="0.23" stop-color="#7ea2c9"/>
-      <stop offset="0.37" stop-color="#e9f7ff"/>
-      <stop offset="0.49" stop-color="#ffffff"/>
-      <stop offset="0.58" stop-color="#b2d3f0"/>
-      <stop offset="0.73" stop-color="#6e91b9"/>
-      <stop offset="0.87" stop-color="#d7eeff"/>
-      <stop offset="1" stop-color="#ffffff"/>
-    </linearGradient>
-
-    <!-- Lime graph nodes -->
-    <radialGradient id="am-nodeGlow" cx="50%" cy="50%" r="50%">
-      <stop offset="0" stop-color="#e6ff89" stop-opacity="0.66"/>
-      <stop offset="0.3" stop-color="#baff42" stop-opacity="0.4"/>
-      <stop offset="0.62" stop-color="#96ff26" stop-opacity="0.13"/>
-      <stop offset="1" stop-color="#8dff1e" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="am-nodeBody" cx="35%" cy="28%" r="76%" fx="29%" fy="22%">
-      <stop offset="0" stop-color="#ffffe2"/>
-      <stop offset="0.18" stop-color="#ebff80"/>
-      <stop offset="0.42" stop-color="#b6ff30"/>
-      <stop offset="0.68" stop-color="#7bea12"/>
-      <stop offset="0.86" stop-color="#4ac609"/>
-      <stop offset="1" stop-color="#218007"/>
-    </radialGradient>
-
-    <!-- Blur and clipping helpers -->
-    <filter id="am-haloBlur" x="-20%" y="-20%" width="140%" height="140%">
-      <feGaussianBlur stdDeviation="2.4"/>
-    </filter>
-    <filter id="am-blur1" x="-40%" y="-40%" width="180%" height="180%">
-      <feGaussianBlur stdDeviation="0.7"/>
-    </filter>
-    <filter id="am-blur2" x="-45%" y="-45%" width="190%" height="190%">
-      <feGaussianBlur stdDeviation="2.2"/>
-    </filter>
-    <filter id="am-blur3" x="-30%" y="-60%" width="160%" height="220%">
-      <feGaussianBlur stdDeviation="3"/>
-    </filter>
-    <filter id="am-blur4" x="-40%" y="-60%" width="180%" height="220%">
-      <feGaussianBlur stdDeviation="4.5"/>
-    </filter>
-    <filter id="am-blurCaustic" x="-30%" y="-60%" width="160%" height="220%">
-      <feGaussianBlur stdDeviation="2.4"/>
-    </filter>
-    <clipPath id="am-orbClip">
-      <circle cx="128" cy="121" r="82"/>
-    </clipPath>
-  
-    <symbol id="aero-mark" viewBox="0 0 256 256"><g transform="translate(0 5)">
-
-  <!-- Soft atmosphere, no tile or plate -->
-  <circle cx="128" cy="121" r="104" fill="url(#am-halo)" filter="url(#am-haloBlur)"/>
-
-  <!-- Far side of the orbit, hidden behind the orb -->
-  <g transform="rotate(-20 128 132)" fill="none" stroke-linecap="round">
-    <path d="M 18 132 A 110 32 0 0 1 238 132" stroke="#123b79" stroke-width="6.6" opacity="0.34"/>
-    <path d="M 18 132 A 110 32 0 0 1 238 132" stroke="url(#am-backSilver)" stroke-width="4.6"/>
-  </g>
-
-  <!-- Aqua glass orb -->
-  <circle cx="128" cy="121" r="82" fill="url(#am-orbBody)"/>
-
-  <g clip-path="url(#am-orbClip)">
-    <circle cx="128" cy="121" r="82" fill="url(#am-orbBounce)"/>
-    <circle cx="128" cy="121" r="82" fill="url(#am-orbEdge)"/>
-
-    <!-- Refracted light pooled along the bottom curve -->
-    <path d="M 71.7 168.3 A 73.5 73.5 0 0 0 184.3 168.3" fill="none" stroke="url(#am-caustic)" stroke-width="6.5" filter="url(#am-blurCaustic)"/>
-    <path d="M 84.4 170.2 A 66 66 0 0 0 171.6 170.2" fill="none" stroke="#c9fbff" stroke-width="1.6" opacity="0.44" filter="url(#am-blur1)"/>
-
-    <!-- Broad sheen and crisp window reflection -->
-    <ellipse cx="98" cy="78" rx="46" ry="26" transform="rotate(-33 98 78)" fill="url(#am-softSheen)" filter="url(#am-blur4)"/>
-    <path d="M 73 78 C 75.5 63 88.5 51.5 106 46.5 C 114 44.5 121 45.5 123.5 48.5 C 125 51 121.5 53.5 116.5 54.5 C 101 57.5 88.5 66.5 82 79.5 C 79 86.5 72 85 73 78 Z" fill="url(#am-specular)" filter="url(#am-blur1)"/>
-    <ellipse cx="95" cy="67.5" rx="13" ry="3.2" transform="rotate(-31 95 67.5)" fill="#ffffff" opacity="0.86" filter="url(#am-blur1)"/>
-    <circle cx="131.5" cy="53.5" r="2.8" fill="#ffffff" opacity="0.58" filter="url(#am-blur1)"/>
-
-    <!-- Soft drop shadow and bevel of the lowercase a -->
-    <g transform="translate(1.5 4)" fill="none" stroke="#03266f" stroke-width="20" stroke-linecap="round" stroke-linejoin="round" opacity="0.46" filter="url(#am-blur2)">
-      <ellipse cx="122" cy="103" rx="31" ry="31"/>
-      <path d="M 162 76 V 134"/>
-    </g>
-    <g fill="none" stroke="url(#am-glyphPaint)" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
-      <ellipse cx="122" cy="103" rx="31" ry="31"/>
-      <path d="M 162 76 V 134"/>
-    </g>
-    <!-- Glass bevel on the a -->
-    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M 97.6 83.8 A 31 31 0 0 1 116.2 72.4" stroke="#ffffff" stroke-width="3.3" opacity="0.92"/>
-      <path d="M 162 80 V 113" stroke="#ffffff" stroke-width="3.2" opacity="0.64"/>
-    </g>
-  </g>
-
-  <!-- Polished rim -->
-  <circle cx="128" cy="121" r="80.8" fill="none" stroke="url(#am-rim)" stroke-width="2.4"/>
-  <path d="M 63.8 171.7 A 79.8 79.8 0 0 0 192.2 171.7" fill="none" stroke="#d7fdff" stroke-width="1.2" opacity="0.42" filter="url(#am-blur1)"/>
-
-  <!-- Near side chrome orbit and lime graph nodes -->
-  <g transform="rotate(-20 128 132)">
-    <!-- Dimensional shadow cast onto the glass -->
-    <path d="M 18 132 A 110 39.5 0 0 0 238 132 A 110 29 0 0 1 18 132 Z" transform="translate(0 4.5)" fill="#031b58" opacity="0.44" filter="url(#am-blur3)"/>
-
-    <!-- Tapered silver swoosh -->
-    <path d="M 18 132 A 110 38.5 0 0 0 238 132 A 110 28.5 0 0 1 18 132 Z" fill="url(#am-swoosh)" stroke="#153b70" stroke-width="1" stroke-opacity="0.55" stroke-linejoin="round"/>
-    <path d="M 28.3 145.2 A 110 30.1 0 0 0 227.7 145.2" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" opacity="0.94"/>
-    <path d="M 37.9 153.4 A 110 37.3 0 0 0 218.1 153.4" fill="none" stroke="#e4f8ff" stroke-width="1.2" stroke-linecap="round" opacity="0.86"/>
-
-    <!-- Lime terminal on the left -->
-    <g transform="translate(18 132)">
-      <circle r="16" fill="url(#am-nodeGlow)"/>
-      <circle cy="1.8" r="10" fill="#0a4f08" opacity="0.42" filter="url(#am-blur2)"/>
-      <circle r="9.6" fill="url(#am-nodeBody)" stroke="#115c08" stroke-width="1.2"/>
-      <path d="M 6.7 2.4 A 7.1 7.1 0 0 1 -0.6 7.1" fill="none" stroke="#efffa8" stroke-width="1.3" stroke-linecap="round" opacity="0.6"/>
-      <ellipse cx="-2.8" cy="-3.2" rx="3.4" ry="2" transform="rotate(-25 -2.8 -3.2)" fill="#ffffff" opacity="0.84"/>
-      <circle cx="-4.6" cy="-4.7" r="1" fill="#ffffff" opacity="0.92"/>
-    </g>
-
-    <!-- Lime terminal on the right -->
-    <g transform="translate(238 132)">
-      <circle r="16" fill="url(#am-nodeGlow)"/>
-      <circle cy="1.8" r="10" fill="#0a4f08" opacity="0.42" filter="url(#am-blur2)"/>
-      <circle r="9.6" fill="url(#am-nodeBody)" stroke="#115c08" stroke-width="1.2"/>
-      <path d="M 6.7 2.4 A 7.1 7.1 0 0 1 -0.6 7.1" fill="none" stroke="#efffa8" stroke-width="1.3" stroke-linecap="round" opacity="0.6"/>
-      <ellipse cx="-2.8" cy="-3.2" rx="3.4" ry="2" transform="rotate(-25 -2.8 -3.2)" fill="#ffffff" opacity="0.84"/>
-      <circle cx="-4.6" cy="-4.7" r="1" fill="#ffffff" opacity="0.92"/>
-    </g>
-  </g>
-  </g></symbol>
-    <!-- Rectangle capture additions -->
-    <pattern id="rcDots" width="16" height="16" patternUnits="userSpaceOnUse">
-      <circle cx="1.2" cy="1.2" r="0.95" fill="#9FD9EA" opacity="0.24"/>
-    </pattern>
-    <pattern id="rcDotsFine" width="9" height="9" patternUnits="userSpaceOnUse">
-      <circle cx="1" cy="1" r="0.8" fill="#9FD9EA" opacity="0.3"/>
-    </pattern>
-    <linearGradient id="rcStylusBody" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#4A7D8D"/>
-      <stop offset="0.34" stop-color="#215266"/>
-      <stop offset="0.62" stop-color="#123444"/>
-      <stop offset="1" stop-color="#071B26"/>
-    </linearGradient>
-    <linearGradient id="rcNib" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#F2FAFD"/>
-      <stop offset="0.34" stop-color="#A9C2D3"/>
-      <stop offset="0.72" stop-color="#58778A"/>
-      <stop offset="1" stop-color="#2A4555"/>
-    </linearGradient>
-    <linearGradient id="rcLimeButton" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#D9FF85"/>
-      <stop offset="0.5" stop-color="#A6EE4F"/>
-      <stop offset="1" stop-color="#85D33B"/>
-    </linearGradient>
-    <clipPath id="rcThumbA"><rect x="23" y="48" width="50" height="36" rx="5"/></clipPath>
-    <clipPath id="rcThumbB"><rect x="84.2" y="594.2" width="99.6" height="69.6" rx="7"/></clipPath>
-    <clipPath id="rcLocalClip"><rect x="720" y="594" width="78" height="68" rx="7"/></clipPath>
-
-      <g id="rcStylus">
-        <rect x="21" y="-5.8" width="80" height="13.8" rx="7" transform="translate(4 7)" fill="#02080C" opacity="0.45" filter="url(#fblur5)"/>
-        <path d="M 0 0 L 21 -4.7 L 21 4.7 Z" fill="url(#rcNib)" stroke="#0E222C" stroke-width="0.8" stroke-linejoin="round"/>
-        <path d="M 3.8 -1 L 19 -3.8" stroke="#FFFFFF" stroke-width="1.1" stroke-linecap="round" opacity="0.58"/>
-        <rect x="19" y="-6" width="23" height="12" rx="3.2" fill="url(#chromeTray)" stroke="#4F6577" stroke-width="0.9"/>
-        <line x1="25" y1="-5.1" x2="25" y2="5.1" stroke="#7E9AAD" stroke-width="0.9" opacity="0.8"/>
-        <line x1="36.5" y1="-5.3" x2="36.5" y2="5.3" stroke="#7E9AAD" stroke-width="0.9" opacity="0.7"/>
-        <rect x="39" y="-7.4" width="61" height="14.8" rx="5.4" fill="url(#rcStylusBody)" stroke="#5E8FA1" stroke-width="0.9"/>
-        <rect x="44" y="-7.1" width="4.4" height="14.2" fill="#24C4E4"/>
-        <rect x="44" y="-7.1" width="4.4" height="3.8" fill="#B8F7FF" opacity="0.55"/>
-        <line x1="55" y1="-4.7" x2="92" y2="-4.7" stroke="#C7F3FF" stroke-width="1.3" stroke-linecap="round" opacity="0.45"/>
-        <ellipse cx="75" cy="-2.5" rx="7.2" ry="1.8" fill="#74E7F8" opacity="0.9"/>
-        <rect x="93" y="-7.2" width="3.6" height="14.4" rx="1.3" fill="#9FD9EA" opacity="0.64"/>
-      </g>
+  </style>
+<pattern id="rcDots" width="26" height="26" patternUnits="userSpaceOnUse"><circle cx="13.0" cy="13.0" r="0.9" fill="#8F97AA" opacity="0.2"/></pattern>
   </defs>
-
-  <g id="plate-background">
-    <rect x="0" y="0" width="1400" height="760" fill="#06131A"/>
-    <rect x="0" y="0" width="1400" height="760" fill="url(#bgBase)"/>
-    <ellipse cx="190" cy="20" rx="620" ry="330" fill="url(#glowAqua)"/>
-    <ellipse cx="1280" cy="754" rx="470" ry="280" fill="url(#glowViolet)"/>
-    <rect x="22" y="22" width="1356" height="716" rx="24" fill="none" stroke="#9FD9EA" stroke-width="1" stroke-opacity="0.13"/>
-  </g>
-
-  <g id="plate-header">
-    <use href="#aero-mark" xlink:href="#aero-mark" x="64" y="35" width="25" height="25"/>
-    <text x="98" y="52" class="kicker">aero visual handbook  ·  rectangle capture</text>
-    <text x="64" y="107" class="h1">Rectangle capture</text>
-    <text x="64" y="136" class="deck">Frame with a rough box or the R Capture tool, then double-tap. Only the displayed marquee is sent as one image for a tool-free proposal. Append is optional.</text>
-    <line x1="64" y1="161" x2="1336" y2="161" stroke="#9FD9EA" stroke-width="1" opacity="0.16"/>
-    <rect x="1060" y="33" width="276" height="26" rx="13" fill="#06131A" stroke="#9FD9EA" stroke-width="1" stroke-opacity="0.32" opacity="0.62"/>
-    <circle cx="1075" cy="46" r="8" fill="#A6EE4F" fill-opacity="0.28" filter="url(#fblur4)"/>
-    <circle cx="1075" cy="46" r="2.6" fill="#A6EE4F"/>
-    <text x="1087" y="49.4" class="mono" font-size="9.2" font-weight="700" fill="#86A9B5" letter-spacing="0.9">EXPLANATORY PLATE · NOT A SCREENSHOT</text>
-  </g>
-
-  <!-- Four-step interaction storyboard -->
-  <g id="storyboard">
-    <g id="step-1-draw">
-    <rect x="64" y="172" width="294" height="374" rx="15" fill="url(#panelFill)" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.34"/>
-    <circle cx="98" cy="197" r="13" fill="#24C4E4" fill-opacity="0.12" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.6"/>
-    <text x="98" y="200.8" class="mono" font-size="10.2" font-weight="700" fill="#74E7F8" text-anchor="middle" letter-spacing="0.3">01</text>
-    <text x="118" y="200.6" class="mono" font-size="8.5" font-weight="700" fill="#74E7F8" letter-spacing="1.35">DRAW</text>
-    <text x="84" y="226" class="ui" font-size="17.5" font-weight="700" fill="#EAF6F4" letter-spacing="-0.15">Sketch on the canvas.</text>
-    <g id="step-1-draw-well" transform="translate(80 238)">
-    <rect x="0" y="0" width="262" height="198" rx="10" fill="url(#wellFill)" stroke="#9FD9EA" stroke-width="1" stroke-opacity="0.16"/>
-      <rect x="1" y="1" width="260" height="196" rx="9" fill="url(#rcDots)" opacity="0.62"/>
-      <g id="rc-step-1-outside">
-      <rect x="8" y="8" width="72" height="36" rx="6" fill="#0A222D" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.5"/>
-      <text x="15" y="19" class="mono" font-size="5.8" font-weight="700" fill="#74E7F8" letter-spacing="0.7">SYSTEM</text>
-      <text x="15" y="33" class="ui" font-size="8.2" font-weight="700" fill="#EAF6F4">Guardrails</text>
-      <circle cx="80" cy="26" r="2.4" fill="#071821" stroke="#24C4E4" stroke-width="1.2"/>
-      <rect x="8" y="154" width="68" height="36" rx="6" fill="#151C2B" stroke="#B6A4F0" stroke-width="1" stroke-opacity="0.45"/>
-      <text x="15" y="165" class="mono" font-size="5.8" font-weight="700" fill="#D0C4F5" letter-spacing="0.7">NOTE</text>
-      <text x="15" y="179" class="ui" font-size="8.2" font-weight="700" fill="#EAF6F4">Old idea</text>
-    </g>
-      <g id="rc-step-1-selected">
-      <rect x="90" y="86" width="60" height="38" rx="6" fill="#0A222D" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.7"/>
-      <rect x="90" y="92" width="2.6" height="26" rx="1.3" fill="#24C4E4"/>
-      <text x="98" y="97" class="mono" font-size="5.8" font-weight="700" fill="#74E7F8" letter-spacing="0.7">FUNCTION</text>
-      <text x="98" y="112" class="ui" font-size="8.3" font-weight="700" fill="#EAF6F4">Save link</text>
-      <circle cx="90" cy="106" r="2.5" fill="#071821" stroke="#24C4E4" stroke-width="1.2"/>
-      <circle cx="150" cy="106" r="2.5" fill="#071821" stroke="#24C4E4" stroke-width="1.2"/>
-      <rect x="190" y="86" width="50" height="38" rx="6" fill="#0A222D" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.7"/>
-      <rect x="190" y="92" width="2.6" height="26" rx="1.3" fill="#24C4E4"/>
-      <text x="198" y="97" class="mono" font-size="5.8" font-weight="700" fill="#74E7F8" letter-spacing="0.7">FUNCTION</text>
-      <text x="198" y="112" class="ui" font-size="8.3" font-weight="700" fill="#EAF6F4">Redirect</text>
-      <circle cx="190" cy="106" r="2.5" fill="#071821" stroke="#24C4E4" stroke-width="1.2"/>
-      <circle cx="240" cy="106" r="2.5" fill="#071821" stroke="#24C4E4" stroke-width="1.2"/>
-      <line x1="152.8" y1="106" x2="180" y2="106" stroke="#9FD9EA" stroke-width="1.6" opacity="0.9"/>
-      <polygon points="186.4,106 179.8,102.5 179.8,109.5" fill="#9FD9EA"/>
-    </g>
-      <g id="rc-step-1-ink">
-      <path d="M 94.54 73.52 L 96.14 71.85 L 97.72 70.51 L 99.31 69.44 L 100.90 68.62 L 102.49 68.01 L 104.08 67.59 L 105.69 67.33 L 107.33 67.21 L 108.99 67.29 L 110.66 67.59 L 112.33 68.08 L 114.01 68.71 L 115.71 69.45 L 117.44 70.24 L 119.22 71.04 L 121.08 71.81 L 123.03 72.50 L 125.07 73.05 L 127.22 73.42 L 129.46 73.57 L 131.78 73.47 L 134.14 73.11 L 136.52 72.47 L 138.89 71.54 L 141.22 70.33 L 143.33 68.93 L 144.60 67.97 L 145.85 67.19 L 147.21 66.58 L 148.67 66.14 L 150.23 65.90 L 151.85 65.86 L 153.52 66.01 L 155.21 66.35 L 156.92 66.83 L 158.65 67.42 L 160.38 68.11 L 162.13 68.86 L 163.90 69.67 L 165.70 70.50 L 167.54 71.33 L 169.44 72.13 L 171.39 72.88 L 173.42 73.53 L 175.52 74.06 L 177.71 74.44 L 179.97 74.63 L 182.30 74.60 L 184.68 74.31 L 187.09 73.75 L 189.49 72.88 L 191.69 71.79 L 193.07 70.98 L 194.26 70.33 L 195.46 69.76 L 196.69 69.26 L 197.98 68.85 L 199.31 68.53 L 200.70 68.32 L 202.12 68.23 L 203.57 68.26 L 205.03 68.40 L 206.48 68.65 L 207.92 69.00 L 209.36 69.39 L 210.81 69.77 L 212.27 70.14 L 213.73 70.46 L 215.20 70.74 L 216.67 70.96 L 218.15 71.10 L 219.63 71.15 L 221.11 71.10 L 222.59 70.93 L 224.07 70.63 L 225.54 70.19 L 227.01 69.59 L 228.44 68.84 L 227.56 67.16 L 226.22 67.85 L 224.92 68.34 L 223.62 68.67 L 222.32 68.86 L 221.02 68.92 L 219.71 68.86 L 218.39 68.71 L 217.06 68.48 L 215.72 68.18 L 214.35 67.83 L 212.97 67.44 L 211.57 67.03 L 210.14 66.61 L 208.68 66.20 L 207.21 65.77 L 205.73 65.31 L 204.23 64.82 L 202.70 64.33 L 201.12 63.86 L 199.48 63.45 L 197.76 63.14 L 195.96 62.96 L 194.08 62.95 L 192.14 63.14 L 190.15 63.59 L 188.31 64.21 L 186.37 64.96 L 184.67 65.49 L 183.02 65.92 L 181.37 66.25 L 179.70 66.50 L 178.01 66.67 L 176.27 66.76 L 174.49 66.78 L 172.66 66.72 L 170.80 66.59 L 168.91 66.39 L 167.01 66.14 L 165.10 65.83 L 163.19 65.48 L 161.31 65.10 L 159.44 64.70 L 157.59 64.29 L 155.77 63.90 L 153.96 63.52 L 152.17 63.16 L 150.37 62.83 L 148.53 62.57 L 146.65 62.41 L 144.68 62.41 L 142.65 62.63 L 140.67 63.07 L 138.43 63.73 L 136.48 64.10 L 134.64 64.33 L 132.87 64.47 L 131.14 64.54 L 129.43 64.58 L 127.71 64.62 L 125.95 64.67 L 124.14 64.73 L 122.28 64.81 L 120.39 64.89 L 118.47 64.97 L 116.54 65.05 L 114.62 65.13 L 112.73 65.20 L 110.88 65.27 L 109.06 65.33 L 107.26 65.41 L 105.47 65.55 L 103.70 65.87 L 101.93 66.39 L 100.19 67.12 L 98.47 68.08 L 96.78 69.29 L 95.10 70.76 L 93.46 72.48 Z" fill="#24C4E4" opacity="0.45" filter="url(#fblur5)"/>
-      <path d="M 94.54 73.52 L 96.14 71.85 L 97.72 70.51 L 99.31 69.44 L 100.90 68.62 L 102.49 68.01 L 104.08 67.59 L 105.69 67.33 L 107.33 67.21 L 108.99 67.29 L 110.66 67.59 L 112.33 68.08 L 114.01 68.71 L 115.71 69.45 L 117.44 70.24 L 119.22 71.04 L 121.08 71.81 L 123.03 72.50 L 125.07 73.05 L 127.22 73.42 L 129.46 73.57 L 131.78 73.47 L 134.14 73.11 L 136.52 72.47 L 138.89 71.54 L 141.22 70.33 L 143.33 68.93 L 144.60 67.97 L 145.85 67.19 L 147.21 66.58 L 148.67 66.14 L 150.23 65.90 L 151.85 65.86 L 153.52 66.01 L 155.21 66.35 L 156.92 66.83 L 158.65 67.42 L 160.38 68.11 L 162.13 68.86 L 163.90 69.67 L 165.70 70.50 L 167.54 71.33 L 169.44 72.13 L 171.39 72.88 L 173.42 73.53 L 175.52 74.06 L 177.71 74.44 L 179.97 74.63 L 182.30 74.60 L 184.68 74.31 L 187.09 73.75 L 189.49 72.88 L 191.69 71.79 L 193.07 70.98 L 194.26 70.33 L 195.46 69.76 L 196.69 69.26 L 197.98 68.85 L 199.31 68.53 L 200.70 68.32 L 202.12 68.23 L 203.57 68.26 L 205.03 68.40 L 206.48 68.65 L 207.92 69.00 L 209.36 69.39 L 210.81 69.77 L 212.27 70.14 L 213.73 70.46 L 215.20 70.74 L 216.67 70.96 L 218.15 71.10 L 219.63 71.15 L 221.11 71.10 L 222.59 70.93 L 224.07 70.63 L 225.54 70.19 L 227.01 69.59 L 228.44 68.84 L 227.56 67.16 L 226.22 67.85 L 224.92 68.34 L 223.62 68.67 L 222.32 68.86 L 221.02 68.92 L 219.71 68.86 L 218.39 68.71 L 217.06 68.48 L 215.72 68.18 L 214.35 67.83 L 212.97 67.44 L 211.57 67.03 L 210.14 66.61 L 208.68 66.20 L 207.21 65.77 L 205.73 65.31 L 204.23 64.82 L 202.70 64.33 L 201.12 63.86 L 199.48 63.45 L 197.76 63.14 L 195.96 62.96 L 194.08 62.95 L 192.14 63.14 L 190.15 63.59 L 188.31 64.21 L 186.37 64.96 L 184.67 65.49 L 183.02 65.92 L 181.37 66.25 L 179.70 66.50 L 178.01 66.67 L 176.27 66.76 L 174.49 66.78 L 172.66 66.72 L 170.80 66.59 L 168.91 66.39 L 167.01 66.14 L 165.10 65.83 L 163.19 65.48 L 161.31 65.10 L 159.44 64.70 L 157.59 64.29 L 155.77 63.90 L 153.96 63.52 L 152.17 63.16 L 150.37 62.83 L 148.53 62.57 L 146.65 62.41 L 144.68 62.41 L 142.65 62.63 L 140.67 63.07 L 138.43 63.73 L 136.48 64.10 L 134.64 64.33 L 132.87 64.47 L 131.14 64.54 L 129.43 64.58 L 127.71 64.62 L 125.95 64.67 L 124.14 64.73 L 122.28 64.81 L 120.39 64.89 L 118.47 64.97 L 116.54 65.05 L 114.62 65.13 L 112.73 65.20 L 110.88 65.27 L 109.06 65.33 L 107.26 65.41 L 105.47 65.55 L 103.70 65.87 L 101.93 66.39 L 100.19 67.12 L 98.47 68.08 L 96.78 69.29 L 95.10 70.76 L 93.46 72.48 Z" fill="#3ED7F2"/>
-      <path d="M 94.00 73.00 L 95.62 71.31 L 97.25 69.90 L 98.89 68.76 L 100.54 67.87 L 102.21 67.20 L 103.89 66.73 L 105.58 66.44 L 107.29 66.31 L 109.02 66.31 L 110.77 66.43 L 112.53 66.64 L 114.32 66.92 L 116.12 67.25 L 117.95 67.61 L 119.81 67.97 L 121.68 68.31 L 123.58 68.61 L 125.51 68.86 L 127.47 69.02 L 129.45 69.08 L 131.46 69.01 L 133.50 68.79 L 135.58 68.40 L 137.69 67.82 L 139.83 67.03 L 142.00 66.00 L 143.62 65.30 L 145.27 64.80 L 146.93 64.50 L 148.60 64.36 L 150.30 64.37 L 152.01 64.51 L 153.74 64.77 L 155.49 65.12 L 157.26 65.56 L 159.04 66.06 L 160.84 66.60 L 162.66 67.17 L 164.50 67.75 L 166.36 68.32 L 168.23 68.86 L 170.12 69.36 L 172.03 69.80 L 173.95 70.15 L 175.90 70.41 L 177.86 70.56 L 179.84 70.57 L 181.83 70.43 L 183.85 70.12 L 185.88 69.62 L 187.93 68.92 L 190.00 68.00 L 191.61 67.28 L 193.20 66.74 L 194.77 66.35 L 196.33 66.11 L 197.87 65.99 L 199.40 65.99 L 200.91 66.09 L 202.41 66.28 L 203.90 66.54 L 205.38 66.85 L 206.85 67.21 L 208.30 67.60 L 209.75 68.00 L 211.19 68.40 L 212.62 68.79 L 214.04 69.15 L 215.46 69.46 L 216.86 69.72 L 218.27 69.91 L 219.67 70.01 L 221.06 70.01 L 222.45 69.89 L 223.84 69.65 L 225.23 69.26 L 226.62 68.72 L 228.00 68.00" fill="none" stroke="#C8F8FF" stroke-width="1" stroke-opacity="0.42" stroke-linecap="round" transform="translate(-0.4 -1.2)"/>
-      <path d="M 241 68.2 L 229.6 61.3 L 232.9 68.2 L 229.8 75.3 Z" fill="#3ED7F2"/>
-    </g>
-      <g id="rc-step-1-pressure-pill">
-          <rect x="174" y="7" width="82" height="20" rx="10" fill="#24C4E4" fill-opacity="0.11" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.5"/>
-          <circle cx="186" cy="17" r="2.2" fill="#74E7F8"/>
-          <text x="193" y="20.1" class="mono" font-size="7.1" font-weight="700" fill="#74E7F8" letter-spacing="0.45">PRESSURE INK</text>
-        </g>
-      <use href="#rcStylus" xlink:href="#rcStylus" transform="translate(225 68.2) rotate(-150) scale(0.68)"/>
-      <circle cx="225" cy="68.2" r="4" fill="none" stroke="#74E7F8" stroke-width="1" stroke-opacity="0.7"/>
-    </g>
-    <text x="84" y="461" class="ui" font-size="12.6" font-weight="700" fill="#EAF6F4" letter-spacing="-0.05">Pressure sets the weight.</text>
-    <text x="84" y="480" class="ui" font-size="11.1" font-weight="400" fill="#B7CAD8">Sketch over the nodes. Light pressure</text>
-    <text x="84" y="496.5" class="ui" font-size="11.1" font-weight="400" fill="#B7CAD8">draws a thin line. Firm pressure draws</text>
-    <text x="84" y="513" class="ui" font-size="11.1" font-weight="400" fill="#B7CAD8">bold. Ink stays editable on the graph.</text>
-    </g>
-    <g id="step-2-frame">
-    <rect x="386" y="172" width="294" height="374" rx="15" fill="url(#panelFill)" stroke="#3ED7F2" stroke-width="1" stroke-opacity="0.34"/>
-    <circle cx="420" cy="197" r="13" fill="#3ED7F2" fill-opacity="0.12" stroke="#3ED7F2" stroke-width="1" stroke-opacity="0.6"/>
-    <text x="420" y="200.8" class="mono" font-size="10.2" font-weight="700" fill="#74E7F8" text-anchor="middle" letter-spacing="0.3">02</text>
-    <text x="440" y="200.6" class="mono" font-size="8.5" font-weight="700" fill="#74E7F8" letter-spacing="1.35">FRAME</text>
-    <text x="406" y="226" class="ui" font-size="17.5" font-weight="700" fill="#EAF6F4" letter-spacing="-0.15">Frame what matters.</text>
-    <g id="step-2-frame-well" transform="translate(402 238)">
-    <rect x="0" y="0" width="262" height="198" rx="10" fill="url(#wellFill)" stroke="#9FD9EA" stroke-width="1" stroke-opacity="0.16"/>
-      <rect x="1" y="1" width="260" height="196" rx="9" fill="url(#rcDots)" opacity="0.62"/>
-      <g id="rc-step-2-outside">
-      <rect x="8" y="154" width="68" height="36" rx="6" fill="#151C2B" stroke="#B6A4F0" stroke-width="1" stroke-opacity="0.45"/>
-      <text x="15" y="165" class="mono" font-size="5.8" font-weight="700" fill="#D0C4F5" letter-spacing="0.7">NOTE</text>
-      <text x="15" y="179" class="ui" font-size="8.2" font-weight="700" fill="#EAF6F4">Old idea</text>
-    </g>
-      <g id="rc-step-2-selected">
-      <rect x="90" y="86" width="60" height="38" rx="6" fill="#0A222D" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.7"/>
-      <rect x="90" y="92" width="2.6" height="26" rx="1.3" fill="#24C4E4"/>
-      <text x="98" y="97" class="mono" font-size="5.8" font-weight="700" fill="#74E7F8" letter-spacing="0.7">FUNCTION</text>
-      <text x="98" y="112" class="ui" font-size="8.3" font-weight="700" fill="#EAF6F4">Save link</text>
-      <circle cx="90" cy="106" r="2.5" fill="#071821" stroke="#24C4E4" stroke-width="1.2"/>
-      <circle cx="150" cy="106" r="2.5" fill="#071821" stroke="#24C4E4" stroke-width="1.2"/>
-      <rect x="190" y="86" width="50" height="38" rx="6" fill="#0A222D" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.7"/>
-      <rect x="190" y="92" width="2.6" height="26" rx="1.3" fill="#24C4E4"/>
-      <text x="198" y="97" class="mono" font-size="5.8" font-weight="700" fill="#74E7F8" letter-spacing="0.7">FUNCTION</text>
-      <text x="198" y="112" class="ui" font-size="8.3" font-weight="700" fill="#EAF6F4">Redirect</text>
-      <circle cx="190" cy="106" r="2.5" fill="#071821" stroke="#24C4E4" stroke-width="1.2"/>
-      <circle cx="240" cy="106" r="2.5" fill="#071821" stroke="#24C4E4" stroke-width="1.2"/>
-      <line x1="152.8" y1="106" x2="180" y2="106" stroke="#9FD9EA" stroke-width="1.6" opacity="0.9"/>
-      <polygon points="186.4,106 179.8,102.5 179.8,109.5" fill="#9FD9EA"/>
-    </g>
-      <g id="rc-step-2-ink">
-      <path d="M 94.54 73.52 L 96.14 71.85 L 97.72 70.51 L 99.31 69.44 L 100.90 68.62 L 102.49 68.01 L 104.08 67.59 L 105.69 67.33 L 107.33 67.21 L 108.99 67.29 L 110.66 67.59 L 112.33 68.08 L 114.01 68.71 L 115.71 69.45 L 117.44 70.24 L 119.22 71.04 L 121.08 71.81 L 123.03 72.50 L 125.07 73.05 L 127.22 73.42 L 129.46 73.57 L 131.78 73.47 L 134.14 73.11 L 136.52 72.47 L 138.89 71.54 L 141.22 70.33 L 143.33 68.93 L 144.60 67.97 L 145.85 67.19 L 147.21 66.58 L 148.67 66.14 L 150.23 65.90 L 151.85 65.86 L 153.52 66.01 L 155.21 66.35 L 156.92 66.83 L 158.65 67.42 L 160.38 68.11 L 162.13 68.86 L 163.90 69.67 L 165.70 70.50 L 167.54 71.33 L 169.44 72.13 L 171.39 72.88 L 173.42 73.53 L 175.52 74.06 L 177.71 74.44 L 179.97 74.63 L 182.30 74.60 L 184.68 74.31 L 187.09 73.75 L 189.49 72.88 L 191.69 71.79 L 193.07 70.98 L 194.26 70.33 L 195.46 69.76 L 196.69 69.26 L 197.98 68.85 L 199.31 68.53 L 200.70 68.32 L 202.12 68.23 L 203.57 68.26 L 205.03 68.40 L 206.48 68.65 L 207.92 69.00 L 209.36 69.39 L 210.81 69.77 L 212.27 70.14 L 213.73 70.46 L 215.20 70.74 L 216.67 70.96 L 218.15 71.10 L 219.63 71.15 L 221.11 71.10 L 222.59 70.93 L 224.07 70.63 L 225.54 70.19 L 227.01 69.59 L 228.44 68.84 L 227.56 67.16 L 226.22 67.85 L 224.92 68.34 L 223.62 68.67 L 222.32 68.86 L 221.02 68.92 L 219.71 68.86 L 218.39 68.71 L 217.06 68.48 L 215.72 68.18 L 214.35 67.83 L 212.97 67.44 L 211.57 67.03 L 210.14 66.61 L 208.68 66.20 L 207.21 65.77 L 205.73 65.31 L 204.23 64.82 L 202.70 64.33 L 201.12 63.86 L 199.48 63.45 L 197.76 63.14 L 195.96 62.96 L 194.08 62.95 L 192.14 63.14 L 190.15 63.59 L 188.31 64.21 L 186.37 64.96 L 184.67 65.49 L 183.02 65.92 L 181.37 66.25 L 179.70 66.50 L 178.01 66.67 L 176.27 66.76 L 174.49 66.78 L 172.66 66.72 L 170.80 66.59 L 168.91 66.39 L 167.01 66.14 L 165.10 65.83 L 163.19 65.48 L 161.31 65.10 L 159.44 64.70 L 157.59 64.29 L 155.77 63.90 L 153.96 63.52 L 152.17 63.16 L 150.37 62.83 L 148.53 62.57 L 146.65 62.41 L 144.68 62.41 L 142.65 62.63 L 140.67 63.07 L 138.43 63.73 L 136.48 64.10 L 134.64 64.33 L 132.87 64.47 L 131.14 64.54 L 129.43 64.58 L 127.71 64.62 L 125.95 64.67 L 124.14 64.73 L 122.28 64.81 L 120.39 64.89 L 118.47 64.97 L 116.54 65.05 L 114.62 65.13 L 112.73 65.20 L 110.88 65.27 L 109.06 65.33 L 107.26 65.41 L 105.47 65.55 L 103.70 65.87 L 101.93 66.39 L 100.19 67.12 L 98.47 68.08 L 96.78 69.29 L 95.10 70.76 L 93.46 72.48 Z" fill="#24C4E4" opacity="0.45" filter="url(#fblur5)"/>
-      <path d="M 94.54 73.52 L 96.14 71.85 L 97.72 70.51 L 99.31 69.44 L 100.90 68.62 L 102.49 68.01 L 104.08 67.59 L 105.69 67.33 L 107.33 67.21 L 108.99 67.29 L 110.66 67.59 L 112.33 68.08 L 114.01 68.71 L 115.71 69.45 L 117.44 70.24 L 119.22 71.04 L 121.08 71.81 L 123.03 72.50 L 125.07 73.05 L 127.22 73.42 L 129.46 73.57 L 131.78 73.47 L 134.14 73.11 L 136.52 72.47 L 138.89 71.54 L 141.22 70.33 L 143.33 68.93 L 144.60 67.97 L 145.85 67.19 L 147.21 66.58 L 148.67 66.14 L 150.23 65.90 L 151.85 65.86 L 153.52 66.01 L 155.21 66.35 L 156.92 66.83 L 158.65 67.42 L 160.38 68.11 L 162.13 68.86 L 163.90 69.67 L 165.70 70.50 L 167.54 71.33 L 169.44 72.13 L 171.39 72.88 L 173.42 73.53 L 175.52 74.06 L 177.71 74.44 L 179.97 74.63 L 182.30 74.60 L 184.68 74.31 L 187.09 73.75 L 189.49 72.88 L 191.69 71.79 L 193.07 70.98 L 194.26 70.33 L 195.46 69.76 L 196.69 69.26 L 197.98 68.85 L 199.31 68.53 L 200.70 68.32 L 202.12 68.23 L 203.57 68.26 L 205.03 68.40 L 206.48 68.65 L 207.92 69.00 L 209.36 69.39 L 210.81 69.77 L 212.27 70.14 L 213.73 70.46 L 215.20 70.74 L 216.67 70.96 L 218.15 71.10 L 219.63 71.15 L 221.11 71.10 L 222.59 70.93 L 224.07 70.63 L 225.54 70.19 L 227.01 69.59 L 228.44 68.84 L 227.56 67.16 L 226.22 67.85 L 224.92 68.34 L 223.62 68.67 L 222.32 68.86 L 221.02 68.92 L 219.71 68.86 L 218.39 68.71 L 217.06 68.48 L 215.72 68.18 L 214.35 67.83 L 212.97 67.44 L 211.57 67.03 L 210.14 66.61 L 208.68 66.20 L 207.21 65.77 L 205.73 65.31 L 204.23 64.82 L 202.70 64.33 L 201.12 63.86 L 199.48 63.45 L 197.76 63.14 L 195.96 62.96 L 194.08 62.95 L 192.14 63.14 L 190.15 63.59 L 188.31 64.21 L 186.37 64.96 L 184.67 65.49 L 183.02 65.92 L 181.37 66.25 L 179.70 66.50 L 178.01 66.67 L 176.27 66.76 L 174.49 66.78 L 172.66 66.72 L 170.80 66.59 L 168.91 66.39 L 167.01 66.14 L 165.10 65.83 L 163.19 65.48 L 161.31 65.10 L 159.44 64.70 L 157.59 64.29 L 155.77 63.90 L 153.96 63.52 L 152.17 63.16 L 150.37 62.83 L 148.53 62.57 L 146.65 62.41 L 144.68 62.41 L 142.65 62.63 L 140.67 63.07 L 138.43 63.73 L 136.48 64.10 L 134.64 64.33 L 132.87 64.47 L 131.14 64.54 L 129.43 64.58 L 127.71 64.62 L 125.95 64.67 L 124.14 64.73 L 122.28 64.81 L 120.39 64.89 L 118.47 64.97 L 116.54 65.05 L 114.62 65.13 L 112.73 65.20 L 110.88 65.27 L 109.06 65.33 L 107.26 65.41 L 105.47 65.55 L 103.70 65.87 L 101.93 66.39 L 100.19 67.12 L 98.47 68.08 L 96.78 69.29 L 95.10 70.76 L 93.46 72.48 Z" fill="#3ED7F2"/>
-      <path d="M 94.00 73.00 L 95.62 71.31 L 97.25 69.90 L 98.89 68.76 L 100.54 67.87 L 102.21 67.20 L 103.89 66.73 L 105.58 66.44 L 107.29 66.31 L 109.02 66.31 L 110.77 66.43 L 112.53 66.64 L 114.32 66.92 L 116.12 67.25 L 117.95 67.61 L 119.81 67.97 L 121.68 68.31 L 123.58 68.61 L 125.51 68.86 L 127.47 69.02 L 129.45 69.08 L 131.46 69.01 L 133.50 68.79 L 135.58 68.40 L 137.69 67.82 L 139.83 67.03 L 142.00 66.00 L 143.62 65.30 L 145.27 64.80 L 146.93 64.50 L 148.60 64.36 L 150.30 64.37 L 152.01 64.51 L 153.74 64.77 L 155.49 65.12 L 157.26 65.56 L 159.04 66.06 L 160.84 66.60 L 162.66 67.17 L 164.50 67.75 L 166.36 68.32 L 168.23 68.86 L 170.12 69.36 L 172.03 69.80 L 173.95 70.15 L 175.90 70.41 L 177.86 70.56 L 179.84 70.57 L 181.83 70.43 L 183.85 70.12 L 185.88 69.62 L 187.93 68.92 L 190.00 68.00 L 191.61 67.28 L 193.20 66.74 L 194.77 66.35 L 196.33 66.11 L 197.87 65.99 L 199.40 65.99 L 200.91 66.09 L 202.41 66.28 L 203.90 66.54 L 205.38 66.85 L 206.85 67.21 L 208.30 67.60 L 209.75 68.00 L 211.19 68.40 L 212.62 68.79 L 214.04 69.15 L 215.46 69.46 L 216.86 69.72 L 218.27 69.91 L 219.67 70.01 L 221.06 70.01 L 222.45 69.89 L 223.84 69.65 L 225.23 69.26 L 226.62 68.72 L 228.00 68.00" fill="none" stroke="#C8F8FF" stroke-width="1" stroke-opacity="0.42" stroke-linecap="round" transform="translate(-0.4 -1.2)"/>
-      <path d="M 241 68.2 L 229.6 61.3 L 232.9 68.2 L 229.8 75.3 Z" fill="#3ED7F2"/>
-    </g>
-      <g id="rc-step-2-dim"><rect x="0" y="0" width="262" height="56" fill="#020A0F" fill-opacity="0.58"/><rect x="0" y="162" width="262" height="36" fill="#020A0F" fill-opacity="0.58"/><rect x="0" y="56" width="82" height="106" fill="#020A0F" fill-opacity="0.58"/><rect x="244" y="56" width="18" height="106" fill="#020A0F" fill-opacity="0.58"/></g>
-      <g id="rc-step-2-armed">
-      <rect x="82" y="56" width="162" height="106" rx="10" fill="#24C4E4" fill-opacity="0.05" stroke="#24C4E4" stroke-width="5" stroke-opacity="0.5" filter="url(#fblur4)"/>
-      <rect x="82" y="56" width="162" height="106" rx="10" fill="none" stroke="#55E2FA" stroke-width="1.7"/>
-      <rect x="78.4" y="52.4" width="7.2" height="7.2" rx="1.8" fill="#EAF6F4" stroke="#06131A" stroke-width="1.2"/>
-      <rect x="240.4" y="52.4" width="7.2" height="7.2" rx="1.8" fill="#EAF6F4" stroke="#06131A" stroke-width="1.2"/>
-      <rect x="78.4" y="158.4" width="7.2" height="7.2" rx="1.8" fill="#EAF6F4" stroke="#06131A" stroke-width="1.2"/>
-      <rect x="240.4" y="158.4" width="7.2" height="7.2" rx="1.8" fill="#EAF6F4" stroke="#06131A" stroke-width="1.2"/>
-      </g>
-      <g id="rc-step-2-rough">
-          <path d="M 95 57 C 87 51 82 47 76 50 C 69 55 76 60 86 58 C 106 49 132 53 158 47 C 180 42 207 51 229 45 C 242 42 254 50 253 64 C 255 86 246 106 250 124 C 253 142 247 158 251 169 C 252 178 239 175 227 170 C 205 165 183 173 160 168 C 139 164 121 172 102 167 C 86 163 72 167 70 155 C 67 140 77 126 72 110 C 68 95 78 84 73 71 C 71 64 78 60 89 60" fill="none" stroke="#74E7F8" stroke-width="5.5" stroke-opacity="0.22" stroke-linecap="round" filter="url(#fblur4)"/>
-          <path d="M 95 57 C 87 51 82 47 76 50 C 69 55 76 60 86 58 C 106 49 132 53 158 47 C 180 42 207 51 229 45 C 242 42 254 50 253 64 C 255 86 246 106 250 124 C 253 142 247 158 251 169 C 252 178 239 175 227 170 C 205 165 183 173 160 168 C 139 164 121 172 102 167 C 86 163 72 167 70 155 C 67 140 77 126 72 110 C 68 95 78 84 73 71 C 71 64 78 60 89 60" fill="none" stroke="#74E7F8" stroke-width="2" stroke-opacity="0.78" stroke-linecap="round" stroke-linejoin="round"/>
-          <circle cx="95" cy="57" r="2.8" fill="#06131A" stroke="#74E7F8" stroke-width="1.4"/>
-          <rect x="78.4" y="52.4" width="7.2" height="7.2" rx="1.8" fill="#EAF6F4" stroke="#06131A" stroke-width="1.2"/>
-          <rect x="240.4" y="52.4" width="7.2" height="7.2" rx="1.8" fill="#EAF6F4" stroke="#06131A" stroke-width="1.2"/>
-          <rect x="78.4" y="158.4" width="7.2" height="7.2" rx="1.8" fill="#EAF6F4" stroke="#06131A" stroke-width="1.2"/>
-          <rect x="240.4" y="158.4" width="7.2" height="7.2" rx="1.8" fill="#EAF6F4" stroke="#06131A" stroke-width="1.2"/>
-        </g>
-      <g id="rc-step-2-bar">
-          <rect x="10" y="6" width="242" height="25" rx="7" fill="#071821" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.65"/>
-          <circle cx="22" cy="18.5" r="2.4" fill="#24C4E4"/>
-          <text x="29" y="21.2" class="mono" font-size="6.9" font-weight="700" fill="#EAF6F4">Double-tap inside to send</text>
-          <rect x="139" y="9" width="60" height="19" rx="5" fill="#24C4E4" fill-opacity="0.18" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.72"/>
-          <text x="169" y="21.4" class="mono" font-size="6.4" font-weight="700" fill="#EAF6F4" text-anchor="middle">Keep as ink</text>
-          <rect x="204" y="9" width="42" height="19" rx="5" fill="#0A222D" stroke="#9FD9EA" stroke-width="1" stroke-opacity="0.35"/>
-          <text x="225" y="21.4" class="mono" font-size="6.4" font-weight="700" fill="#C7D8E2" text-anchor="middle">Cancel</text>
-      </g>
-    </g>
-    <text x="406" y="461" class="ui" font-size="12.6" font-weight="700" fill="#EAF6F4" letter-spacing="-0.05">Rough box or precise Capture.</text>
-    <text x="406" y="478" class="ui" font-size="10.6" font-weight="400" fill="#B7CAD8">Draw a rough box, or press R then drag a</text>
-    <text x="406" y="493" class="ui" font-size="10.6" font-weight="400" fill="#B7CAD8">precise box. Release arms the marquee.</text>
-    <text x="406" y="508" class="ui" font-size="10.6" font-weight="400" fill="#B7CAD8">A rough box offers Keep as ink or Cancel.</text>
-    <text x="406" y="523" class="ui" font-size="10.6" font-weight="400" fill="#B7CAD8">Esc or an outside press dismisses, no send.</text>
-    </g>
-    <g id="step-3-send">
-    <rect x="708" y="172" width="294" height="374" rx="15" fill="url(#panelFill)" stroke="#3ED7F2" stroke-width="1" stroke-opacity="0.34"/>
-    <circle cx="742" cy="197" r="13" fill="#3ED7F2" fill-opacity="0.12" stroke="#3ED7F2" stroke-width="1" stroke-opacity="0.6"/>
-    <text x="742" y="200.8" class="mono" font-size="10.2" font-weight="700" fill="#74E7F8" text-anchor="middle" letter-spacing="0.3">03</text>
-    <text x="762" y="200.6" class="mono" font-size="8.5" font-weight="700" fill="#74E7F8" letter-spacing="1.35">SEND</text>
-    <text x="728" y="226" class="ui" font-size="17.5" font-weight="700" fill="#EAF6F4" letter-spacing="-0.15">Lift, then double-tap.</text>
-    <g id="step-3-send-well" transform="translate(724 238)">
-    <rect x="0" y="0" width="262" height="198" rx="10" fill="url(#wellFill)" stroke="#9FD9EA" stroke-width="1" stroke-opacity="0.16"/>
-      <rect x="1" y="1" width="260" height="196" rx="9" fill="url(#rcDots)" opacity="0.62"/>
-      <g id="rc-step-3-outside">
-      <rect x="8" y="8" width="72" height="36" rx="6" fill="#0A222D" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.5"/>
-      <text x="15" y="19" class="mono" font-size="5.8" font-weight="700" fill="#74E7F8" letter-spacing="0.7">SYSTEM</text>
-      <text x="15" y="33" class="ui" font-size="8.2" font-weight="700" fill="#EAF6F4">Guardrails</text>
-      <circle cx="80" cy="26" r="2.4" fill="#071821" stroke="#24C4E4" stroke-width="1.2"/>
-    </g>
-      <g id="rc-step-3-selected">
-      <rect x="90" y="86" width="60" height="38" rx="6" fill="#0A222D" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.7"/>
-      <rect x="90" y="92" width="2.6" height="26" rx="1.3" fill="#24C4E4"/>
-      <text x="98" y="97" class="mono" font-size="5.8" font-weight="700" fill="#74E7F8" letter-spacing="0.7">FUNCTION</text>
-      <text x="98" y="112" class="ui" font-size="8.3" font-weight="700" fill="#EAF6F4">Save link</text>
-      <circle cx="90" cy="106" r="2.5" fill="#071821" stroke="#24C4E4" stroke-width="1.2"/>
-      <circle cx="150" cy="106" r="2.5" fill="#071821" stroke="#24C4E4" stroke-width="1.2"/>
-      <rect x="190" y="86" width="50" height="38" rx="6" fill="#0A222D" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.7"/>
-      <rect x="190" y="92" width="2.6" height="26" rx="1.3" fill="#24C4E4"/>
-      <text x="198" y="97" class="mono" font-size="5.8" font-weight="700" fill="#74E7F8" letter-spacing="0.7">FUNCTION</text>
-      <text x="198" y="112" class="ui" font-size="8.3" font-weight="700" fill="#EAF6F4">Redirect</text>
-      <circle cx="190" cy="106" r="2.5" fill="#071821" stroke="#24C4E4" stroke-width="1.2"/>
-      <circle cx="240" cy="106" r="2.5" fill="#071821" stroke="#24C4E4" stroke-width="1.2"/>
-      <line x1="152.8" y1="106" x2="180" y2="106" stroke="#9FD9EA" stroke-width="1.6" opacity="0.9"/>
-      <polygon points="186.4,106 179.8,102.5 179.8,109.5" fill="#9FD9EA"/>
-    </g>
-      <g id="rc-step-3-ink">
-      <path d="M 94.54 73.52 L 96.14 71.85 L 97.72 70.51 L 99.31 69.44 L 100.90 68.62 L 102.49 68.01 L 104.08 67.59 L 105.69 67.33 L 107.33 67.21 L 108.99 67.29 L 110.66 67.59 L 112.33 68.08 L 114.01 68.71 L 115.71 69.45 L 117.44 70.24 L 119.22 71.04 L 121.08 71.81 L 123.03 72.50 L 125.07 73.05 L 127.22 73.42 L 129.46 73.57 L 131.78 73.47 L 134.14 73.11 L 136.52 72.47 L 138.89 71.54 L 141.22 70.33 L 143.33 68.93 L 144.60 67.97 L 145.85 67.19 L 147.21 66.58 L 148.67 66.14 L 150.23 65.90 L 151.85 65.86 L 153.52 66.01 L 155.21 66.35 L 156.92 66.83 L 158.65 67.42 L 160.38 68.11 L 162.13 68.86 L 163.90 69.67 L 165.70 70.50 L 167.54 71.33 L 169.44 72.13 L 171.39 72.88 L 173.42 73.53 L 175.52 74.06 L 177.71 74.44 L 179.97 74.63 L 182.30 74.60 L 184.68 74.31 L 187.09 73.75 L 189.49 72.88 L 191.69 71.79 L 193.07 70.98 L 194.26 70.33 L 195.46 69.76 L 196.69 69.26 L 197.98 68.85 L 199.31 68.53 L 200.70 68.32 L 202.12 68.23 L 203.57 68.26 L 205.03 68.40 L 206.48 68.65 L 207.92 69.00 L 209.36 69.39 L 210.81 69.77 L 212.27 70.14 L 213.73 70.46 L 215.20 70.74 L 216.67 70.96 L 218.15 71.10 L 219.63 71.15 L 221.11 71.10 L 222.59 70.93 L 224.07 70.63 L 225.54 70.19 L 227.01 69.59 L 228.44 68.84 L 227.56 67.16 L 226.22 67.85 L 224.92 68.34 L 223.62 68.67 L 222.32 68.86 L 221.02 68.92 L 219.71 68.86 L 218.39 68.71 L 217.06 68.48 L 215.72 68.18 L 214.35 67.83 L 212.97 67.44 L 211.57 67.03 L 210.14 66.61 L 208.68 66.20 L 207.21 65.77 L 205.73 65.31 L 204.23 64.82 L 202.70 64.33 L 201.12 63.86 L 199.48 63.45 L 197.76 63.14 L 195.96 62.96 L 194.08 62.95 L 192.14 63.14 L 190.15 63.59 L 188.31 64.21 L 186.37 64.96 L 184.67 65.49 L 183.02 65.92 L 181.37 66.25 L 179.70 66.50 L 178.01 66.67 L 176.27 66.76 L 174.49 66.78 L 172.66 66.72 L 170.80 66.59 L 168.91 66.39 L 167.01 66.14 L 165.10 65.83 L 163.19 65.48 L 161.31 65.10 L 159.44 64.70 L 157.59 64.29 L 155.77 63.90 L 153.96 63.52 L 152.17 63.16 L 150.37 62.83 L 148.53 62.57 L 146.65 62.41 L 144.68 62.41 L 142.65 62.63 L 140.67 63.07 L 138.43 63.73 L 136.48 64.10 L 134.64 64.33 L 132.87 64.47 L 131.14 64.54 L 129.43 64.58 L 127.71 64.62 L 125.95 64.67 L 124.14 64.73 L 122.28 64.81 L 120.39 64.89 L 118.47 64.97 L 116.54 65.05 L 114.62 65.13 L 112.73 65.20 L 110.88 65.27 L 109.06 65.33 L 107.26 65.41 L 105.47 65.55 L 103.70 65.87 L 101.93 66.39 L 100.19 67.12 L 98.47 68.08 L 96.78 69.29 L 95.10 70.76 L 93.46 72.48 Z" fill="#24C4E4" opacity="0.45" filter="url(#fblur5)"/>
-      <path d="M 94.54 73.52 L 96.14 71.85 L 97.72 70.51 L 99.31 69.44 L 100.90 68.62 L 102.49 68.01 L 104.08 67.59 L 105.69 67.33 L 107.33 67.21 L 108.99 67.29 L 110.66 67.59 L 112.33 68.08 L 114.01 68.71 L 115.71 69.45 L 117.44 70.24 L 119.22 71.04 L 121.08 71.81 L 123.03 72.50 L 125.07 73.05 L 127.22 73.42 L 129.46 73.57 L 131.78 73.47 L 134.14 73.11 L 136.52 72.47 L 138.89 71.54 L 141.22 70.33 L 143.33 68.93 L 144.60 67.97 L 145.85 67.19 L 147.21 66.58 L 148.67 66.14 L 150.23 65.90 L 151.85 65.86 L 153.52 66.01 L 155.21 66.35 L 156.92 66.83 L 158.65 67.42 L 160.38 68.11 L 162.13 68.86 L 163.90 69.67 L 165.70 70.50 L 167.54 71.33 L 169.44 72.13 L 171.39 72.88 L 173.42 73.53 L 175.52 74.06 L 177.71 74.44 L 179.97 74.63 L 182.30 74.60 L 184.68 74.31 L 187.09 73.75 L 189.49 72.88 L 191.69 71.79 L 193.07 70.98 L 194.26 70.33 L 195.46 69.76 L 196.69 69.26 L 197.98 68.85 L 199.31 68.53 L 200.70 68.32 L 202.12 68.23 L 203.57 68.26 L 205.03 68.40 L 206.48 68.65 L 207.92 69.00 L 209.36 69.39 L 210.81 69.77 L 212.27 70.14 L 213.73 70.46 L 215.20 70.74 L 216.67 70.96 L 218.15 71.10 L 219.63 71.15 L 221.11 71.10 L 222.59 70.93 L 224.07 70.63 L 225.54 70.19 L 227.01 69.59 L 228.44 68.84 L 227.56 67.16 L 226.22 67.85 L 224.92 68.34 L 223.62 68.67 L 222.32 68.86 L 221.02 68.92 L 219.71 68.86 L 218.39 68.71 L 217.06 68.48 L 215.72 68.18 L 214.35 67.83 L 212.97 67.44 L 211.57 67.03 L 210.14 66.61 L 208.68 66.20 L 207.21 65.77 L 205.73 65.31 L 204.23 64.82 L 202.70 64.33 L 201.12 63.86 L 199.48 63.45 L 197.76 63.14 L 195.96 62.96 L 194.08 62.95 L 192.14 63.14 L 190.15 63.59 L 188.31 64.21 L 186.37 64.96 L 184.67 65.49 L 183.02 65.92 L 181.37 66.25 L 179.70 66.50 L 178.01 66.67 L 176.27 66.76 L 174.49 66.78 L 172.66 66.72 L 170.80 66.59 L 168.91 66.39 L 167.01 66.14 L 165.10 65.83 L 163.19 65.48 L 161.31 65.10 L 159.44 64.70 L 157.59 64.29 L 155.77 63.90 L 153.96 63.52 L 152.17 63.16 L 150.37 62.83 L 148.53 62.57 L 146.65 62.41 L 144.68 62.41 L 142.65 62.63 L 140.67 63.07 L 138.43 63.73 L 136.48 64.10 L 134.64 64.33 L 132.87 64.47 L 131.14 64.54 L 129.43 64.58 L 127.71 64.62 L 125.95 64.67 L 124.14 64.73 L 122.28 64.81 L 120.39 64.89 L 118.47 64.97 L 116.54 65.05 L 114.62 65.13 L 112.73 65.20 L 110.88 65.27 L 109.06 65.33 L 107.26 65.41 L 105.47 65.55 L 103.70 65.87 L 101.93 66.39 L 100.19 67.12 L 98.47 68.08 L 96.78 69.29 L 95.10 70.76 L 93.46 72.48 Z" fill="#3ED7F2"/>
-      <path d="M 94.00 73.00 L 95.62 71.31 L 97.25 69.90 L 98.89 68.76 L 100.54 67.87 L 102.21 67.20 L 103.89 66.73 L 105.58 66.44 L 107.29 66.31 L 109.02 66.31 L 110.77 66.43 L 112.53 66.64 L 114.32 66.92 L 116.12 67.25 L 117.95 67.61 L 119.81 67.97 L 121.68 68.31 L 123.58 68.61 L 125.51 68.86 L 127.47 69.02 L 129.45 69.08 L 131.46 69.01 L 133.50 68.79 L 135.58 68.40 L 137.69 67.82 L 139.83 67.03 L 142.00 66.00 L 143.62 65.30 L 145.27 64.80 L 146.93 64.50 L 148.60 64.36 L 150.30 64.37 L 152.01 64.51 L 153.74 64.77 L 155.49 65.12 L 157.26 65.56 L 159.04 66.06 L 160.84 66.60 L 162.66 67.17 L 164.50 67.75 L 166.36 68.32 L 168.23 68.86 L 170.12 69.36 L 172.03 69.80 L 173.95 70.15 L 175.90 70.41 L 177.86 70.56 L 179.84 70.57 L 181.83 70.43 L 183.85 70.12 L 185.88 69.62 L 187.93 68.92 L 190.00 68.00 L 191.61 67.28 L 193.20 66.74 L 194.77 66.35 L 196.33 66.11 L 197.87 65.99 L 199.40 65.99 L 200.91 66.09 L 202.41 66.28 L 203.90 66.54 L 205.38 66.85 L 206.85 67.21 L 208.30 67.60 L 209.75 68.00 L 211.19 68.40 L 212.62 68.79 L 214.04 69.15 L 215.46 69.46 L 216.86 69.72 L 218.27 69.91 L 219.67 70.01 L 221.06 70.01 L 222.45 69.89 L 223.84 69.65 L 225.23 69.26 L 226.62 68.72 L 228.00 68.00" fill="none" stroke="#C8F8FF" stroke-width="1" stroke-opacity="0.42" stroke-linecap="round" transform="translate(-0.4 -1.2)"/>
-      <path d="M 241 68.2 L 229.6 61.3 L 232.9 68.2 L 229.8 75.3 Z" fill="#3ED7F2"/>
-    </g>
-      <g id="rc-step-3-dim"><rect x="0" y="0" width="262" height="56" fill="#020A0F" fill-opacity="0.58"/><rect x="0" y="162" width="262" height="36" fill="#020A0F" fill-opacity="0.58"/><rect x="0" y="56" width="82" height="106" fill="#020A0F" fill-opacity="0.58"/><rect x="244" y="56" width="18" height="106" fill="#020A0F" fill-opacity="0.58"/></g>
-      <g id="rc-step-3-armed">
-      <rect x="82" y="56" width="162" height="106" rx="10" fill="#24C4E4" fill-opacity="0.05" stroke="#24C4E4" stroke-width="5" stroke-opacity="0.5" filter="url(#fblur4)"/>
-      <rect x="82" y="56" width="162" height="106" rx="10" fill="none" stroke="#55E2FA" stroke-width="1.7"/>
-      <rect x="78.4" y="52.4" width="7.2" height="7.2" rx="1.8" fill="#EAF6F4" stroke="#06131A" stroke-width="1.2"/>
-      <rect x="240.4" y="52.4" width="7.2" height="7.2" rx="1.8" fill="#EAF6F4" stroke="#06131A" stroke-width="1.2"/>
-      <rect x="78.4" y="158.4" width="7.2" height="7.2" rx="1.8" fill="#EAF6F4" stroke="#06131A" stroke-width="1.2"/>
-      <rect x="240.4" y="158.4" width="7.2" height="7.2" rx="1.8" fill="#EAF6F4" stroke="#06131A" stroke-width="1.2"/>
-      </g>
-      <g id="rc-step-3-pills">
-          <rect x="88" y="6" width="78" height="20" rx="10" fill="#0C2733" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.55" fill-opacity="0.95"/>
-          <path d="M 99 21 V 12.8 M 95.4 16.4 L 99 12.6 L 102.6 16.4" fill="none" stroke="#74E7F8" stroke-width="1.5" stroke-opacity="0.95" stroke-linecap="round" stroke-linejoin="round"/>
-          <text x="107" y="19.1" class="mono" font-size="7.2" font-weight="700" fill="#74E7F8" letter-spacing="0.5">PEN LIFTED</text>
-          <rect x="221" y="6" width="34" height="20" rx="10" fill="#24C4E4" fill-opacity="0.15" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.6"/>
-          <text x="238" y="19.5" class="mono" font-size="8.6" font-weight="700" fill="#74E7F8" text-anchor="middle">2×</text>
-        </g>
-      <g id="rc-step-3-double-tap">
-          <circle cx="170" cy="106" r="17.5" fill="#06131A" fill-opacity="0.86" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.25"/>
-          <circle cx="162.5" cy="106" r="10" fill="none" stroke="#74E7F8" stroke-width="1.1" stroke-opacity="0.35"/>
-          <circle cx="162.5" cy="106" r="6.8" fill="#24C4E4" fill-opacity="0.16" stroke="#74E7F8" stroke-width="1.6"/>
-          <circle cx="162.5" cy="106" r="2.6" fill="#55E2FA"/>
-          <circle cx="178.5" cy="106" r="8" fill="none" stroke="#74E7F8" stroke-width="1.1" stroke-opacity="0.35"/>
-          <circle cx="178.5" cy="106" r="5.4" fill="#24C4E4" fill-opacity="0.16" stroke="#74E7F8" stroke-width="1.5" stroke-opacity="0.85"/>
-          <circle cx="178.5" cy="106" r="2" fill="#55E2FA" fill-opacity="0.9"/>
-          <rect x="125" y="131" width="90" height="18" rx="9" fill="#06131A" fill-opacity="0.92" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.6"/>
-          <text x="170" y="143.3" class="mono" font-size="7.2" font-weight="700" fill="#74E7F8" text-anchor="middle" letter-spacing="0.65">DOUBLE TAP</text>
-        </g>
-      <g id="rc-step-3-never">
-          <rect x="6" y="172" width="122" height="20" rx="7" fill="#0E171D" stroke="#FF9A8A" stroke-width="1" stroke-opacity="0.4"/>
-          <g transform="translate(17.5 182)" fill="none" stroke="#FF9A8A" stroke-width="1.25" stroke-linecap="round"><circle r="4.6"/><line x1="-3.128" y1="3.128" x2="3.128" y2="-3.128"/></g>
-          <text x="27.5" y="185.1" class="mono" font-size="7" font-weight="700" fill="#FFB3A8" letter-spacing="0.2">SINGLE TAP · NO SEND</text>
-          <rect x="134" y="172" width="122" height="20" rx="7" fill="#0E171D" stroke="#FF9A8A" stroke-width="1" stroke-opacity="0.4"/>
-          <g transform="translate(145.5 182)" fill="none" stroke="#FF9A8A" stroke-width="1.25" stroke-linecap="round"><circle r="4.6"/><line x1="-3.128" y1="3.128" x2="3.128" y2="-3.128"/></g>
-          <text x="155.5" y="185.1" class="mono" font-size="7" font-weight="700" fill="#FFB3A8" letter-spacing="0.2">HOVER · NO SEND</text>
-        </g>
-    </g>
-    <text x="728" y="461" class="ui" font-size="12.6" font-weight="700" fill="#EAF6F4" letter-spacing="-0.05">Only a double-tap captures.</text>
-    <text x="728" y="478" class="ui" font-size="10.6" font-weight="400" fill="#B7CAD8">Lift the pen, then double-tap inside the</text>
-    <text x="728" y="493" class="ui" font-size="10.6" font-weight="400" fill="#B7CAD8">displayed marquee. A single tap or hover</text>
-    <text x="728" y="508" class="ui" font-size="10.6" font-weight="400" fill="#B7CAD8">never captures. A ready vision model sends</text>
-    <text x="728" y="523" class="ui" font-size="10.6" font-weight="400" fill="#B7CAD8">the crop. Pi default or no model waits.</text>
-    </g>
-    <g id="step-4-review">
-    <rect x="1030" y="172" width="294" height="374" rx="15" fill="url(#panelFill)" stroke="#B6A4F0" stroke-width="1" stroke-opacity="0.34"/>
-    <circle cx="1064" cy="197" r="13" fill="#B6A4F0" fill-opacity="0.12" stroke="#B6A4F0" stroke-width="1" stroke-opacity="0.6"/>
-    <text x="1064" y="200.8" class="mono" font-size="10.2" font-weight="700" fill="#D0C4F5" text-anchor="middle" letter-spacing="0.3">04</text>
-    <text x="1084" y="200.6" class="mono" font-size="8.5" font-weight="700" fill="#D0C4F5" letter-spacing="1.35">REVIEW</text>
-    <text x="1050" y="226" class="ui" font-size="17.5" font-weight="700" fill="#EAF6F4" letter-spacing="-0.15">Review, then append.</text>
-    <g id="step-4-review-well" transform="translate(1046 238)">
-    <rect x="0" y="0" width="262" height="198" rx="10" fill="url(#wellFill)" stroke="#B6A4F0" stroke-width="1" stroke-opacity="0.22"/>
-      <rect x="1" y="1" width="260" height="196" rx="9" fill="url(#rcDots)" opacity="0.46"/>
-      <text x="10" y="16.2" class="mono" font-size="7.4" font-weight="700" fill="#D0C4F5" letter-spacing="0.95">PROPOSAL READY</text>
-      <g id="rc-model-chip">
-          <rect x="146" y="5" width="106" height="20" rx="10" fill="#B6A4F0" fill-opacity="0.12" stroke="#B6A4F0" stroke-width="1" stroke-opacity="0.48"/>
-          <path d="M 157 9.6 L 158.3 13.2 L 161.9 14.5 L 158.3 15.8 L 157 19.4 L 155.7 15.8 L 152.1 14.5 L 155.7 13.2 Z" fill="#D0C4F5"/>
-          <text x="167" y="18.4" class="mono" font-size="7.3" font-weight="700" fill="#EDE8FF">ASK · NO TOOLS</text>
-        </g>
-      <g id="rc-proposal-card">
-          <rect x="10" y="28" width="242" height="104" rx="10" fill="#071821" stroke="#B6A4F0" stroke-width="1" stroke-opacity="0.45"/>
-          <rect x="22" y="48" width="52" height="38" rx="6" fill="#06131A" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.55"/>
-          <g clip-path="url(#rcThumbA)">
-            <rect x="23" y="48" width="50" height="36" fill="#071B25"/>
-            <rect x="23" y="48" width="50" height="36" fill="url(#rcDotsFine)" fill-opacity="0.75"/>
-            <line x1="29" y1="51.5" x2="69" y2="50.8" stroke="#3ED7F2" stroke-width="2.1" opacity="0.95" stroke-linecap="round"/>
-            <polygon points="72.5,50.7 67.2,48.2 67.4,53.3" fill="#3ED7F2"/>
-            <rect x="28" y="58" width="18" height="14" rx="2.6" fill="#0A222D" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.75"/>
-            <rect x="54" y="58" width="16" height="14" rx="2.6" fill="#0A222D" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.75"/>
-            <line x1="46" y1="65" x2="52" y2="65" stroke="#9FD9EA" stroke-width="1.2" opacity="0.9"/>
-            <circle cx="31" cy="62" r="1.1" fill="#74E7F8"/>
-            <circle cx="57" cy="62" r="1.1" fill="#74E7F8"/>
-          </g>
-          <text x="86" y="48" class="mono" font-size="6.6" font-weight="700" fill="#86A9B5" letter-spacing="0.8">SUGGESTED EDIT</text>
-          <text x="86" y="65" class="ui" font-size="11.3" font-weight="700" fill="#EAF6F4">Add an expiry check</text>
-          <text x="86" y="80" class="ui" font-size="11.3" font-weight="700" fill="#EAF6F4">before Redirect.</text>
-          <rect x="86" y="88" width="58" height="16" rx="8" fill="#B6A4F0" fill-opacity="0.12" stroke="#B6A4F0" stroke-width="1" stroke-opacity="0.4"/>
-          <text x="115" y="99.4" class="mono" font-size="6.6" font-weight="700" fill="#D0C4F5" text-anchor="middle">1 new node</text>
-          <rect x="150" y="88" width="46" height="16" rx="8" fill="#B6A4F0" fill-opacity="0.12" stroke="#B6A4F0" stroke-width="1" stroke-opacity="0.4"/>
-          <text x="173" y="99.4" class="mono" font-size="6.6" font-weight="700" fill="#D0C4F5" text-anchor="middle">2 wires</text>
-        </g>
-      <g id="rc-proposal-actions">
-          <rect x="16" y="143" width="174" height="34" rx="9" fill="#A6EE4F" fill-opacity="0.35" filter="url(#fblur5)"/>
-          <rect x="17" y="142" width="174" height="34" rx="9" fill="url(#rcLimeButton)" stroke="#E2FF9E" stroke-width="1" stroke-opacity="0.85"/>
-          <path d="M 30 159.2 l 3.4 3.4 l 6.6 -7.0" fill="none" stroke="#0B2B12" stroke-width="1.9" stroke-opacity="0.95" stroke-linecap="round" stroke-linejoin="round"/>
-          <text x="45" y="163.3" class="ui" font-size="10.2" font-weight="700" fill="#0B2B12">Append 1 node to graph</text>
-          <rect x="197" y="142" width="52" height="34" rx="9" fill="#0A222D" stroke="#9FD9EA" stroke-width="1" stroke-opacity="0.3"/>
-          <text x="223" y="163.3" class="ui" font-size="10.2" font-weight="700" fill="#C7D8E2" text-anchor="middle">Close</text>
-          <text x="131" y="190" class="mono" font-size="6.5" font-weight="700" fill="#86A9B5" text-anchor="middle" letter-spacing="0.85">APPEND IS OPTIONAL · ONE UNDOABLE EDIT</text>
-      </g>
-    </g>
-    <text x="1050" y="461" class="ui" font-size="12.6" font-weight="700" fill="#EAF6F4" letter-spacing="-0.05">You choose whether to append.</text>
-    <text x="1050" y="478" class="ui" font-size="10.6" font-weight="400" fill="#B7CAD8">Append merges the proposed node and wires</text>
-    <text x="1050" y="493" class="ui" font-size="10.6" font-weight="400" fill="#B7CAD8">as one undoable graph edit. Close leaves</text>
-    <text x="1050" y="508" class="ui" font-size="10.6" font-weight="400" fill="#B7CAD8">the graph as it was. Project files stay</text>
-    <text x="1050" y="523" class="ui" font-size="10.6" font-weight="400" fill="#B7CAD8">untouched. No automatic writes. No build.</text>
-    </g>
-    <g id="flow-arrow-1">
-      <circle cx="377" cy="337" r="11" fill="#06131A" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.65"/>
-      <circle cx="377" cy="337" r="11" fill="none" stroke="#24C4E4" stroke-width="3" stroke-opacity="0.2" filter="url(#fblur4)"/>
-      <path d="M 374.8 332.8 L 379.8 337 L 374.8 341.2" fill="none" stroke="#74E7F8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-    </g>
-    <g id="flow-arrow-2">
-      <circle cx="699" cy="337" r="11" fill="#06131A" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.65"/>
-      <circle cx="699" cy="337" r="11" fill="none" stroke="#24C4E4" stroke-width="3" stroke-opacity="0.2" filter="url(#fblur4)"/>
-      <path d="M 696.8 332.8 L 701.8 337 L 696.8 341.2" fill="none" stroke="#74E7F8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-    </g>
-    <g id="flow-arrow-3">
-      <circle cx="1021" cy="337" r="11" fill="#06131A" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.65"/>
-      <circle cx="1021" cy="337" r="11" fill="none" stroke="#24C4E4" stroke-width="3" stroke-opacity="0.2" filter="url(#fblur4)"/>
-      <path d="M 1018.8 332.8 L 1023.8 337 L 1018.8 341.2" fill="none" stroke="#74E7F8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-    </g>
-  </g>
-
-  <!-- What leaves, what stays, who decides -->
-  <g id="payload-contract">
-    <g id="contract-leaves">
-      <rect x="64" y="558" width="622" height="128" rx="14" fill="url(#panelFill)" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.32"/>
-      <text x="82" y="581" class="mono" font-size="9.2" font-weight="700" fill="#74E7F8" letter-spacing="1.15">LEAVES THE DEVICE</text>
-      <text x="668" y="581" class="mono" font-size="7.6" font-weight="700" fill="#86A9B5" text-anchor="end" letter-spacing="0.75">EXACT MARQUEE · TIGHT CROP · ONE PNG</text>
-      <rect x="82" y="592" width="104" height="74" rx="9" fill="#24C4E4" fill-opacity="0.25" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.3" filter="url(#fblur7)"/>
-      <rect x="82" y="592" width="104" height="74" rx="9" fill="#06131A" stroke="#55E2FA" stroke-width="1" stroke-opacity="0.78"/>
-      <g clip-path="url(#rcThumbB)">
-        <rect x="84.2" y="594.2" width="99.6" height="69.6" rx="7" fill="#071B25"/>
-        <rect x="84.2" y="594.2" width="99.6" height="69.6" rx="7" fill="url(#rcDotsFine)" fill-opacity="0.7"/>
-        <g transform="translate(86 597) scale(0.585) translate(-82 -56)">
-          <rect x="90" y="86" width="60" height="38" rx="6" fill="#0A222D" stroke="#24C4E4" stroke-width="1.5" stroke-opacity="0.85"/>
-          <rect x="90" y="92" width="2.6" height="26" rx="1.3" fill="#24C4E4"/>
-          <text x="98" y="99" class="mono" font-size="8.2" font-weight="700" fill="#74E7F8" letter-spacing="0.6">FUNCTION</text>
-          <text x="98" y="114" class="ui" font-size="11.4" font-weight="700" fill="#EAF6F4">Save link</text>
-          <circle cx="90" cy="106" r="2.5" fill="#071821" stroke="#24C4E4" stroke-width="1.4"/>
-          <circle cx="150" cy="106" r="2.5" fill="#071821" stroke="#24C4E4" stroke-width="1.4"/>
-          <rect x="190" y="86" width="50" height="38" rx="6" fill="#0A222D" stroke="#24C4E4" stroke-width="1.5" stroke-opacity="0.85"/>
-          <rect x="190" y="92" width="2.6" height="26" rx="1.3" fill="#24C4E4"/>
-          <text x="198" y="99" class="mono" font-size="8.2" font-weight="700" fill="#74E7F8" letter-spacing="0.6">FUNCTION</text>
-          <text x="198" y="114" class="ui" font-size="11.4" font-weight="700" fill="#EAF6F4">Redirect</text>
-          <circle cx="190" cy="106" r="2.5" fill="#071821" stroke="#24C4E4" stroke-width="1.4"/>
-          <circle cx="240" cy="106" r="2.5" fill="#071821" stroke="#24C4E4" stroke-width="1.4"/>
-          <line x1="152.8" y1="106" x2="180" y2="106" stroke="#9FD9EA" stroke-width="2.1" opacity="0.95"/>
-          <polygon points="186.4,106 178.8,102.3 178.8,109.7" fill="#9FD9EA"/>
-          <path d="M 94.54 73.52 L 96.14 71.85 L 97.72 70.51 L 99.31 69.44 L 100.90 68.62 L 102.49 68.01 L 104.08 67.59 L 105.69 67.33 L 107.33 67.21 L 108.99 67.29 L 110.66 67.59 L 112.33 68.08 L 114.01 68.71 L 115.71 69.45 L 117.44 70.24 L 119.22 71.04 L 121.08 71.81 L 123.03 72.50 L 125.07 73.05 L 127.22 73.42 L 129.46 73.57 L 131.78 73.47 L 134.14 73.11 L 136.52 72.47 L 138.89 71.54 L 141.22 70.33 L 143.33 68.93 L 144.60 67.97 L 145.85 67.19 L 147.21 66.58 L 148.67 66.14 L 150.23 65.90 L 151.85 65.86 L 153.52 66.01 L 155.21 66.35 L 156.92 66.83 L 158.65 67.42 L 160.38 68.11 L 162.13 68.86 L 163.90 69.67 L 165.70 70.50 L 167.54 71.33 L 169.44 72.13 L 171.39 72.88 L 173.42 73.53 L 175.52 74.06 L 177.71 74.44 L 179.97 74.63 L 182.30 74.60 L 184.68 74.31 L 187.09 73.75 L 189.49 72.88 L 191.69 71.79 L 193.07 70.98 L 194.26 70.33 L 195.46 69.76 L 196.69 69.26 L 197.98 68.85 L 199.31 68.53 L 200.70 68.32 L 202.12 68.23 L 203.57 68.26 L 205.03 68.40 L 206.48 68.65 L 207.92 69.00 L 209.36 69.39 L 210.81 69.77 L 212.27 70.14 L 213.73 70.46 L 215.20 70.74 L 216.67 70.96 L 218.15 71.10 L 219.63 71.15 L 221.11 71.10 L 222.59 70.93 L 224.07 70.63 L 225.54 70.19 L 227.01 69.59 L 228.44 68.84 L 227.56 67.16 L 226.22 67.85 L 224.92 68.34 L 223.62 68.67 L 222.32 68.86 L 221.02 68.92 L 219.71 68.86 L 218.39 68.71 L 217.06 68.48 L 215.72 68.18 L 214.35 67.83 L 212.97 67.44 L 211.57 67.03 L 210.14 66.61 L 208.68 66.20 L 207.21 65.77 L 205.73 65.31 L 204.23 64.82 L 202.70 64.33 L 201.12 63.86 L 199.48 63.45 L 197.76 63.14 L 195.96 62.96 L 194.08 62.95 L 192.14 63.14 L 190.15 63.59 L 188.31 64.21 L 186.37 64.96 L 184.67 65.49 L 183.02 65.92 L 181.37 66.25 L 179.70 66.50 L 178.01 66.67 L 176.27 66.76 L 174.49 66.78 L 172.66 66.72 L 170.80 66.59 L 168.91 66.39 L 167.01 66.14 L 165.10 65.83 L 163.19 65.48 L 161.31 65.10 L 159.44 64.70 L 157.59 64.29 L 155.77 63.90 L 153.96 63.52 L 152.17 63.16 L 150.37 62.83 L 148.53 62.57 L 146.65 62.41 L 144.68 62.41 L 142.65 62.63 L 140.67 63.07 L 138.43 63.73 L 136.48 64.10 L 134.64 64.33 L 132.87 64.47 L 131.14 64.54 L 129.43 64.58 L 127.71 64.62 L 125.95 64.67 L 124.14 64.73 L 122.28 64.81 L 120.39 64.89 L 118.47 64.97 L 116.54 65.05 L 114.62 65.13 L 112.73 65.20 L 110.88 65.27 L 109.06 65.33 L 107.26 65.41 L 105.47 65.55 L 103.70 65.87 L 101.93 66.39 L 100.19 67.12 L 98.47 68.08 L 96.78 69.29 L 95.10 70.76 L 93.46 72.48 Z" fill="#24C4E4" opacity="0.45" filter="url(#fblur5)"/>
-          <path d="M 94.54 73.52 L 96.14 71.85 L 97.72 70.51 L 99.31 69.44 L 100.90 68.62 L 102.49 68.01 L 104.08 67.59 L 105.69 67.33 L 107.33 67.21 L 108.99 67.29 L 110.66 67.59 L 112.33 68.08 L 114.01 68.71 L 115.71 69.45 L 117.44 70.24 L 119.22 71.04 L 121.08 71.81 L 123.03 72.50 L 125.07 73.05 L 127.22 73.42 L 129.46 73.57 L 131.78 73.47 L 134.14 73.11 L 136.52 72.47 L 138.89 71.54 L 141.22 70.33 L 143.33 68.93 L 144.60 67.97 L 145.85 67.19 L 147.21 66.58 L 148.67 66.14 L 150.23 65.90 L 151.85 65.86 L 153.52 66.01 L 155.21 66.35 L 156.92 66.83 L 158.65 67.42 L 160.38 68.11 L 162.13 68.86 L 163.90 69.67 L 165.70 70.50 L 167.54 71.33 L 169.44 72.13 L 171.39 72.88 L 173.42 73.53 L 175.52 74.06 L 177.71 74.44 L 179.97 74.63 L 182.30 74.60 L 184.68 74.31 L 187.09 73.75 L 189.49 72.88 L 191.69 71.79 L 193.07 70.98 L 194.26 70.33 L 195.46 69.76 L 196.69 69.26 L 197.98 68.85 L 199.31 68.53 L 200.70 68.32 L 202.12 68.23 L 203.57 68.26 L 205.03 68.40 L 206.48 68.65 L 207.92 69.00 L 209.36 69.39 L 210.81 69.77 L 212.27 70.14 L 213.73 70.46 L 215.20 70.74 L 216.67 70.96 L 218.15 71.10 L 219.63 71.15 L 221.11 71.10 L 222.59 70.93 L 224.07 70.63 L 225.54 70.19 L 227.01 69.59 L 228.44 68.84 L 227.56 67.16 L 226.22 67.85 L 224.92 68.34 L 223.62 68.67 L 222.32 68.86 L 221.02 68.92 L 219.71 68.86 L 218.39 68.71 L 217.06 68.48 L 215.72 68.18 L 214.35 67.83 L 212.97 67.44 L 211.57 67.03 L 210.14 66.61 L 208.68 66.20 L 207.21 65.77 L 205.73 65.31 L 204.23 64.82 L 202.70 64.33 L 201.12 63.86 L 199.48 63.45 L 197.76 63.14 L 195.96 62.96 L 194.08 62.95 L 192.14 63.14 L 190.15 63.59 L 188.31 64.21 L 186.37 64.96 L 184.67 65.49 L 183.02 65.92 L 181.37 66.25 L 179.70 66.50 L 178.01 66.67 L 176.27 66.76 L 174.49 66.78 L 172.66 66.72 L 170.80 66.59 L 168.91 66.39 L 167.01 66.14 L 165.10 65.83 L 163.19 65.48 L 161.31 65.10 L 159.44 64.70 L 157.59 64.29 L 155.77 63.90 L 153.96 63.52 L 152.17 63.16 L 150.37 62.83 L 148.53 62.57 L 146.65 62.41 L 144.68 62.41 L 142.65 62.63 L 140.67 63.07 L 138.43 63.73 L 136.48 64.10 L 134.64 64.33 L 132.87 64.47 L 131.14 64.54 L 129.43 64.58 L 127.71 64.62 L 125.95 64.67 L 124.14 64.73 L 122.28 64.81 L 120.39 64.89 L 118.47 64.97 L 116.54 65.05 L 114.62 65.13 L 112.73 65.20 L 110.88 65.27 L 109.06 65.33 L 107.26 65.41 L 105.47 65.55 L 103.70 65.87 L 101.93 66.39 L 100.19 67.12 L 98.47 68.08 L 96.78 69.29 L 95.10 70.76 L 93.46 72.48 Z" fill="#3ED7F2"/>
-          <path d="M 241 68.2 L 229.6 61.3 L 232.9 68.2 L 229.8 75.3 Z" fill="#3ED7F2"/>
-        </g>
-      </g>
-      <rect x="88" y="597" width="30" height="15" rx="5" fill="#06131A" fill-opacity="0.94" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.55"/>
-      <text x="103" y="607.3" class="mono" font-size="6.7" font-weight="700" fill="#74E7F8" text-anchor="middle" letter-spacing="0.5">PNG</text>
-      <rect x="111" y="648" width="74" height="12" rx="4" fill="#06131A" fill-opacity="0.92" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.5"/>
-      <text x="148" y="656.6" class="mono" font-size="5.8" font-weight="700" fill="#B8F7FF" text-anchor="middle">captured-region.png</text>
-      <line x1="192" y1="629" x2="214" y2="629" stroke="#74E7F8" stroke-width="1.6" opacity="0.8"/>
-      <polygon points="222,629 214.4,625.2 214.4,632.8" fill="#74E7F8"/>
-      <rect x="230" y="592" width="438" height="74" rx="9" fill="#071821" stroke="#9FD9EA" stroke-width="1" stroke-opacity="0.22"/>
-      <text x="244" y="608.5" class="mono" font-size="7.2" font-weight="700" fill="#86A9B5" letter-spacing="0.6">NEUTRAL INSTRUCTIONS · STRICT JSON SCHEMA · NO TOOLS</text>
-      <text x="244" y="623" class="ui" font-size="9.2" font-weight="500" fill="#EAF6F4">Interpret the attached hand-drawn sketch as a workflow and return</text>
-      <text x="244" y="635.5" class="ui" font-size="9.2" font-weight="500" fill="#EAF6F4">a graph proposal. Describe only what is actually drawn.</text>
-      <text x="244" y="648" class="ui" font-size="9.2" font-weight="500" fill="#EAF6F4">Do not invent details that are not shown.</text>
-      <text x="244" y="660.5" class="ui" font-size="9.2" font-weight="500" fill="#EAF6F4">Strict graph JSON schema. No tools. No prior context.</text>
-    </g>
-    <g id="contract-stays-local">
-      <rect x="702" y="558" width="306" height="128" rx="14" fill="url(#panelFill)" stroke="#FF9A8A" stroke-width="1" stroke-opacity="0.34"/>
-      <text x="720" y="581" class="mono" font-size="9.2" font-weight="700" fill="#FFB3A8" letter-spacing="1.15">STAYS LOCAL</text>
-      <rect x="720" y="594" width="78" height="68" rx="7" fill="#071821" stroke="#9FD9EA" stroke-width="1" stroke-opacity="0.18"/>
-      <g clip-path="url(#rcLocalClip)">
-        <circle cx="733" cy="603" r="0.9" fill="#9FD9EA" opacity="0.22"/>
-        <circle cx="745" cy="603" r="0.9" fill="#9FD9EA" opacity="0.22"/>
-        <circle cx="786" cy="603" r="0.9" fill="#9FD9EA" opacity="0.22"/>
-        <circle cx="733" cy="654" r="0.9" fill="#9FD9EA" opacity="0.22"/>
-        <circle cx="786" cy="654" r="0.9" fill="#9FD9EA" opacity="0.22"/>
-        <rect x="725" y="598" width="22" height="13" rx="2.5" fill="#0A222D" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.2"/>
-        <rect x="729" y="602" width="14" height="1.8" rx="0.9" fill="#86A9B5" opacity="0.28"/>
-        <rect x="729" y="606" width="9" height="1.8" rx="0.9" fill="#86A9B5" opacity="0.22"/>
-        <rect x="724" y="642" width="22" height="14" rx="2.5" fill="#151C2B" stroke="#B6A4F0" stroke-width="1" stroke-opacity="0.24"/>
-        <rect x="728" y="646" width="14" height="1.8" rx="0.9" fill="#86A9B5" opacity="0.28"/>
-        <rect x="728" y="650" width="9" height="1.8" rx="0.9" fill="#86A9B5" opacity="0.22"/>
-        <rect x="742" y="606" width="40" height="38" rx="4" fill="#24C4E4" fill-opacity="0.07" stroke="#55E2FA" stroke-width="1.4"/>
-        <path d="M 94.54 73.52 L 96.14 71.85 L 97.72 70.51 L 99.31 69.44 L 100.90 68.62 L 102.49 68.01 L 104.08 67.59 L 105.69 67.33 L 107.33 67.21 L 108.99 67.29 L 110.66 67.59 L 112.33 68.08 L 114.01 68.71 L 115.71 69.45 L 117.44 70.24 L 119.22 71.04 L 121.08 71.81 L 123.03 72.50 L 125.07 73.05 L 127.22 73.42 L 129.46 73.57 L 131.78 73.47 L 134.14 73.11 L 136.52 72.47 L 138.89 71.54 L 141.22 70.33 L 143.33 68.93 L 144.60 67.97 L 145.85 67.19 L 147.21 66.58 L 148.67 66.14 L 150.23 65.90 L 151.85 65.86 L 153.52 66.01 L 155.21 66.35 L 156.92 66.83 L 158.65 67.42 L 160.38 68.11 L 162.13 68.86 L 163.90 69.67 L 165.70 70.50 L 167.54 71.33 L 169.44 72.13 L 171.39 72.88 L 173.42 73.53 L 175.52 74.06 L 177.71 74.44 L 179.97 74.63 L 182.30 74.60 L 184.68 74.31 L 187.09 73.75 L 189.49 72.88 L 191.69 71.79 L 193.07 70.98 L 194.26 70.33 L 195.46 69.76 L 196.69 69.26 L 197.98 68.85 L 199.31 68.53 L 200.70 68.32 L 202.12 68.23 L 203.57 68.26 L 205.03 68.40 L 206.48 68.65 L 207.92 69.00 L 209.36 69.39 L 210.81 69.77 L 212.27 70.14 L 213.73 70.46 L 215.20 70.74 L 216.67 70.96 L 218.15 71.10 L 219.63 71.15 L 221.11 71.10 L 222.59 70.93 L 224.07 70.63 L 225.54 70.19 L 227.01 69.59 L 228.44 68.84 L 227.56 67.16 L 226.22 67.85 L 224.92 68.34 L 223.62 68.67 L 222.32 68.86 L 221.02 68.92 L 219.71 68.86 L 218.39 68.71 L 217.06 68.48 L 215.72 68.18 L 214.35 67.83 L 212.97 67.44 L 211.57 67.03 L 210.14 66.61 L 208.68 66.20 L 207.21 65.77 L 205.73 65.31 L 204.23 64.82 L 202.70 64.33 L 201.12 63.86 L 199.48 63.45 L 197.76 63.14 L 195.96 62.96 L 194.08 62.95 L 192.14 63.14 L 190.15 63.59 L 188.31 64.21 L 186.37 64.96 L 184.67 65.49 L 183.02 65.92 L 181.37 66.25 L 179.70 66.50 L 178.01 66.67 L 176.27 66.76 L 174.49 66.78 L 172.66 66.72 L 170.80 66.59 L 168.91 66.39 L 167.01 66.14 L 165.10 65.83 L 163.19 65.48 L 161.31 65.10 L 159.44 64.70 L 157.59 64.29 L 155.77 63.90 L 153.96 63.52 L 152.17 63.16 L 150.37 62.83 L 148.53 62.57 L 146.65 62.41 L 144.68 62.41 L 142.65 62.63 L 140.67 63.07 L 138.43 63.73 L 136.48 64.10 L 134.64 64.33 L 132.87 64.47 L 131.14 64.54 L 129.43 64.58 L 127.71 64.62 L 125.95 64.67 L 124.14 64.73 L 122.28 64.81 L 120.39 64.89 L 118.47 64.97 L 116.54 65.05 L 114.62 65.13 L 112.73 65.20 L 110.88 65.27 L 109.06 65.33 L 107.26 65.41 L 105.47 65.55 L 103.70 65.87 L 101.93 66.39 L 100.19 67.12 L 98.47 68.08 L 96.78 69.29 L 95.10 70.76 L 93.46 72.48 Z" fill="#3ED7F2" transform="translate(30 26) scale(0.35) translate(-94 -68)"/>
-        <rect x="747" y="624" width="13" height="14" rx="2.2" fill="#0A222D" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.75"/>
-        <rect x="764" y="624" width="13" height="14" rx="2.2" fill="#0A222D" stroke="#24C4E4" stroke-width="1" stroke-opacity="0.75"/>
-        <line x1="760" y1="631" x2="764" y2="631" stroke="#9FD9EA" stroke-width="1.1" opacity="0.9"/>
-        <circle cx="749.5" cy="628.5" r="0.9" fill="#74E7F8"/>
-        <circle cx="766.5" cy="628.5" r="0.9" fill="#74E7F8"/>
-      </g>
-      <text x="812" y="606" class="ui" font-size="10.8" font-weight="700" fill="#EAF6F4">Outside the marquee</text>
-      <text x="812" y="622" class="ui" font-size="9.4" font-weight="400" fill="#B7CAD8">Other nodes, notes and ink stay</text>
-      <text x="812" y="635" class="ui" font-size="9.4" font-weight="400" fill="#B7CAD8">local. Only pixels inside the exact</text>
-      <text x="812" y="648" class="ui" font-size="9.4" font-weight="400" fill="#B7CAD8">displayed marquee become the PNG.</text>
-      <text x="812" y="661" class="ui" font-size="9.4" font-weight="400" fill="#B7CAD8">The overlay itself is not sent.</text>
-    </g>
-    <g id="contract-control">
-      <rect x="1024" y="558" width="312" height="128" rx="14" fill="url(#panelFill)" stroke="#A6EE4F" stroke-width="1" stroke-opacity="0.3"/>
-      <text x="1042" y="581" class="mono" font-size="9.2" font-weight="700" fill="#C8F58A" letter-spacing="1.15">CONTROL STAYS WITH YOU</text>
-      <circle cx="1051" cy="602.5" r="6" fill="#A6EE4F"/><path d="M 1048.30 602.62 l 1.92 1.92 l 3.60 -3.72" fill="none" stroke="#06131A" stroke-width="1.44" stroke-linecap="round" stroke-linejoin="round"/>
-      <text x="1064" y="606.5" class="ui" font-size="11" font-weight="700" fill="#EAF6F4">Append updates the graph only.</text>
-      <circle cx="1051" cy="620.5" r="6" fill="#A6EE4F"/><path d="M 1048.30 620.62 l 1.92 1.92 l 3.60 -3.72" fill="none" stroke="#06131A" stroke-width="1.44" stroke-linecap="round" stroke-linejoin="round"/>
-      <text x="1064" y="624.5" class="ui" font-size="10.7" font-weight="400" fill="#B7CAD8">Project files stay untouched.</text>
-      <g transform="translate(1051 638.5)" fill="none" stroke="#FF9A8A" stroke-width="1.25" stroke-linecap="round"><circle r="5.4"/><line x1="-3.672" y1="3.672" x2="3.672" y2="-3.672"/></g>
-      <text x="1064" y="642.5" class="ui" font-size="10.7" font-weight="400" fill="#B7CAD8">No automatic workspace edits.</text>
-      <g transform="translate(1051 656.5)" fill="none" stroke="#FF9A8A" stroke-width="1.25" stroke-linecap="round"><circle r="5.4"/><line x1="-3.672" y1="3.672" x2="3.672" y2="-3.672"/></g>
-      <text x="1064" y="660.5" class="ui" font-size="10.7" font-weight="400" fill="#B7CAD8">No build or tool run starts.</text>
-    </g>
-  </g>
-
-  <g id="plate-footer">
-    <line x1="64" y1="700" x2="1336" y2="700" stroke="#9FD9EA" stroke-width="1" opacity="0.1"/>
-    <text x="64" y="726" class="mono" font-size="9.2" font-weight="700" fill="#86A9B5" letter-spacing="0.8" opacity="0.78">aero visual handbook</text>
-    <text x="700" y="726" class="mono" font-size="9.2" font-weight="500" fill="#86A9B5" text-anchor="middle" letter-spacing="0.8" opacity="0.78">Rectangle capture</text>
-    <text x="1336" y="726" class="mono" font-size="9.2" font-weight="500" fill="#86A9B5" text-anchor="end" letter-spacing="0.6" opacity="0.78">Editable SVG · 1400 × 760</text>
-  </g>
+<rect x="0" y="0" width="1400" height="760" fill="#08090D"/>
+<text x="48" y="41" class="ui" font-size="18" font-weight="700" fill="#E9ECF3">aero</text>
+<circle cx="100.1" cy="38.48" r="2.5" fill="#9D8FFF"/>
+<text x="122" y="40" class="mono" font-size="11.5" font-weight="700" fill="#8F97AA" letter-spacing="1">VISUAL HANDBOOK  /  RECTANGLE CAPTURE</text>
+<rect x="1091.37" y="23" width="260.63" height="25" rx="12.5" fill="#0E1015" stroke="#2C3342" stroke-width="1"/>
+<circle cx="1104.37" cy="35.5" r="2.4" fill="#8F97AA"/>
+<text x="1112.37" y="39.5" class="mono" font-size="11.5" font-weight="700" fill="#8F97AA" letter-spacing="0.6">STORYBOARD PLATE · EDITABLE SVG</text>
+<text x="48" y="93" class="ui" font-size="30" font-weight="700" fill="#E9ECF3" letter-spacing="-0.3">Rectangle capture</text>
+<text x="48" y="119" class="ui" font-size="13" fill="#A7AEC0">Frame with a rough box, or press R or Capture and drag a box. Then double-tap the marquee to send one tight crop for review.</text>
+<line x1="48" y1="140" x2="1352" y2="140" stroke="#1F242F" stroke-width="1"/>
+<rect x="48" y="158" width="308" height="408" rx="10" fill="#12151C" stroke="#1F242F" stroke-width="1"/>
+<rect x="380" y="158" width="308" height="408" rx="10" fill="#12151C" stroke="#1F242F" stroke-width="1"/>
+<rect x="712" y="158" width="308" height="408" rx="10" fill="#12151C" stroke="#1F242F" stroke-width="1"/>
+<rect x="1044" y="158" width="308" height="408" rx="10" fill="#12151C" stroke="#1F242F" stroke-width="1"/>
+<line x1="358" y1="300" x2="377" y2="300" stroke="#9D8FFF" stroke-width="1.75" stroke-linecap="round"/>
+<polygon points="378,300 371.5,295.97 371.5,304.03" fill="#9D8FFF"/>
+<line x1="690" y1="300" x2="709" y2="300" stroke="#9D8FFF" stroke-width="1.75" stroke-linecap="round"/>
+<polygon points="710,300 703.5,295.97 703.5,304.03" fill="#9D8FFF"/>
+<line x1="1022" y1="300" x2="1041" y2="300" stroke="#9D8FFF" stroke-width="1.75" stroke-linecap="round"/>
+<polygon points="1042,300 1035.5,295.97 1035.5,304.03" fill="#9D8FFF"/>
+<text x="64" y="182" class="mono" font-size="11.5" font-weight="700" fill="#9D8FFF" letter-spacing="0.8">01</text>
+<text x="86.65" y="182" class="mono" font-size="11.5" font-weight="700" fill="#8F97AA" letter-spacing="1.1">DRAW</text>
+<text x="340" y="182" class="mono" font-size="11.5" font-weight="700" fill="#8F97AA" text-anchor="end" letter-spacing="0.3">PEN · PRESSURE INK</text>
+<text x="64" y="206" class="ui" font-size="16.5" font-weight="700" fill="#E9ECF3">Sketch on the canvas.</text>
+<rect x="64" y="220" width="276" height="218" rx="8" fill="#0C0E13" stroke="#1F242F" stroke-width="1"/>
+<rect x="64" y="220" width="276" height="218" rx="8" fill="url(#rcDots)"/>
+<text x="78" y="240" class="mono" font-size="11.5" font-weight="700" fill="#8F97AA" letter-spacing="0.4">SKETCH PAD</text>
+<text x="326" y="240" class="mono" font-size="11.5" font-weight="700" fill="#8F97AA" text-anchor="end" letter-spacing="0.2">PRESSURE INK</text>
+<rect x="74" y="250" width="108" height="42" rx="7" fill="#161A23" stroke="#2E3546" stroke-width="1"/>
+<rect x="75.5" y="256" width="3" height="30" rx="1.5" fill="#6FCFB3"/>
+<rect x="85" y="256" width="18" height="16" rx="4" fill="#1F302F"/>
+<text x="94" y="268.02" class="mono" font-size="11.5" font-weight="700" fill="#6FCFB3" text-anchor="middle">S</text>
+<text x="107" y="268.5" class="mono" font-size="11.5" fill="#A7AEC0" letter-spacing="0.2">SYSTEM</text>
+<text x="85" y="284.5" class="ui" font-size="12" font-weight="700" fill="#E9ECF3">Guardrails</text>
+<rect x="222" y="250" width="108" height="42" rx="7" fill="#161A23" stroke="#2E3546" stroke-width="1"/>
+<rect x="223.5" y="256" width="3" height="30" rx="1.5" fill="#DDB878"/>
+<rect x="233" y="256" width="18" height="16" rx="4" fill="#302B23"/>
+<text x="242" y="268.02" class="mono" font-size="11.5" font-weight="700" fill="#DDB878" text-anchor="middle">N</text>
+<text x="255" y="268.5" class="mono" font-size="11.5" fill="#A7AEC0" letter-spacing="0.2">NOTE</text>
+<text x="233" y="284.5" class="ui" font-size="12" font-weight="700" fill="#E9ECF3">Old idea</text>
+<path d="M84.1 306.5 L85.9 306.2 L88.2 305.9 L90.9 305.4 L93.8 304.9 L97.0 304.3 L100.4 303.7 L104.0 303.1 L107.7 302.6 L111.5 302.1 L115.3 301.6 L119.1 301.4 L122.9 301.2 L126.5 301.2 L129.9 301.4 L133.2 301.8 L136.6 302.4 L140.0 303.3 L143.4 304.3 L146.9 305.4 L150.4 306.6 L153.9 307.8 L157.5 309.1 L161.2 310.3 L164.8 311.4 L168.5 312.3 L172.3 313.1 L176.1 313.6 L179.9 313.9 L183.8 313.9 L187.6 313.6 L191.4 313.1 L195.2 312.4 L199.0 311.5 L202.8 310.6 L206.5 309.6 L210.4 308.6 L214.2 307.7 L218.1 306.7 L222.0 305.9 L225.9 305.2 L230.0 304.7 L234.1 304.4 L238.4 304.2 L243.1 304.2 L248.1 304.4 L253.3 304.6 L258.7 305.0 L264.0 305.4 L269.3 305.8 L274.4 306.3 L279.4 306.7 L284.0 307.2 L288.3 307.6 L292.1 308.0 L295.3 308.3 L298.0 308.5 L298.0 307.5 L295.4 307.2 L292.2 306.9 L288.4 306.4 L284.2 305.9 L279.5 305.3 L274.6 304.7 L269.5 304.1 L264.2 303.5 L258.8 303.0 L253.5 302.5 L248.3 302.1 L243.2 301.8 L238.4 301.6 L233.9 301.6 L229.7 301.8 L225.5 302.3 L221.4 302.9 L217.4 303.6 L213.4 304.4 L209.5 305.3 L205.7 306.2 L201.9 307.1 L198.2 308.0 L194.5 308.7 L190.8 309.4 L187.2 309.8 L183.6 310.1 L180.1 310.1 L176.5 309.9 L172.9 309.4 L169.4 308.7 L165.8 307.8 L162.2 306.8 L158.6 305.7 L155.1 304.5 L151.5 303.4 L147.9 302.2 L144.3 301.2 L140.8 300.3 L137.2 299.5 L133.6 298.9 L130.1 298.6 L126.5 298.6 L122.8 298.7 L119.0 299.1 L115.1 299.5 L111.3 300.1 L107.4 300.7 L103.7 301.4 L100.1 302.1 L96.7 302.8 L93.5 303.5 L90.6 304.2 L88.0 304.7 L85.8 305.2 L83.9 305.5 Z" fill="#9D8FFF"/>
+<path d="M88.0 316.5 L89.5 316.6 L91.4 316.8 L93.7 317.1 L96.2 317.3 L99.0 317.6 L101.9 317.9 L104.9 318.2 L108.1 318.5 L111.2 318.8 L114.4 319.0 L117.5 319.2 L120.5 319.3 L123.4 319.4 L126.0 319.4 L128.6 319.3 L131.2 319.2 L133.9 319.0 L136.6 318.7 L139.3 318.4 L141.9 318.0 L144.5 317.7 L147.0 317.3 L149.3 316.9 L151.5 316.6 L153.5 316.2 L155.2 315.9 L156.8 315.7 L158.1 315.5 L157.9 314.5 L156.7 314.6 L155.1 314.7 L153.3 314.8 L151.3 315.0 L149.1 315.2 L146.7 315.4 L144.3 315.6 L141.7 315.8 L139.1 316.0 L136.4 316.1 L133.7 316.3 L131.1 316.4 L128.5 316.5 L126.0 316.6 L123.4 316.6 L120.6 316.6 L117.6 316.5 L114.5 316.5 L111.4 316.4 L108.2 316.3 L105.1 316.1 L102.0 316.0 L99.1 315.9 L96.3 315.8 L93.8 315.7 L91.5 315.6 L89.6 315.6 L88.0 315.5 Z" fill="#9D8FFF"/>
+<path d="M288.0 300.0 L288.0 300.5 L287.9 301.0 L287.7 301.5 L287.6 302.0 L287.3 302.5 L287.1 302.9 L286.8 303.3 L286.5 303.7 L286.1 304.1 L285.7 304.4 L285.3 304.7 L284.8 304.9 L284.4 305.1 L283.9 305.3 L283.4 305.4 L282.9 305.5 L282.5 305.5 L282.0 305.5 L281.5 305.5 L281.1 305.4 L280.6 305.2 L280.1 305.1 L279.7 304.9 L279.3 304.6 L279.0 304.4 L278.6 304.1 L278.3 303.7 L278.0 303.4 L277.7 303.0 L277.5 302.6 L277.3 302.2 L277.1 301.8 L277.0 301.3 L276.9 300.9 L276.8 300.4 L276.8 300.0 L276.8 299.6 L276.9 299.1 L277.0 298.7 L277.1 298.2 L277.3 297.8 L277.5 297.4 L277.7 297.0 L278.0 296.6 L278.3 296.3 L278.6 295.9 L279.0 295.6 L279.3 295.4 L279.7 295.1 L280.1 294.9 L280.6 294.8 L281.1 294.6 L281.5 294.5 L282.0 294.5 L282.5 294.5 L282.9 294.5 L283.4 294.6 L283.9 294.7 L284.4 294.9 L284.8 295.1 L285.3 295.3 L285.7 295.6 L286.1 295.9 L286.5 296.3 L286.8 296.7 L287.1 297.1 L287.3 297.5 L287.6 298.0 L287.7 298.5 L287.9 299.0 L288.0 299.5 L288.0 300.0 L289.0 300.0 L289.0 299.4 L288.9 298.8 L288.8 298.2 L288.6 297.6 L288.4 297.0 L288.2 296.4 L287.9 295.9 L287.5 295.4 L287.1 294.9 L286.6 294.5 L286.2 294.0 L285.7 293.7 L285.1 293.4 L284.5 293.1 L283.9 292.9 L283.3 292.7 L282.6 292.6 L282.0 292.5 L281.4 292.5 L280.7 292.6 L280.0 292.7 L279.4 292.9 L278.8 293.1 L278.2 293.4 L277.6 293.7 L277.1 294.1 L276.6 294.6 L276.1 295.0 L275.7 295.6 L275.3 296.1 L275.0 296.7 L274.7 297.3 L274.5 298.0 L274.3 298.7 L274.2 299.3 L274.2 300.0 L274.2 300.7 L274.3 301.3 L274.5 302.0 L274.7 302.7 L275.0 303.3 L275.3 303.9 L275.7 304.4 L276.1 305.0 L276.6 305.4 L277.1 305.9 L277.6 306.3 L278.2 306.6 L278.8 306.9 L279.4 307.1 L280.0 307.3 L280.7 307.4 L281.4 307.5 L282.0 307.5 L282.6 307.4 L283.3 307.3 L283.9 307.1 L284.5 306.9 L285.1 306.6 L285.7 306.3 L286.2 306.0 L286.6 305.5 L287.1 305.1 L287.5 304.6 L287.9 304.1 L288.2 303.6 L288.4 303.0 L288.6 302.4 L288.8 301.8 L288.9 301.2 L289.0 300.6 L289.0 300.0 Z" fill="#9D8FFF"/>
+<path d="M137.9 296.4 L139.1 296.7 L140.5 297.0 L142.2 297.4 L144.2 297.8 L146.3 298.1 L148.5 298.5 L150.9 298.8 L153.2 299.0 L155.4 299.2 L157.6 299.3 L159.6 299.4 L161.3 299.4 L162.8 299.4 L163.9 299.4 L164.1 298.6 L162.9 298.3 L161.5 298.0 L159.8 297.6 L157.8 297.2 L155.7 296.9 L153.5 296.5 L151.1 296.2 L148.8 296.0 L146.6 295.8 L144.4 295.7 L142.4 295.6 L140.7 295.6 L139.2 295.6 L138.1 295.6 Z" fill="#9D8FFF"/>
+<path d="M184.1 316.4 L185.1 316.4 L186.5 316.3 L188.1 316.3 L189.9 316.2 L191.9 316.0 L194.0 315.8 L196.1 315.6 L198.3 315.3 L200.3 315.0 L202.3 314.6 L204.1 314.3 L205.7 313.9 L207.0 313.7 L208.1 313.4 L207.9 312.6 L206.9 312.6 L205.5 312.7 L203.9 312.7 L202.1 312.8 L200.1 313.0 L198.0 313.2 L195.9 313.4 L193.7 313.7 L191.7 314.0 L189.7 314.4 L187.9 314.7 L186.3 315.1 L185.0 315.3 L183.9 315.6 Z" fill="#9D8FFF"/>
+<path d="M216.0 318.4 L216.8 318.6 L217.9 318.9 L219.2 319.2 L220.7 319.5 L222.4 319.7 L224.1 320.0 L225.9 320.2 L227.7 320.3 L229.4 320.4 L231.1 320.5 L232.6 320.5 L233.9 320.5 L235.1 320.5 L236.0 320.4 L236.0 319.6 L235.2 319.4 L234.1 319.1 L232.8 318.8 L231.3 318.5 L229.6 318.3 L227.9 318.0 L226.1 317.8 L224.3 317.7 L222.6 317.6 L220.9 317.5 L219.4 317.5 L218.1 317.5 L216.9 317.5 L216.0 317.6 Z" fill="#9D8FFF"/>
+<path d="M171.6 296.3 L171.8 296.7 L172.1 297.2 L172.4 297.8 L172.7 298.5 L173.1 299.2 L173.6 299.9 L174.1 300.7 L174.7 301.4 L175.2 302.0 L175.8 302.6 L176.4 303.1 L176.9 303.6 L177.3 304.0 L177.6 304.3 L178.4 303.7 L178.2 303.3 L177.9 302.8 L177.6 302.2 L177.3 301.5 L176.9 300.8 L176.4 300.1 L175.9 299.3 L175.3 298.6 L174.8 298.0 L174.2 297.4 L173.6 296.9 L173.1 296.4 L172.7 296.0 L172.4 295.7 Z" fill="#9D8FFF"/>
+<path d="M254.1 317.4 L254.7 317.4 L255.5 317.3 L256.5 317.3 L257.6 317.2 L258.8 317.0 L260.0 316.8 L261.2 316.6 L262.5 316.3 L263.7 316.0 L264.8 315.6 L265.8 315.3 L266.7 314.9 L267.5 314.6 L268.1 314.4 L267.9 313.6 L267.3 313.6 L266.5 313.7 L265.5 313.7 L264.4 313.8 L263.2 314.0 L262.0 314.2 L260.8 314.4 L259.5 314.7 L258.3 315.0 L257.2 315.4 L256.2 315.7 L255.3 316.1 L254.5 316.4 L253.9 316.6 Z" fill="#9D8FFF"/>
+<rect x="82" y="328" width="102" height="64" rx="8" fill="#161A23" stroke="#2E3546" stroke-width="1"/>
+<rect x="83.5" y="334" width="3" height="52" rx="1.5" fill="#A99BFF"/>
+<rect x="92" y="336" width="18" height="16" rx="4" fill="#2A2442"/>
+<text x="101" y="348.02" class="mono" font-size="11.5" font-weight="700" fill="#A99BFF" text-anchor="middle">F</text>
+<text x="113" y="347.5" class="mono" font-size="11.5" fill="#A7AEC0" letter-spacing="0.2">FUNCTION</text>
+<line x1="92" y1="356" x2="175" y2="356" stroke="#1F242F" stroke-width="1"/>
+<text x="92" y="374" class="ui" font-size="12" font-weight="700" fill="#E9ECF3">Sketch pad</text>
+<rect x="222" y="328" width="102" height="64" rx="8" fill="#161A23" stroke="#2E3546" stroke-width="1"/>
+<rect x="223.5" y="334" width="3" height="52" rx="1.5" fill="#A99BFF"/>
+<rect x="232" y="336" width="18" height="16" rx="4" fill="#2A2442"/>
+<text x="241" y="348.02" class="mono" font-size="11.5" font-weight="700" fill="#A99BFF" text-anchor="middle">F</text>
+<text x="253" y="347.5" class="mono" font-size="11.5" fill="#A7AEC0" letter-spacing="0.2">FUNCTION</text>
+<line x1="232" y1="356" x2="315" y2="356" stroke="#1F242F" stroke-width="1"/>
+<text x="232" y="374" class="ui" font-size="12" font-weight="700" fill="#E9ECF3">Export PNG</text>
+<line x1="190" y1="360" x2="215" y2="360" stroke="#A99BFF" stroke-width="1.75" stroke-linecap="round"/>
+<polygon points="216,360 211,356.9 211,363.1" fill="#A99BFF"/>
+<circle cx="184" cy="360" r="5.6" fill="#0C0E13" stroke="#A99BFF" stroke-width="1.5"/>
+<circle cx="184" cy="360" r="2.2" fill="#A99BFF"/>
+<circle cx="222" cy="360" r="5.6" fill="#0C0E13" stroke="#A99BFF" stroke-width="1.5"/>
+<circle cx="222" cy="360" r="1.8" fill="#0C0E13"/>
+<circle cx="324" cy="360" r="5.6" fill="#0C0E13" stroke="#A99BFF" stroke-width="1.5"/>
+<circle cx="324" cy="360" r="2.2" fill="#A99BFF"/>
+<text x="78" y="424" class="ui" font-size="12" fill="#A7AEC0">Iris ink stays editable in the graph.</text>
+<text x="64" y="458" class="ui" font-size="12" fill="#A7AEC0">Draw with pressure ink over the graph. Light</text>
+<text x="64" y="475" class="ui" font-size="12" fill="#A7AEC0">touch draws thin and firm pressure draws</text>
+<text x="64" y="492" class="ui" font-size="12" fill="#A7AEC0">wide. Strokes stay editable vector ink, and</text>
+<text x="64" y="509" class="ui" font-size="12" fill="#A7AEC0">Sketch pad holds the drawing.</text>
+<text x="396" y="182" class="mono" font-size="11.5" font-weight="700" fill="#9D8FFF" letter-spacing="0.8">02</text>
+<text x="418.65" y="182" class="mono" font-size="11.5" font-weight="700" fill="#8F97AA" letter-spacing="1.1">FRAME</text>
+<text x="672" y="182" class="mono" font-size="11.5" font-weight="700" fill="#8F97AA" text-anchor="end" letter-spacing="0.3">ROUGH BOX OR R</text>
+<text x="396" y="206" class="ui" font-size="16.5" font-weight="700" fill="#E9ECF3">Frame what matters.</text>
+<rect x="396" y="220" width="276" height="218" rx="8" fill="#0C0E13" stroke="#1F242F" stroke-width="1"/>
+<rect x="396" y="220" width="276" height="218" rx="8" fill="url(#rcDots)"/>
+<rect x="404" y="238" width="102" height="42" rx="7" fill="#161A23" stroke="#2E3546" stroke-width="1"/>
+<rect x="405.5" y="244" width="3" height="30" rx="1.5" fill="#6FCFB3"/>
+<rect x="415" y="244" width="18" height="16" rx="4" fill="#1F302F"/>
+<text x="424" y="256.02" class="mono" font-size="11.5" font-weight="700" fill="#6FCFB3" text-anchor="middle">S</text>
+<text x="437" y="256.5" class="mono" font-size="11.5" fill="#A7AEC0" letter-spacing="0.2">SYSTEM</text>
+<text x="415" y="272.5" class="ui" font-size="12" font-weight="700" fill="#E9ECF3">Guardrails</text>
+<rect x="566" y="238" width="94" height="42" rx="7" fill="#161A23" stroke="#2E3546" stroke-width="1"/>
+<rect x="567.5" y="244" width="3" height="30" rx="1.5" fill="#DDB878"/>
+<rect x="577" y="244" width="18" height="16" rx="4" fill="#302B23"/>
+<text x="586" y="256.02" class="mono" font-size="11.5" font-weight="700" fill="#DDB878" text-anchor="middle">N</text>
+<text x="599" y="256.5" class="mono" font-size="11.5" fill="#A7AEC0" letter-spacing="0.2">NOTE</text>
+<text x="577" y="272.5" class="ui" font-size="12" font-weight="700" fill="#E9ECF3">Old idea</text>
+<path d="M396 220 H672 V438 H396 Z M412 288 H660 V408 H412 Z" fill="#04060A" opacity="0.42" fill-rule="evenodd"/>
+<rect x="412" y="288" width="248" height="120" fill="#9D8FFF" opacity="0.07"/>
+<rect x="412" y="288" width="248" height="120" fill="none" stroke="#9D8FFF" stroke-width="1.5"/>
+<path d="M420 288 L412 288 L412 296" fill="none" stroke="#9D8FFF" stroke-width="2" stroke-linecap="square" stroke-linejoin="round"/>
+<path d="M652 288 L660 288 L660 296" fill="none" stroke="#9D8FFF" stroke-width="2" stroke-linecap="square" stroke-linejoin="round"/>
+<path d="M420 408 L412 408 L412 400" fill="none" stroke="#9D8FFF" stroke-width="2" stroke-linecap="square" stroke-linejoin="round"/>
+<path d="M652 408 L660 408 L660 400" fill="none" stroke="#9D8FFF" stroke-width="2" stroke-linecap="square" stroke-linejoin="round"/>
+<path d="M430.1 304.5 L431.2 304.2 L432.5 303.8 L434.0 303.3 L435.7 302.8 L437.5 302.2 L439.4 301.6 L441.4 301.0 L443.5 300.4 L445.7 299.9 L447.8 299.4 L449.9 299.1 L452.0 298.8 L454.0 298.8 L455.9 298.8 L457.8 299.1 L459.6 299.6 L461.5 300.3 L463.4 301.1 L465.3 302.0 L467.3 303.0 L469.3 304.1 L471.3 305.1 L473.3 306.1 L475.4 307.1 L477.4 307.9 L479.6 308.6 L481.7 309.0 L484.0 309.3 L486.2 309.3 L488.4 309.0 L490.6 308.5 L492.7 307.9 L494.9 307.2 L497.0 306.4 L499.2 305.5 L501.3 304.7 L503.4 303.9 L505.6 303.1 L507.7 302.5 L509.8 302.0 L511.9 301.7 L514.0 301.6 L516.2 301.6 L518.5 301.9 L520.8 302.3 L523.2 302.9 L525.6 303.5 L528.0 304.2 L530.5 305.0 L533.0 305.7 L535.6 306.5 L538.1 307.1 L540.6 307.7 L543.1 308.2 L545.6 308.5 L548.0 308.6 L550.4 308.4 L552.8 308.1 L555.1 307.7 L557.3 307.1 L559.5 306.4 L561.7 305.7 L563.8 304.9 L566.0 304.2 L568.0 303.5 L570.1 302.8 L572.1 302.2 L574.1 301.8 L576.1 301.4 L578.0 301.3 L580.0 301.3 L581.9 301.5 L583.8 301.8 L585.7 302.2 L587.7 302.8 L589.6 303.3 L591.5 304.0 L593.5 304.6 L595.5 305.2 L597.5 305.7 L599.6 306.2 L601.7 306.6 L603.8 306.8 L606.0 306.8 L608.3 306.7 L610.7 306.5 L613.3 306.1 L615.9 305.7 L618.6 305.2 L621.3 304.6 L623.9 304.0 L626.5 303.4 L628.9 302.8 L631.2 302.2 L633.3 301.6 L635.2 301.2 L636.8 300.8 L638.1 300.5 L637.9 299.5 L636.6 299.8 L635.0 300.1 L633.1 300.6 L630.9 301.1 L628.6 301.6 L626.2 302.2 L623.6 302.8 L621.0 303.3 L618.3 303.8 L615.7 304.3 L613.1 304.7 L610.6 304.9 L608.2 305.1 L606.0 305.2 L604.0 305.0 L601.9 304.8 L600.0 304.4 L598.0 303.8 L596.1 303.2 L594.1 302.6 L592.2 301.9 L590.3 301.2 L588.3 300.6 L586.3 300.0 L584.3 299.5 L582.2 299.1 L580.1 298.8 L578.0 298.7 L575.8 298.8 L573.6 299.1 L571.5 299.6 L569.3 300.1 L567.2 300.8 L565.0 301.5 L562.9 302.2 L560.8 302.9 L558.6 303.6 L556.5 304.2 L554.4 304.7 L552.3 305.1 L550.1 305.4 L548.0 305.4 L545.8 305.3 L543.6 305.0 L541.2 304.6 L538.8 304.0 L536.4 303.4 L534.0 302.7 L531.5 301.9 L529.0 301.2 L526.4 300.4 L523.9 299.8 L521.4 299.2 L518.9 298.8 L516.4 298.5 L514.0 298.4 L511.6 298.6 L509.2 299.0 L506.9 299.6 L504.6 300.3 L502.4 301.1 L500.2 302.0 L498.1 302.8 L496.0 303.7 L493.9 304.5 L491.9 305.3 L489.9 305.9 L487.9 306.4 L486.0 306.6 L484.0 306.7 L482.1 306.6 L480.2 306.2 L478.2 305.6 L476.2 304.9 L474.2 304.1 L472.2 303.1 L470.2 302.2 L468.2 301.2 L466.2 300.2 L464.2 299.3 L462.2 298.5 L460.1 297.9 L458.1 297.4 L456.1 297.2 L454.0 297.1 L451.9 297.3 L449.7 297.6 L447.5 298.0 L445.3 298.5 L443.2 299.1 L441.1 299.8 L439.0 300.4 L437.1 301.1 L435.3 301.7 L433.6 302.3 L432.2 302.8 L430.9 303.2 L429.9 303.5 Z" fill="#9D8FFF"/>
+<path d="M432.0 314.4 L433.6 314.4 L435.5 314.3 L437.7 314.2 L440.3 314.1 L443.0 313.9 L445.9 313.8 L448.9 313.7 L452.1 313.5 L455.2 313.4 L458.4 313.3 L461.5 313.2 L464.5 313.1 L467.3 313.1 L470.0 313.1 L472.6 313.2 L475.3 313.3 L478.1 313.4 L480.9 313.6 L483.7 313.8 L486.5 314.0 L489.3 314.2 L491.9 314.4 L494.4 314.7 L496.8 314.9 L499.0 315.0 L500.9 315.2 L502.6 315.3 L504.0 315.4 L504.0 314.6 L502.7 314.4 L501.0 314.2 L499.1 313.9 L497.0 313.6 L494.6 313.2 L492.1 312.9 L489.5 312.5 L486.7 312.2 L483.9 311.9 L481.1 311.6 L478.2 311.3 L475.4 311.1 L472.7 311.0 L470.0 310.9 L467.3 310.9 L464.4 311.0 L461.4 311.1 L458.3 311.3 L455.1 311.5 L451.9 311.7 L448.8 312.0 L445.8 312.2 L442.9 312.5 L440.2 312.8 L437.7 313.0 L435.4 313.2 L433.5 313.4 L432.0 313.6 Z" fill="#9D8FFF"/>
+<path d="M620.4 312.2 L620.6 311.9 L620.9 311.5 L621.3 311.0 L621.7 310.4 L622.0 309.8 L622.4 309.1 L622.8 308.4 L623.1 307.7 L623.5 307.0 L623.7 306.3 L623.9 305.6 L624.1 305.1 L624.3 304.6 L624.4 304.2 L623.6 303.8 L623.4 304.1 L623.1 304.5 L622.7 305.0 L622.3 305.6 L622.0 306.2 L621.6 306.9 L621.2 307.6 L620.9 308.3 L620.5 309.0 L620.3 309.7 L620.1 310.4 L619.9 310.9 L619.7 311.4 L619.6 311.8 Z" fill="#9D8FFF"/>
+<path d="M626.3 312.4 L626.5 312.3 L626.8 312.2 L627.1 312.0 L627.4 311.9 L627.8 311.7 L628.2 311.5 L628.5 311.2 L628.9 310.9 L629.2 310.6 L629.5 310.3 L629.7 310.0 L630.0 309.8 L630.1 309.5 L630.3 309.4 L629.7 308.6 L629.5 308.7 L629.2 308.8 L628.9 309.0 L628.6 309.1 L628.2 309.3 L627.8 309.5 L627.5 309.8 L627.1 310.1 L626.8 310.4 L626.5 310.7 L626.3 311.0 L626.0 311.2 L625.9 311.5 L625.7 311.6 Z" fill="#9D8FFF"/>
+<path d="M632.4 312.2 L632.6 311.9 L632.9 311.5 L633.3 311.0 L633.7 310.4 L634.0 309.8 L634.4 309.1 L634.8 308.4 L635.1 307.7 L635.5 307.0 L635.7 306.3 L635.9 305.6 L636.1 305.1 L636.3 304.6 L636.4 304.2 L635.6 303.8 L635.4 304.1 L635.1 304.5 L634.7 305.0 L634.3 305.6 L634.0 306.2 L633.6 306.9 L633.2 307.6 L632.9 308.3 L632.5 309.0 L632.3 309.7 L632.1 310.4 L631.9 310.9 L631.7 311.4 L631.6 311.8 Z" fill="#9D8FFF"/>
+<path d="M638.3 312.4 L638.5 312.3 L638.8 312.2 L639.1 312.0 L639.4 311.9 L639.8 311.7 L640.2 311.5 L640.5 311.2 L640.9 310.9 L641.2 310.6 L641.5 310.3 L641.7 310.0 L642.0 309.8 L642.1 309.5 L642.3 309.4 L641.7 308.6 L641.5 308.7 L641.2 308.8 L640.9 309.0 L640.6 309.1 L640.2 309.3 L639.8 309.5 L639.5 309.8 L639.1 310.1 L638.8 310.4 L638.5 310.7 L638.3 311.0 L638.0 311.2 L637.9 311.5 L637.7 311.6 Z" fill="#9D8FFF"/>
+<rect x="428" y="320" width="94" height="58" rx="8" fill="#161A23" stroke="#2E3546" stroke-width="1"/>
+<rect x="429.5" y="326" width="3" height="46" rx="1.5" fill="#A99BFF"/>
+<rect x="438" y="328" width="18" height="16" rx="4" fill="#2A2442"/>
+<text x="447" y="340.02" class="mono" font-size="11.5" font-weight="700" fill="#A99BFF" text-anchor="middle">F</text>
+<text x="459" y="339.5" class="mono" font-size="11.5" fill="#A7AEC0" letter-spacing="0.2">FUNCTION</text>
+<line x1="438" y1="348" x2="513" y2="348" stroke="#1F242F" stroke-width="1"/>
+<text x="438" y="366" class="ui" font-size="11.5" font-weight="700" fill="#E9ECF3">Sketch pad</text>
+<rect x="552" y="320" width="94" height="58" rx="8" fill="#161A23" stroke="#2E3546" stroke-width="1"/>
+<rect x="553.5" y="326" width="3" height="46" rx="1.5" fill="#A99BFF"/>
+<rect x="562" y="328" width="18" height="16" rx="4" fill="#2A2442"/>
+<text x="571" y="340.02" class="mono" font-size="11.5" font-weight="700" fill="#A99BFF" text-anchor="middle">F</text>
+<text x="583" y="339.5" class="mono" font-size="11.5" fill="#A7AEC0" letter-spacing="0.2">FUNCTION</text>
+<line x1="562" y1="348" x2="637" y2="348" stroke="#1F242F" stroke-width="1"/>
+<text x="562" y="366" class="ui" font-size="11.5" font-weight="700" fill="#E9ECF3">Export PNG</text>
+<line x1="526" y1="349" x2="547" y2="349" stroke="#A99BFF" stroke-width="1.75" stroke-linecap="round"/>
+<polygon points="548,349 543,345.9 543,352.1" fill="#A99BFF"/>
+<circle cx="522" cy="349" r="5.2" fill="#0C0E13" stroke="#A99BFF" stroke-width="1.5"/>
+<circle cx="522" cy="349" r="2.2" fill="#A99BFF"/>
+<circle cx="552" cy="349" r="5.2" fill="#0C0E13" stroke="#A99BFF" stroke-width="1.5"/>
+<circle cx="552" cy="349" r="1.8" fill="#0C0E13"/>
+<text x="534" y="426" class="ui" font-size="12" fill="#8F97AA" text-anchor="middle">R or Capture · precise frame, no ink</text>
+<text x="396" y="458" class="ui" font-size="12" fill="#A7AEC0">Draw a rough box around the sketch and</text>
+<text x="396" y="475" class="ui" font-size="12" fill="#A7AEC0">nodes, or press R or Capture and drag a</text>
+<text x="396" y="492" class="ui" font-size="12" fill="#A7AEC0">precise frame. Release arms the marquee. A</text>
+<text x="396" y="509" class="ui" font-size="12" fill="#A7AEC0">rough box offers Keep as ink and Cancel. R or</text>
+<text x="396" y="526" class="ui" font-size="12" fill="#A7AEC0">Capture draws no ink and ignores tiny drags.</text>
+<text x="396" y="543" class="ui" font-size="12" fill="#A7AEC0">Esc cancels a drag or marquee.</text>
+<text x="728" y="182" class="mono" font-size="11.5" font-weight="700" fill="#9D8FFF" letter-spacing="0.8">03</text>
+<text x="750.65" y="182" class="mono" font-size="11.5" font-weight="700" fill="#8F97AA" letter-spacing="1.1">SEND</text>
+<text x="1004" y="182" class="mono" font-size="11.5" font-weight="700" fill="#8F97AA" text-anchor="end" letter-spacing="0.3">LIFT · DOUBLE-TAP</text>
+<text x="728" y="206" class="ui" font-size="16.5" font-weight="700" fill="#E9ECF3">Lift, then double-tap.</text>
+<rect x="728" y="220" width="276" height="218" rx="8" fill="#0C0E13" stroke="#1F242F" stroke-width="1"/>
+<rect x="728" y="220" width="276" height="218" rx="8" fill="url(#rcDots)"/>
+<path d="M728 220 H1004 V438 H728 Z M750 244 H982 V366 H750 Z" fill="#04060A" opacity="0.42" fill-rule="evenodd"/>
+<rect x="750" y="244" width="232" height="122" fill="#9D8FFF" opacity="0.07"/>
+<rect x="750" y="244" width="232" height="122" fill="none" stroke="#9D8FFF" stroke-width="1.5"/>
+<path d="M758 244 L750 244 L750 252" fill="none" stroke="#9D8FFF" stroke-width="2" stroke-linecap="square" stroke-linejoin="round"/>
+<path d="M974 244 L982 244 L982 252" fill="none" stroke="#9D8FFF" stroke-width="2" stroke-linecap="square" stroke-linejoin="round"/>
+<path d="M758 366 L750 366 L750 358" fill="none" stroke="#9D8FFF" stroke-width="2" stroke-linecap="square" stroke-linejoin="round"/>
+<path d="M974 366 L982 366 L982 358" fill="none" stroke="#9D8FFF" stroke-width="2" stroke-linecap="square" stroke-linejoin="round"/>
+<rect x="910" y="223" width="58" height="20" rx="10" fill="#191D26" stroke="#6C5FE0" stroke-width="1"/>
+<text x="939" y="237.03" class="mono" font-size="11.5" font-weight="700" fill="#CFC8FF" text-anchor="middle" letter-spacing="0.3">2× TAP</text>
+<path d="M764.1 264.5 L765.1 264.2 L766.3 263.8 L767.7 263.3 L769.2 262.8 L770.9 262.2 L772.7 261.6 L774.6 261.0 L776.5 260.4 L778.5 259.9 L780.4 259.4 L782.4 259.1 L784.3 258.8 L786.2 258.7 L787.9 258.8 L789.6 259.1 L791.3 259.6 L793.1 260.2 L794.8 261.1 L796.6 262.0 L798.4 263.0 L800.3 264.0 L802.1 265.1 L804.0 266.1 L805.9 267.0 L807.9 267.8 L809.9 268.5 L811.9 269.0 L814.0 269.2 L816.0 269.2 L818.1 268.9 L820.2 268.5 L822.2 267.9 L824.2 267.1 L826.3 266.3 L828.3 265.5 L830.3 264.7 L832.3 263.9 L834.3 263.1 L836.2 262.5 L838.2 262.0 L840.1 261.6 L842.1 261.5 L844.0 261.5 L846.0 261.7 L848.1 262.0 L850.1 262.5 L852.3 263.0 L854.4 263.7 L856.6 264.3 L858.8 265.0 L860.9 265.6 L863.2 266.2 L865.4 266.7 L867.6 267.1 L869.8 267.4 L872.0 267.5 L874.2 267.4 L876.3 267.1 L878.4 266.7 L880.5 266.2 L882.5 265.6 L884.6 265.0 L886.5 264.3 L888.5 263.6 L890.5 263.0 L892.4 262.4 L894.3 262.0 L896.2 261.6 L898.1 261.3 L900.0 261.2 L901.9 261.3 L903.8 261.5 L905.8 261.8 L907.7 262.3 L909.7 262.8 L911.7 263.4 L913.7 264.0 L915.7 264.6 L917.7 265.2 L919.8 265.7 L921.8 266.2 L923.9 266.5 L925.9 266.7 L928.0 266.8 L930.1 266.7 L932.3 266.5 L934.6 266.1 L936.9 265.7 L939.3 265.2 L941.6 264.6 L943.9 264.0 L946.1 263.4 L948.2 262.7 L950.2 262.2 L952.0 261.6 L953.6 261.1 L955.0 260.8 L956.1 260.5 L955.9 259.5 L954.7 259.8 L953.3 260.1 L951.7 260.6 L949.9 261.1 L947.9 261.6 L945.8 262.2 L943.6 262.8 L941.3 263.3 L939.0 263.8 L936.7 264.3 L934.4 264.7 L932.2 265.0 L930.0 265.1 L928.0 265.2 L926.1 265.1 L924.1 264.8 L922.2 264.4 L920.2 263.9 L918.3 263.3 L916.3 262.7 L914.3 262.0 L912.3 261.4 L910.3 260.7 L908.3 260.1 L906.2 259.6 L904.2 259.2 L902.1 258.9 L900.0 258.8 L897.9 258.9 L895.8 259.1 L893.8 259.5 L891.7 259.9 L889.7 260.5 L887.7 261.1 L885.7 261.7 L883.7 262.3 L881.8 262.9 L879.8 263.4 L877.8 263.9 L875.9 264.2 L873.9 264.5 L872.0 264.5 L870.0 264.4 L868.0 264.2 L866.0 263.8 L863.9 263.3 L861.8 262.7 L859.6 262.1 L857.4 261.4 L855.2 260.8 L853.0 260.2 L850.8 259.6 L848.6 259.1 L846.4 258.8 L844.2 258.6 L841.9 258.5 L839.7 258.7 L837.6 259.2 L835.4 259.7 L833.3 260.5 L831.3 261.3 L829.2 262.1 L827.2 263.0 L825.2 263.9 L823.3 264.7 L821.4 265.4 L819.5 266.0 L817.6 266.4 L815.8 266.7 L814.0 266.8 L812.3 266.6 L810.5 266.3 L808.6 265.7 L806.8 265.0 L805.0 264.1 L803.1 263.2 L801.2 262.2 L799.4 261.2 L797.5 260.3 L795.6 259.4 L793.7 258.6 L791.9 257.9 L790.0 257.4 L788.1 257.2 L786.2 257.2 L784.2 257.3 L782.2 257.6 L780.1 258.0 L778.1 258.6 L776.1 259.1 L774.2 259.8 L772.3 260.4 L770.5 261.1 L768.9 261.7 L767.3 262.3 L766.0 262.8 L764.8 263.2 L763.9 263.5 Z" fill="#9D8FFF"/>
+<path d="M766.0 274.4 L767.4 274.3 L769.2 274.2 L771.2 274.0 L773.4 273.8 L775.9 273.6 L778.5 273.3 L781.2 273.1 L784.0 272.9 L786.8 272.6 L789.7 272.4 L792.4 272.3 L795.1 272.2 L797.6 272.1 L800.0 272.1 L802.3 272.2 L804.7 272.3 L807.1 272.5 L809.6 272.8 L812.1 273.0 L814.6 273.3 L817.0 273.7 L819.3 274.0 L821.5 274.3 L823.6 274.6 L825.5 274.9 L827.2 275.1 L828.7 275.3 L829.9 275.4 L830.1 274.6 L828.9 274.3 L827.4 274.1 L825.7 273.7 L823.8 273.3 L821.8 272.9 L819.6 272.4 L817.3 272.0 L814.8 271.5 L812.4 271.1 L809.9 270.7 L807.3 270.4 L804.8 270.2 L802.4 270.0 L800.0 269.9 L797.6 269.9 L795.0 270.0 L792.3 270.2 L789.5 270.4 L786.7 270.7 L783.8 271.0 L781.0 271.4 L778.3 271.8 L775.7 272.1 L773.3 272.5 L771.0 272.8 L769.0 273.1 L767.3 273.4 L766.0 273.6 Z" fill="#9D8FFF"/>
+<rect x="764" y="286" width="94" height="58" rx="8" fill="#161A23" stroke="#2E3546" stroke-width="1"/>
+<rect x="765.5" y="292" width="3" height="46" rx="1.5" fill="#A99BFF"/>
+<rect x="774" y="294" width="18" height="16" rx="4" fill="#2A2442"/>
+<text x="783" y="306.02" class="mono" font-size="11.5" font-weight="700" fill="#A99BFF" text-anchor="middle">F</text>
+<text x="795" y="305.5" class="mono" font-size="11.5" fill="#A7AEC0" letter-spacing="0.2">FUNCTION</text>
+<line x1="774" y1="314" x2="849" y2="314" stroke="#1F242F" stroke-width="1"/>
+<text x="774" y="332" class="ui" font-size="11.5" font-weight="700" fill="#E9ECF3">Sketch pad</text>
+<rect x="878" y="286" width="94" height="58" rx="8" fill="#161A23" stroke="#2E3546" stroke-width="1"/>
+<rect x="879.5" y="292" width="3" height="46" rx="1.5" fill="#A99BFF"/>
+<rect x="888" y="294" width="18" height="16" rx="4" fill="#2A2442"/>
+<text x="897" y="306.02" class="mono" font-size="11.5" font-weight="700" fill="#A99BFF" text-anchor="middle">F</text>
+<text x="909" y="305.5" class="mono" font-size="11.5" fill="#A7AEC0" letter-spacing="0.2">FUNCTION</text>
+<line x1="888" y1="314" x2="963" y2="314" stroke="#1F242F" stroke-width="1"/>
+<text x="888" y="332" class="ui" font-size="11.5" font-weight="700" fill="#E9ECF3">Export PNG</text>
+<line x1="860" y1="315" x2="875" y2="315" stroke="#A99BFF" stroke-width="1.75" stroke-linecap="round"/>
+<polygon points="876,315 871,311.9 871,318.1" fill="#A99BFF"/>
+<circle cx="858" cy="315" r="5.2" fill="#0C0E13" stroke="#A99BFF" stroke-width="1.5"/>
+<circle cx="858" cy="315" r="2.2" fill="#A99BFF"/>
+<circle cx="878" cy="315" r="5.2" fill="#0C0E13" stroke="#A99BFF" stroke-width="1.5"/>
+<circle cx="878" cy="315" r="1.8" fill="#0C0E13"/>
+<circle cx="868" cy="315" r="14" fill="none" stroke="#9D8FFF" stroke-width="1.4" opacity="0.35"/>
+<circle cx="868" cy="315" r="8" fill="none" stroke="#9D8FFF" stroke-width="1.6" opacity="0.8"/>
+<circle cx="868" cy="315" r="3" fill="#9D8FFF"/>
+<rect x="734" y="378" width="264" height="34" rx="6" fill="#191D26" stroke="#2C3342" stroke-width="1"/>
+<circle cx="749" cy="395" r="2.6" fill="#9D8FFF"/>
+<text x="757" y="399" class="ui" font-size="12" font-weight="700" fill="#E9ECF3">Double-tap inside to send</text>
+<rect x="938" y="383" width="54" height="24" rx="5" fill="#181C25" stroke="#2C3342" stroke-width="1"/>
+<text x="944.67" y="399.2" class="ui" font-size="12" fill="#E9ECF3">Cancel</text>
+<text x="866" y="426" class="ui" font-size="11.5" fill="#8F97AA" text-anchor="middle" letter-spacing="0.1">R / CAPTURE BAR · NO KEEP AS INK</text>
+<text x="728" y="458" class="ui" font-size="12" fill="#A7AEC0">Lift the pen, then double-tap inside the</text>
+<text x="728" y="475" class="ui" font-size="12" fill="#A7AEC0">marquee. Two short taps, 30 to 450 ms apart</text>
+<text x="728" y="492" class="ui" font-size="12" fill="#A7AEC0">and within 24 px, send once. Hover, single,</text>
+<text x="728" y="509" class="ui" font-size="12" fill="#A7AEC0">slow and dragged taps never capture. A</text>
+<text x="728" y="526" class="ui" font-size="12" fill="#A7AEC0">vision model sends the crop at once. Pi</text>
+<text x="728" y="543" class="ui" font-size="12" fill="#A7AEC0">default or no model waits for your choice.</text>
+<text x="1060" y="182" class="mono" font-size="11.5" font-weight="700" fill="#9D8FFF" letter-spacing="0.8">04</text>
+<text x="1082.65" y="182" class="mono" font-size="11.5" font-weight="700" fill="#8F97AA" letter-spacing="1.1">REVIEW</text>
+<text x="1336" y="182" class="mono" font-size="11.5" font-weight="700" fill="#8F97AA" text-anchor="end" letter-spacing="0.3">TOOL-FREE · ASK</text>
+<text x="1060" y="206" class="ui" font-size="16.5" font-weight="700" fill="#E9ECF3">Review, then append.</text>
+<rect x="1060" y="220" width="276" height="218" rx="8" fill="#191D26" stroke="#343B4A" stroke-width="1"/>
+<circle cx="1074" cy="236.5" r="2.6" fill="#65C99B"/>
+<text x="1082" y="240.5" class="mono" font-size="11.5" font-weight="700" fill="#65C99B" letter-spacing="0.4">PROPOSAL READY</text>
+<text x="1326" y="240.5" class="mono" font-size="11.5" font-weight="700" fill="#8F97AA" text-anchor="end" letter-spacing="0.2">1 NODE · 2 WIRES</text>
+<line x1="1070" y1="250" x2="1326" y2="250" stroke="#1F242F" stroke-width="1"/>
+<rect x="1070" y="260" width="256" height="76" rx="8" fill="#181C25" stroke="#2C3342" stroke-width="1"/>
+<rect x="1071.5" y="267" width="3" height="62" rx="1.5" fill="#A99BFF"/>
+<rect x="1082" y="268" width="18" height="16" rx="4" fill="#2A2442"/>
+<text x="1091" y="280.02" class="mono" font-size="11.5" font-weight="700" fill="#A99BFF" text-anchor="middle">F</text>
+<text x="1106" y="281.5" class="mono" font-size="11.5" font-weight="700" fill="#A99BFF" letter-spacing="0.3">FUNCTION · NEW</text>
+<text x="1082" y="307" class="ui" font-size="13" font-weight="700" fill="#E9ECF3">Add a pressure legend</text>
+<text x="1082" y="324" class="ui" font-size="13" font-weight="700" fill="#E9ECF3">before Export PNG.</text>
+<rect x="1070" y="346" width="200" height="32" rx="6" fill="#8B7BFF"/>
+<text x="1081.4" y="366.02" class="ui" font-size="11.5" font-weight="700" fill="#100D20">Append 1 node to graph</text>
+<g transform="translate(1244.6 355) scale(0.88)"><path d="M2.5 8 H13.3 M9.2 3.9 L13.4 8 L9.2 12.1" fill="none" stroke="#100D20" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
+<rect x="1276" y="346" width="50" height="32" rx="6" fill="#181C25" stroke="#2C3342" stroke-width="1"/>
+<text x="1285.34" y="366.02" class="ui" font-size="11.5" fill="#E9ECF3">Close</text>
+<text x="1070" y="402" class="ui" font-size="12" fill="#A7AEC0">Merges one node and its wires as one</text>
+<text x="1070" y="417" class="ui" font-size="12" fill="#A7AEC0">undoable edit. No build starts.</text>
+<text x="1060" y="458" class="ui" font-size="12" fill="#A7AEC0">Append merges the proposed node and wires</text>
+<text x="1060" y="475" class="ui" font-size="12" fill="#A7AEC0">as one undoable edit. Close leaves the graph</text>
+<text x="1060" y="492" class="ui" font-size="12" fill="#A7AEC0">unchanged. Project files stay untouched, no</text>
+<text x="1060" y="509" class="ui" font-size="12" fill="#A7AEC0">automatic writes happen and no build starts.</text>
+<rect x="48" y="578" width="640" height="122" rx="10" fill="#12151C" stroke="#1F242F" stroke-width="1"/>
+<text x="64" y="598" class="mono" font-size="11.5" font-weight="700" fill="#8F97AA" letter-spacing="0.5">WHAT LEAVES THE DEVICE</text>
+<rect x="64" y="606" width="70" height="80" rx="6" fill="#0C0E13" stroke="#1F242F" stroke-width="1"/>
+<rect x="72" y="646" width="22" height="24" rx="3" fill="#161A23" stroke="#2E3546" stroke-width="1"/>
+<rect x="73.5" y="649" width="2" height="18" fill="#A99BFF"/>
+<rect x="100" y="646" width="24" height="24" rx="3" fill="#161A23" stroke="#2E3546" stroke-width="1"/>
+<rect x="101.5" y="649" width="2" height="18" fill="#A99BFF"/>
+<path d="M72.4 628.5 L73.3 627.9 L74.4 627.0 L75.7 626.0 L77.2 624.8 L78.8 623.6 L80.4 622.5 L82.0 621.6 L83.5 620.9 L84.8 620.5 L85.9 620.5 L86.7 620.9 L87.8 621.6 L88.9 622.8 L90.2 624.3 L91.5 625.9 L92.9 627.6 L94.4 629.2 L96.0 630.6 L97.8 631.6 L100.0 632.1 L102.2 631.7 L104.0 630.6 L105.6 629.2 L107.2 627.6 L108.6 626.0 L109.9 624.4 L111.2 622.9 L112.4 621.7 L113.4 620.9 L114.2 620.5 L115.1 620.5 L116.2 620.7 L117.5 621.3 L118.8 622.1 L120.2 623.1 L121.5 624.1 L122.8 625.2 L123.9 626.2 L124.8 627.0 L125.6 627.5 L126.4 626.5 L125.7 625.9 L124.9 625.1 L123.9 624.0 L122.8 622.8 L121.5 621.5 L120.2 620.3 L118.8 619.2 L117.2 618.3 L115.6 617.6 L113.8 617.5 L111.9 618.0 L110.3 619.0 L108.7 620.3 L107.2 621.8 L105.7 623.4 L104.2 624.9 L102.9 626.2 L101.6 627.2 L100.7 627.8 L100.0 627.9 L99.4 627.8 L98.4 627.2 L97.2 626.2 L95.9 624.9 L94.5 623.3 L93.0 621.8 L91.5 620.2 L89.8 618.9 L88.1 617.9 L86.1 617.5 L84.2 617.7 L82.4 618.4 L80.7 619.5 L79.1 620.7 L77.5 622.0 L76.0 623.4 L74.6 624.7 L73.4 625.9 L72.4 626.8 L71.6 627.5 Z" fill="#9D8FFF"/>
+<path d="M73.1 638.5 L74.1 638.3 L75.4 638.0 L77.0 637.7 L78.7 637.3 L80.6 637.0 L82.5 636.6 L84.4 636.4 L86.4 636.2 L88.2 636.1 L89.9 636.2 L91.5 636.4 L93.2 636.8 L94.9 637.4 L96.7 638.1 L98.5 638.8 L100.4 639.5 L102.2 640.2 L104.1 640.7 L106.1 641.1 L108.0 641.2 L109.9 641.0 L111.9 640.6 L114.0 640.0 L116.0 639.3 L117.9 638.6 L119.7 637.8 L121.4 637.1 L122.9 636.4 L124.2 635.8 L125.2 635.5 L124.8 634.5 L123.8 634.8 L122.5 635.3 L120.9 635.8 L119.2 636.4 L117.4 637.1 L115.4 637.6 L113.5 638.2 L111.5 638.6 L109.7 638.8 L108.0 638.8 L106.4 638.7 L104.7 638.3 L103.0 637.8 L101.3 637.1 L99.5 636.4 L97.6 635.7 L95.8 635.0 L93.9 634.4 L92.0 634.0 L90.1 633.8 L88.1 633.9 L86.2 634.1 L84.1 634.5 L82.1 634.9 L80.2 635.4 L78.4 635.9 L76.7 636.4 L75.2 636.9 L73.9 637.3 L72.9 637.5 Z" fill="#9D8FFF"/>
+<text x="148" y="622" class="ui" font-size="12.5" font-weight="700" fill="#E9ECF3">One tight crop PNG</text>
+<text x="294.13" y="622" class="mono" font-size="11.5" font-weight="700" fill="#CFC8FF">captured-region.png</text>
+<text x="148" y="642" class="ui" font-size="12" fill="#A7AEC0">Plus neutral instructions and a strict graph JSON schema.</text>
+<text x="148" y="659" class="ui" font-size="12" fill="#A7AEC0">Read-only Ask in an empty temporary workspace.</text>
+<text x="148" y="676" class="ui" font-size="12" fill="#A7AEC0">No tools, prior graph, chat, memory or folder paths.</text>
+<rect x="704" y="578" width="296" height="122" rx="10" fill="#12151C" stroke="#1F242F" stroke-width="1"/>
+<text x="720" y="598" class="mono" font-size="11.5" font-weight="700" fill="#8F97AA" letter-spacing="0.5">STAYS LOCAL</text>
+<text x="720" y="618" class="ui" font-size="12" fill="#A7AEC0">Surrounding nodes, notes and ink stay on</text>
+<text x="720" y="633" class="ui" font-size="12" fill="#A7AEC0">this device. The crop shows only the</text>
+<text x="720" y="648" class="ui" font-size="12" fill="#A7AEC0">framed region. The marquee, chat and</text>
+<text x="720" y="663" class="ui" font-size="12" fill="#A7AEC0">project files stay untouched.</text>
+<rect x="1016" y="578" width="336" height="122" rx="10" fill="#12151C" stroke="#1F242F" stroke-width="1"/>
+<text x="1032" y="598" class="mono" font-size="11.5" font-weight="700" fill="#8F97AA" letter-spacing="0.5">CONTROL STAYS WITH YOU</text>
+<circle cx="1039" cy="617" r="6.5" fill="none" stroke="#65C99B" stroke-width="1.3"/>
+<g transform="translate(1033.5 611.5) scale(0.69)"><path d="M3 8.3 L6.5 11.8 L13 5" fill="none" stroke="#65C99B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="1054" y="621" class="ui" font-size="12" fill="#A7AEC0">Append updates graph as one undoable edit.</text>
+<circle cx="1039" cy="638" r="6.5" fill="none" stroke="#65C99B" stroke-width="1.3"/>
+<g transform="translate(1033.5 632.5) scale(0.69)"><path d="M3 8.3 L6.5 11.8 L13 5" fill="none" stroke="#65C99B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="1054" y="642" class="ui" font-size="12" fill="#A7AEC0">Close leaves the graph as it was.</text>
+<circle cx="1039" cy="659" r="6.5" fill="none" stroke="#8F97AA" stroke-width="1.3"/>
+<line x1="1035.2" y1="659" x2="1042.8" y2="659" stroke="#8F97AA" stroke-width="1.5" stroke-linecap="round"/>
+<text x="1054" y="663" class="ui" font-size="12" fill="#A7AEC0">No automatic workspace writes.</text>
+<circle cx="1039" cy="680" r="6.5" fill="none" stroke="#8F97AA" stroke-width="1.3"/>
+<line x1="1035.2" y1="680" x2="1042.8" y2="680" stroke="#8F97AA" stroke-width="1.5" stroke-linecap="round"/>
+<text x="1054" y="684" class="ui" font-size="12" fill="#A7AEC0">No build or tool run starts.</text>
+<line x1="48" y1="716" x2="1352" y2="716" stroke="#1F242F" stroke-width="1"/>
+<text x="48" y="738" class="mono" font-size="11.5" fill="#8F97AA" letter-spacing="0.7">aero visual handbook</text>
+<text x="700" y="738" class="mono" font-size="11.5" fill="#8F97AA" text-anchor="middle" letter-spacing="0.7">Graphite Desk · Rectangle capture</text>
+<text x="1352" y="738" class="mono" font-size="11.5" fill="#8F97AA" text-anchor="end" letter-spacing="0.4">Editable SVG · 1400 × 760</text>
 </svg>

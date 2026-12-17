@@ -12,12 +12,15 @@ mod chat;
 mod chrome;
 mod dialogs;
 mod graph_tab;
+mod key_guard;
 mod persist;
 mod state;
 mod ui;
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
@@ -27,6 +30,7 @@ use gpui_component::input::{InputEvent, InputState};
 use uuid::Uuid;
 
 use aero::canvases::CanvasBook;
+use aero::design as d;
 
 use crate::action_panel::ActionPanel;
 use crate::agent::{self, LocalConfig, Model, Source};
@@ -36,7 +40,6 @@ use crate::graph::Graph;
 use crate::picker::{Picker, PickerEvent};
 use crate::rail::Rail;
 use crate::selection::{self, ModelReadiness, Selection, SelectionEvent};
-use crate::skin::{self, DEEP, INK};
 use crate::store::{
     AppendTurnOutcome, ConversationId, Settings, Store, TranscriptEntry, TurnStorageLimitError,
 };
@@ -300,6 +303,8 @@ pub struct AeroApp {
     rail_dialog_open_state: bool,
     recents: Vec<PathBuf>,
     workspace_menu_open: bool,
+    /// Scroll position for the workspace menu's bounded recent list.
+    workspace_menu_scroll: ScrollHandle,
     /// Monotonic id of the newest async workspace load; stale loads are ignored.
     workspace_load_seq: u64,
     /// Monotonic token for guarded background conversation appends.
@@ -404,6 +409,30 @@ pub struct AeroApp {
     banner_seq: u64,
 
     focus_handle: FocusHandle,
+    /// Finite keyboard focus handles for the redesigned shell, workspace
+    /// menu and app modals. Allocated once; controls opt in when rendered.
+    focus_graph_tab: FocusHandle,
+    focus_chat_tab: FocusHandle,
+    focus_workspace_chip: FocusHandle,
+    focus_model_chip: FocusHandle,
+    focus_workspace_rows: [FocusHandle; 8],
+    focus_workspace_choose: FocusHandle,
+    focus_doc_save_status: FocusHandle,
+    focus_doc_new: FocusHandle,
+    focus_doc_open: FocusHandle,
+    focus_doc_save_as: FocusHandle,
+    focus_doc_dictate: FocusHandle,
+    focus_doc_build: FocusHandle,
+    focus_modal_close: FocusHandle,
+    focus_modal_cancel: FocusHandle,
+    focus_modal_primary: FocusHandle,
+    focus_modal_aux: FocusHandle,
+    focus_store_quit: FocusHandle,
+    focus_store_retry: FocusHandle,
+    /// Validates Enter/Space key-up activation at the app root so a held key
+    /// released after focus, overlay or window changes cannot activate a
+    /// different stateful control. Shared with the installed key closures.
+    key_guard: Rc<RefCell<key_guard::KeyActivationGuard<FocusHandle>>>,
     /// Handle of the window this view renders into, refreshed every frame. It
     /// lets input-event callbacks (which receive no `Window`) defer work that
     /// needs one, such as sending the composer on Ctrl+Enter.
@@ -412,6 +441,19 @@ pub struct AeroApp {
     /// real implementation; X11/headless and other platforms hold `None`.
     /// Kept on the view so its proxies are destroyed while the display lives.
     tablet: Option<crate::tablet::TabletSession>,
+}
+
+/// Next index for Tab/Shift+Tab within a bounded overlay focus scope.
+fn overlay_focus_step(len: usize, current: Option<usize>, backward: bool) -> Option<usize> {
+    if len == 0 {
+        return None;
+    }
+    Some(match (current, backward) {
+        (Some(index), false) => (index + 1) % len,
+        (Some(index), true) => (index + len - 1) % len,
+        (None, false) => 0,
+        (None, true) => len - 1,
+    })
 }
 
 impl AeroApp {
@@ -473,6 +515,7 @@ impl AeroApp {
             rail_dialog_open_state: false,
             recents: Vec::new(),
             workspace_menu_open: false,
+            workspace_menu_scroll: ScrollHandle::new(),
             workspace_load_seq: 0,
             chat_write_seq: 0,
             chat_write: None,
@@ -528,11 +571,64 @@ impl AeroApp {
             banner: None,
             banner_seq: 0,
             focus_handle: cx.focus_handle(),
+            focus_graph_tab: cx.focus_handle().tab_stop(true),
+            focus_chat_tab: cx.focus_handle().tab_stop(true),
+            focus_workspace_chip: cx.focus_handle().tab_stop(true),
+            focus_model_chip: cx.focus_handle().tab_stop(true),
+            focus_workspace_rows: std::array::from_fn(|_| cx.focus_handle().tab_stop(true)),
+            focus_workspace_choose: cx.focus_handle().tab_stop(true),
+            focus_doc_save_status: cx.focus_handle().tab_stop(true),
+            focus_doc_new: cx.focus_handle().tab_stop(true),
+            focus_doc_open: cx.focus_handle().tab_stop(true),
+            focus_doc_save_as: cx.focus_handle().tab_stop(true),
+            focus_doc_dictate: cx.focus_handle().tab_stop(true),
+            focus_doc_build: cx.focus_handle().tab_stop(true),
+            focus_modal_close: cx.focus_handle().tab_stop(true),
+            focus_modal_cancel: cx.focus_handle().tab_stop(true),
+            focus_modal_primary: cx.focus_handle().tab_stop(true),
+            focus_modal_aux: cx.focus_handle().tab_stop(true),
+            focus_store_quit: cx.focus_handle().tab_stop(true),
+            focus_store_retry: cx.focus_handle().tab_stop(true),
+            key_guard: Rc::new(RefCell::new(key_guard::KeyActivationGuard::new())),
             window_handle: Some(window.window_handle()),
             tablet: crate::tablet::TabletSession::start(window, cx),
         };
 
         app.load_from_store(window, cx);
+
+        // Observe every key-down before bindings/actions can consume it. The
+        // root capture key-up listener (installed in render) uses this state
+        // to allow GPUI's native focused-control Enter/Space activation only
+        // for a matching fresh press on the same focused control.
+        let guard_weak = cx.weak_entity();
+        cx.intercept_keystrokes(move |event, window, cx| {
+            let Some(entity) = guard_weak.upgrade() else {
+                return;
+            };
+            let (guard, overlay) = {
+                let app = entity.read(cx);
+                (Rc::clone(&app.key_guard), app.key_guard_overlay())
+            };
+            let focus = window.focused(cx);
+            let active = window.is_window_active();
+            guard.borrow_mut().on_key_down(
+                &event.keystroke.key,
+                event.keystroke.modifiers.modified(),
+                focus,
+                active,
+                overlay,
+            );
+        })
+        .detach();
+
+        // A deactivated window can miss the key-up entirely; forget any
+        // pending activation so release after reactivation cannot fire.
+        cx.observe_window_activation(window, |this, window, _cx| {
+            this.key_guard
+                .borrow_mut()
+                .on_window_activation(window.is_window_active());
+        })
+        .detach();
 
         let weak = cx.entity().downgrade();
         window.on_window_should_close(cx, move |window, cx| {
@@ -578,6 +674,61 @@ impl AeroApp {
         })
         .detach();
 
+        // App modals and the workspace menu are keyboard scopes: intercept
+        // Tab/Shift+Tab and Escape before gpui-component Input actions (which
+        // otherwise consume Tab) or the global shortcut bindings. This is
+        // deliberately conditional on an active app overlay.
+        let overlay_weak = cx.weak_entity();
+        cx.intercept_keystrokes(move |event, window, cx| {
+            let key = event.keystroke.key.as_str();
+            let is_tab = key == "tab";
+            let is_escape = key == "escape";
+            if !is_tab && !is_escape {
+                return;
+            }
+            let Some(entity) = overlay_weak.upgrade() else {
+                return;
+            };
+            let (modal_open, menu_open, rail_open) = {
+                let app = entity.read(cx);
+                (
+                    app.modal.is_some(),
+                    app.workspace_menu_open,
+                    app.rail_dialog_open(cx),
+                )
+            };
+            if rail_open {
+                return;
+            }
+            if is_tab && (modal_open || menu_open) {
+                cx.stop_propagation();
+                let backward = event.keystroke.modifiers.shift;
+                let weak = overlay_weak.clone();
+                window.defer(cx, move |window, cx| {
+                    if let Some(entity) = weak.upgrade() {
+                        entity.update(cx, |app, cx| app.move_overlay_focus(backward, window, cx));
+                    }
+                });
+                return;
+            }
+            if is_escape && (modal_open || menu_open) {
+                cx.stop_propagation();
+                let weak = overlay_weak.clone();
+                window.defer(cx, move |window, cx| {
+                    if let Some(entity) = weak.upgrade() {
+                        entity.update(cx, |app, cx| {
+                            if app.modal.is_some() {
+                                app.dismiss_modal(window, cx);
+                            } else if app.workspace_menu_open {
+                                app.close_workspace_menu_with_focus(window, cx);
+                            }
+                        });
+                    }
+                });
+            }
+        })
+        .detach();
+
         app
     }
 
@@ -587,6 +738,16 @@ impl AeroApp {
     pub(crate) fn rail_dialog_open(&self, cx: &App) -> bool {
         let _ = cx;
         self.rail_dialog_open_state
+    }
+
+    /// Current overlay signature observed by the root key-activation guard.
+    fn key_guard_overlay(&self) -> key_guard::OverlayState {
+        key_guard::OverlayState {
+            modal_open: self.modal.is_some(),
+            rail_dialog_open: self.rail_dialog_open_state,
+            workspace_menu_open: self.workspace_menu_open,
+            action_panel_open: self.action_panel.is_some() || self.view == MainView::ActionPanel,
+        }
     }
 
     /// Close the open rail dialog (e.g. via Escape) and restore app focus.
@@ -994,7 +1155,7 @@ impl AeroApp {
                         app.begin_run_action(action_id, window, cx);
                     });
                 } else {
-                    self.refocus_active_panel(cx);
+                    self.refocus_after_picker_close(cx);
                 }
             }
             PickerEvent::Close => {
@@ -1015,9 +1176,19 @@ impl AeroApp {
                         cx,
                     );
                 }
-                self.refocus_active_panel(cx);
+                self.refocus_after_picker_close(cx);
                 cx.notify();
             }
+        }
+    }
+
+    /// Restore focus after the model picker closes: its header chip on the
+    /// Graph tab (visible keyboard control), otherwise the active panel.
+    fn restore_focus_after_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.view == MainView::Tab(Tab::Graph) {
+            self.focus_model_chip.focus(window);
+        } else {
+            self.focus_active_panel_in(window, cx);
         }
     }
 
@@ -1029,6 +1200,17 @@ impl AeroApp {
             let _ = handle.update(cx, move |_root, window, cx| {
                 window.defer(cx, move |window, cx| {
                     entity.update(cx, |app, cx| app.focus_active_panel_in(window, cx));
+                });
+            });
+        }
+    }
+
+    fn refocus_after_picker_close(&mut self, cx: &mut Context<Self>) {
+        if let Some(handle) = self.window_handle {
+            let entity = cx.entity();
+            let _ = handle.update(cx, move |_root, window, cx| {
+                window.defer(cx, move |window, cx| {
+                    entity.update(cx, |app, cx| app.restore_focus_after_picker(window, cx));
                 });
             });
         }
@@ -1644,6 +1826,78 @@ impl AeroApp {
         cx.notify();
     }
 
+    /// Move focus within the active app modal or workspace menu. Scoped by
+    /// the caller (key interception only runs while one of those overlays is
+    /// open), so ordinary controls and Inputs keep GPUI's native Tab order.
+    fn move_overlay_focus(&mut self, backward: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let handles = if self.modal.is_some() {
+            self.modal_focus_handles(cx)
+        } else if self.workspace_menu_open {
+            self.workspace_menu_focus_handles()
+        } else {
+            return;
+        };
+        if handles.is_empty() {
+            return;
+        }
+        let current = window.focused(cx);
+        let index = current
+            .as_ref()
+            .and_then(|focused| handles.iter().position(|handle| handle == focused));
+        if let Some(next) = overlay_focus_step(handles.len(), index, backward) {
+            if self.modal.is_none()
+                && self.workspace_menu_open
+                && next < self.recents.len().min(self.focus_workspace_rows.len())
+            {
+                self.workspace_menu_scroll.scroll_to_item(next);
+            }
+            handles[next].focus(window);
+        }
+    }
+
+    /// Keep keyboard focus inside an active modal or open workspace menu.
+    /// Opening an overlay moves focus to its safe initial control (Cancel for
+    /// confirm/build dialogs, the textarea for memory, the first menu item).
+    fn ensure_overlay_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.store.is_none() {
+            let focused = window.focused(cx);
+            if !focused.as_ref().is_some_and(|focused| {
+                focused == &self.focus_store_quit || focused == &self.focus_store_retry
+            }) {
+                self.focus_store_retry.focus(window);
+            }
+            return;
+        }
+        let modal_open = self.modal.is_some();
+        let menu_open = self.workspace_menu_open;
+        let handles = if modal_open {
+            self.modal_focus_handles(cx)
+        } else if menu_open {
+            self.workspace_menu_focus_handles()
+        } else {
+            return;
+        };
+        let focused = window.focused(cx);
+        if focused
+            .as_ref()
+            .is_some_and(|focused| handles.iter().any(|handle| handle == focused))
+        {
+            return;
+        }
+        let target = if modal_open {
+            self.modal_initial_focus(cx)
+                .or_else(|| handles.first().cloned())
+        } else {
+            handles.first().cloned()
+        };
+        if let Some(handle) = target {
+            if menu_open {
+                self.workspace_menu_scroll.set_offset(point(px(0.), px(0.)));
+            }
+            handle.focus(window);
+        }
+    }
+
     fn focus_active_panel_in(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.view {
             MainView::Tab(Tab::Chat) if self.modal.is_none() && self.workspace.is_some() => {
@@ -1840,9 +2094,7 @@ impl AeroApp {
             return;
         }
         if self.workspace_menu_open {
-            self.workspace_menu_open = false;
-            self.focus_active_panel_in(window, cx);
-            cx.notify();
+            self.close_workspace_menu_with_focus(window, cx);
             return;
         }
         if self.modal.is_some() {
@@ -1851,7 +2103,7 @@ impl AeroApp {
         }
         if self.view == MainView::Picker {
             self.close_picker(cx);
-            self.focus_active_panel_in(window, cx);
+            self.restore_focus_after_picker(window, cx);
             cx.notify();
             return;
         }
@@ -2757,6 +3009,19 @@ fn short_activity(text: &str) -> String {
 impl Render for AeroApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.window_handle = Some(window.window_handle());
+        // Never leave a hidden workspace-menu backdrop/guard mounted behind a
+        // modal or rail dialog: it would consume presses meant for the modal.
+        if self.modal.is_some() || self.rail_dialog_open(cx) {
+            self.workspace_menu_open = false;
+        }
+        self.ensure_overlay_focus(window, cx);
+        let overlay = self.key_guard_overlay();
+        self.key_guard.borrow_mut().observe_state(
+            window.focused(cx),
+            window.is_window_active(),
+            overlay,
+        );
+        let root_weak = cx.weak_entity();
         // Note: the root itself must NOT use `track_focus`: an ancestor focusable
         // would claim every click (and prevent inner inputs from focusing).
         // Instead a tiny focus anchor registers `focus_handle` for programmatic
@@ -2771,11 +3036,46 @@ impl Render for AeroApp {
             .on_action(cx.listener(Self::on_open_graph_shortcut))
             .on_action(cx.listener(Self::on_save_graph_shortcut))
             .on_action(cx.listener(Self::on_escape_action))
+            .capture_any_mouse_down({
+                let guard = Rc::clone(&self.key_guard);
+                move |_: &MouseDownEvent, _window, _cx| guard.borrow_mut().reset_pointer()
+            })
+            .capture_key_down({
+                let guard = Rc::clone(&self.key_guard);
+                move |event: &KeyDownEvent, _window, _cx| {
+                    if event.is_held {
+                        guard.borrow_mut().on_key_down_held(&event.keystroke.key);
+                    }
+                }
+            })
+            .capture_key_up({
+                let guard = Rc::clone(&self.key_guard);
+                let weak = root_weak;
+                move |event: &KeyUpEvent, window, cx| {
+                    let focus = window.focused(cx);
+                    let active = window.is_window_active();
+                    let overlay = weak
+                        .upgrade()
+                        .map_or_else(key_guard::OverlayState::default, |entity| {
+                            entity.read(cx).key_guard_overlay()
+                        });
+                    let allowed = guard.borrow_mut().on_key_up(
+                        &event.keystroke.key,
+                        event.keystroke.modifiers.modified(),
+                        focus,
+                        active,
+                        overlay,
+                    );
+                    if !allowed {
+                        window.prevent_default();
+                        cx.stop_propagation();
+                    }
+                }
+            })
             .relative()
             .size_full()
-            .bg(ui::color(DEEP))
-            .p(px(8.))
-            .text_color(ui::color(INK))
+            .bg(chrome::col(d::ROOT))
+            .text_color(chrome::col(d::TEXT))
             .font_family(cx.theme().font_family.clone())
             .child(
                 div()
@@ -2789,30 +3089,29 @@ impl Render for AeroApp {
             );
 
         if self.store.is_none() {
-            root = root.child(self.render_store_error(cx));
+            root = root.child(self.render_store_error(window, cx));
             return root;
         }
 
         let main = div()
             .flex_1()
             .min_h(px(0.))
-            .mx(px(8.))
-            .mb(px(2.))
             .relative()
             .overflow_hidden()
             .child(self.render_main(window, cx));
 
-        let shell = skin::shell()
+        let shell = div()
             .relative()
             .flex()
             .flex_col()
             .size_full()
-            .rounded(px(10.))
+            .bg(chrome::col(d::SHELL))
+            .text_color(chrome::col(d::TEXT))
             .overflow_hidden()
-            .child(self.render_header(cx))
+            .child(self.render_header(window, cx))
             .child(self.render_status_strip(window, cx))
             .child(main)
-            .child(self.render_footer(cx));
+            .child(self.render_footer(window, cx));
 
         root = root.child(shell);
         if let Some(overlay) = self.render_canvas_busy_overlay(cx) {
@@ -2823,7 +3122,7 @@ impl Render for AeroApp {
         }
 
         if self.workspace_menu_open {
-            root = root.child(self.render_workspace_menu(cx));
+            root = root.child(self.render_workspace_menu(window, cx));
         }
         if let Some(modal) = self.render_modal(window, cx) {
             root = root.child(modal);
@@ -2888,9 +3187,22 @@ impl Drop for AeroApp {
 #[cfg(test)]
 mod tests {
     use super::{
-        PickerGate, PickerRepair, PreviewCompletionGate, picker_gate, picker_repair,
-        preview_completion_gate,
+        PickerGate, PickerRepair, PreviewCompletionGate, overlay_focus_step, picker_gate,
+        picker_repair, preview_completion_gate,
     };
+
+    #[test]
+    fn overlay_focus_cycles_and_wraps_within_its_scope_only() {
+        // Modal/menu Tab order wraps at both ends and enters predictably.
+        assert_eq!(overlay_focus_step(5, None, false), Some(0));
+        assert_eq!(overlay_focus_step(5, None, true), Some(4));
+        assert_eq!(overlay_focus_step(5, Some(0), false), Some(1));
+        assert_eq!(overlay_focus_step(5, Some(4), false), Some(0));
+        assert_eq!(overlay_focus_step(5, Some(0), true), Some(4));
+        assert_eq!(overlay_focus_step(5, Some(3), true), Some(2));
+        assert_eq!(overlay_focus_step(1, Some(0), false), Some(0));
+        assert_eq!(overlay_focus_step(0, None, false), None);
+    }
 
     #[test]
     fn picker_and_build_preview_are_mutually_exclusive_at_start_and_completion() {

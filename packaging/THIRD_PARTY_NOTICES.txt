@@ -245,7 +245,8 @@ Apache License
 GPUI-component 0.5.1 (gpui-component and gpui-component-assets; linked UI components and assets)
 ----------------------------------------------------------------------------------------------
 aero links gpui-component 0.5.1 and gpui-component-assets 0.5.1 from the same
-upstream project. Both crates declare Apache-2.0.
+upstream project. Both crates declare Apache-2.0. The bundled SVG assets include
+Lucide icon geometry; see the Lucide and Feather icon notices below.
 
   Source: crates.io https://crates.io/crates/gpui-component/0.5.1
   Assets: https://crates.io/crates/gpui-component-assets/0.5.1
@@ -443,6 +444,151 @@ TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
    of your accepting any such warranty or additional liability.
 
 END OF TERMS AND CONDITIONS
+
+Lucide and Feather icons (bundled gpui-component-assets SVGs and local variants)
+-----------------------------------------------------------------------------------
+aero embeds gpui-component-assets 0.5.1 SVGs, including the 24 bundled Lucide
+icons referenced by UiIcon:
+
+  icons/folder.svg, icons/folder-open.svg, icons/bot.svg,
+  icons/chevron-down.svg, icons/chevron-right.svg, icons/chevron-left.svg,
+  icons/panel-left.svg, icons/panel-right.svg, icons/plus.svg,
+  icons/minus.svg, icons/close.svg, icons/check.svg, icons/ellipsis.svg,
+  icons/settings.svg, icons/search.svg, icons/copy.svg, icons/undo.svg,
+  icons/redo.svg, icons/arrow-left.svg, icons/arrow-right.svg,
+  icons/external-link.svg, icons/info.svg, icons/triangle-alert.svg,
+  icons/eye.svg
+
+Those files carry Lucide class names and derive from the Lucide icon set.
+Other Lucide-derived SVGs embedded by gpui-component-assets are covered by
+these same notices. The crate code remains under Apache-2.0, whose license
+text appears in the GPUI-component section above.
+
+To avoid under-attributing the local icon set, all SVG glyphs under
+assets/icons/ are covered by these notices as a conservative set:
+
+  assets/icons/aero-box.svg, assets/icons/aero-capture.svg,
+  assets/icons/aero-chat.svg, assets/icons/aero-code.svg,
+  assets/icons/aero-download.svg, assets/icons/aero-eraser.svg,
+  assets/icons/aero-file-plus.svg, assets/icons/aero-fit.svg,
+  assets/icons/aero-graph.svg, assets/icons/aero-history.svg,
+  assets/icons/aero-image.svg, assets/icons/aero-keyboard.svg,
+  assets/icons/aero-link.svg, assets/icons/aero-lock.svg,
+  assets/icons/aero-mic.svg, assets/icons/aero-note.svg,
+  assets/icons/aero-paperclip.svg, assets/icons/aero-pen.svg,
+  assets/icons/aero-pencil.svg, assets/icons/aero-pin.svg,
+  assets/icons/aero-play.svg, assets/icons/aero-refresh.svg,
+  assets/icons/aero-save.svg, assets/icons/aero-select.svg,
+  assets/icons/aero-send.svg, assets/icons/aero-sparkles.svg,
+  assets/icons/aero-stop.svg, assets/icons/aero-trash.svg,
+  assets/icons/aero-unlink.svg, assets/icons/aero-unpin.svg
+
+Within that conservative coverage, the following local glyphs reproduce or
+adapt Feather/Lucide geometry (including aero-keyboard.svg as adapted Lucide
+geometry):
+
+  Reproduce Feather geometry:
+    assets/icons/aero-link.svg (link)
+    assets/icons/aero-paperclip.svg (paperclip)
+
+  Adapt or reproduce Feather/Lucide geometry:
+    assets/icons/aero-download.svg (download)
+    assets/icons/aero-image.svg (image)
+    assets/icons/aero-lock.svg (lock)
+    assets/icons/aero-mic.svg (mic)
+    assets/icons/aero-save.svg (save)
+    assets/icons/aero-trash.svg (trash)
+
+  Adapt or reproduce Lucide geometry:
+    assets/icons/aero-eraser.svg (eraser)
+    assets/icons/aero-file-plus.svg (file-plus)
+    assets/icons/aero-history.svg (history)
+    assets/icons/aero-keyboard.svg (keyboard)
+
+These local files may include modifications to stroke geometry, proportions,
+or subpaths to fit Aero's 24x24 monoline grid. The applicable notices are:
+
+  Lucide:
+    Source: https://github.com/lucide-icons/lucide
+    License: ISC; Feather-derived icons listed in the Lucide license are MIT
+    License text: https://github.com/lucide-icons/lucide/blob/main/LICENSE
+
+  Feather:
+    Source: https://github.com/feathericons/feather
+    License: MIT
+    License text: https://github.com/feathericons/feather/blob/master/LICENSE
+
+Lucide license text:
+-------------------
+
+ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+---
+
+The following Lucide icons are derived from the Feather project:
+
+airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circle, arrow-down-left, arrow-down-right, arrow-down, arrow-left-circle, arrow-left, arrow-right-circle, arrow-right, arrow-up-circle, arrow-up-left, arrow-up-right, arrow-up, at-sign, calendar, cast, check, chevron-down, chevron-left, chevron-right, chevron-up, chevrons-down, chevrons-left, chevrons-right, chevrons-up, circle, clipboard, clock, code, columns, command, compass, corner-down-left, corner-down-right, corner-left-down, corner-left-up, corner-right-down, corner-right-up, corner-up-left, corner-up-right, crosshair, database, divide-circle, divide-square, dollar-sign, download, external-link, feather, frown, hash, headphones, help-circle, info, italic, key, layout, life-buoy, link-2, link, loader, lock, log-in, log-out, maximize, meh, minimize, minimize-2, minus-circle, minus-square, minus, monitor, moon, more-horizontal, more-vertical, move, music, navigation-2, navigation, octagon, pause-circle, percent, plus-circle, plus-square, plus, power, radio, rss, search, server, share, shopping-bag, sidebar, smartphone, smile, square, table-2, tablet, target, terminal, trash-2, trash, triangle, tv, type, upload, x-circle, x-octagon, x-square, x, zoom-in, zoom-out
+
+The MIT License (MIT) (for the icons listed above)
+
+Copyright (c) 2013-present Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Feather license text:
+--------------------
+
+The MIT License (MIT)
+
+Copyright (c) 2013-2023 Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 xattr 0.2.3 (vendored transitive dependency)
 -------------------------------------------

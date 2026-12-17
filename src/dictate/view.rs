@@ -1,19 +1,17 @@
-//! Rendering for the Dictate panel: aero's translucent ocean-blue molded-plastic
-//! instrument layout with three compact columns — capture, transcript, and a
-//! clearly labelled preview — plus a status footer. Surfaces come from
-//! `crate::skin` (shell, panels, dark LCD wells, buttons, LEDs) so the panel
-//! follows the shared skin; only subtle accent tints are local to this file.
-//! All state transitions live in `dictate.rs`; these functions only read state
-//! and wire clicks.
+//! Rendering for the Dictate panel: a restrained matte-graphite deck with
+//! three panes — capture, transcript, and a clearly labelled preview — plus
+//! a helper footer. Surfaces, buttons, and icons come from the shared
+//! Graphite Desk primitives (`aero::design`, `crate::skin`, `crate::icons`);
+//! the state machine lives in `dictate.rs` and these functions only read
+//! state and wire clicks.
 
 use std::time::Duration;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, App, ClickEvent, Context, Div, Focusable as _, FontWeight, Hsla,
-    InteractiveElement as _, IntoElement, ParentElement as _, SharedString, Stateful,
-    StatefulInteractiveElement as _, Styled as _, Window, div, linear_color_stop, linear_gradient,
-    px, relative, rgb,
+    AnyElement, App, BoxShadow, ClickEvent, Context, Div, ElementId, Focusable as _, FontWeight,
+    Hsla, InteractiveElement as _, IntoElement, ParentElement as _, SharedString, Stateful,
+    StatefulInteractiveElement as _, Styled as _, Window, div, point, px, relative, rgb,
 };
 use gpui_component::{
     ActiveTheme as _, h_flex,
@@ -22,25 +20,26 @@ use gpui_component::{
     v_flex,
 };
 
+use aero::design as d;
 use aero::recording::MAX_SECONDS;
 
 use crate::graph::NodeKind;
+use crate::icons::{UiIcon, icon};
 use crate::skin::{self, Tone};
 
-use super::logic::{self, ALERT_BORDER, ALERT_LED, ALERT_ON_DARK, AMBER_LED, ApplyMode, Failure};
+use super::logic::{self, ApplyMode, Failure};
 use super::{Dictate, ESCAPE_ARM_WINDOW, SpeechState, Stage};
 
-/// Error ink on shared molding/chrome surfaces.
-const ALERT: u32 = 0xA31F27;
-/// Width of the capture / speech rail.
-const LEFT_W: f32 = 238.;
-/// Inner content width of the speech card body: rail width minus the well's
-/// 1px side borders and the scroll viewport's 10px horizontal padding. Giving
-/// the scrolling body an explicit width prevents percentage widths inside the
-/// scroll viewport from collapsing to a one-glyph column.
-const SPEECH_BODY_W: f32 = LEFT_W - 22.;
+/// Left capture pane width (wide) and compact width at the 980px layout.
+const LEFT_W: f32 = 232.;
+const LEFT_W_COMPACT: f32 = 204.;
+/// Right preview pane width (wide) and compact width at the 980px layout.
+const RIGHT_W: f32 = 420.;
+const RIGHT_W_COMPACT: f32 = 320.;
 /// Segments in the live input-level meter.
 const METER_SEGMENTS: usize = 20;
+/// Idle meter segment on the dark pane surface.
+const METER_IDLE: u32 = 0x2A303D;
 
 /// Kept short enough to show in full (no placeholder wrap) inside the
 /// transcript box at the minimum supported 980x660 window.
@@ -62,6 +61,14 @@ fn mono(cx: &App) -> SharedString {
     cx.theme().mono_font_family.clone()
 }
 
+fn pad(compact: bool) -> f32 {
+    if compact { 10. } else { 12. }
+}
+
+fn gutter(compact: bool) -> f32 {
+    if compact { 12. } else { 16. }
+}
+
 /// Hint shown in the capture column when no held audio clip is present.
 fn empty_audio_hint(stage: Stage, has_transcript: bool) -> &'static str {
     match stage {
@@ -81,14 +88,203 @@ fn empty_audio_hint(stage: Stage, has_transcript: bool) -> &'static str {
     }
 }
 
-fn mono_bold(mono: &SharedString, text: impl Into<SharedString>, color: Hsla, size: f32) -> Div {
+fn overline(mono: &SharedString, text: impl Into<SharedString>, color: Hsla) -> Div {
     div()
         .font_family(mono.clone())
-        .text_size(px(size))
-        .line_height(px(size + 3.))
-        .font_weight(FontWeight::BOLD)
+        .text_size(px(11.))
+        .line_height(px(15.))
+        .font_weight(FontWeight::SEMIBOLD)
         .text_color(color)
         .child(text.into())
+}
+
+fn focus_ring(hex: u32, alpha: f32) -> Vec<BoxShadow> {
+    vec![BoxShadow {
+        color: tint(hex, alpha),
+        offset: point(px(0.), px(0.)),
+        blur_radius: px(0.),
+        spread_radius: px(2.),
+    }]
+}
+
+/// Shared Graphite Desk button with explicit disabled tokens (never an
+/// opacity wash, never a live hover handler while disabled).
+fn action_button(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    tone: Tone,
+    enabled: bool,
+) -> Stateful<Div> {
+    if enabled {
+        return skin::button(id, label, tone);
+    }
+    // Disabled controls never borrow skin::button's live hover/active
+    // handlers; they keep their size and readable label with explicit
+    // disabled tokens and the default cursor.
+    div()
+        .id(id)
+        .flex()
+        .flex_row()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .h(px(d::BUTTON_HEIGHT))
+        .px(px(d::SPACE_3))
+        .rounded(px(d::RADIUS_CONTROL))
+        .border_1()
+        .border_color(solid(d::DISABLED_BORDER))
+        .bg(solid(d::DISABLED_FILL))
+        .text_color(solid(d::DISABLED))
+        .font_weight(FontWeight::MEDIUM)
+        .text_size(px(12.))
+        .line_height(px(16.))
+        .whitespace_nowrap()
+        .cursor_default()
+        .child(label.into())
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TagTone {
+    Neutral,
+    Accent,
+    Success,
+    Warning,
+    Danger,
+}
+
+/// Compact 18px status tag: 6px dot + 11px mono word, never colour alone.
+fn state_tag(mono: &SharedString, label: &'static str, tone: TagTone) -> Div {
+    let (color, bg, border) = match tone {
+        TagTone::Neutral => (d::TERTIARY, d::SUNKEN, solid(d::LINE_SUBTLE)),
+        TagTone::Accent => (d::ACCENT_TEXT, d::SUNKEN, solid(d::LINE)),
+        TagTone::Success => (d::SUCCESS, d::SUCCESS_SOFT, tint(d::SUCCESS, 0.50)),
+        TagTone::Warning => (d::WARNING, d::WARNING_SOFT, tint(d::WARNING, 0.55)),
+        TagTone::Danger => (d::DANGER, d::DANGER_SOFT, tint(d::DANGER, 0.55)),
+    };
+    let dot_color = match tone {
+        TagTone::Accent => d::ACCENT,
+        _ => color,
+    };
+    h_flex()
+        .flex_none()
+        .h(px(18.))
+        .px(px(6.))
+        .items_center()
+        .gap(px(5.))
+        .rounded(px(d::RADIUS_TAG))
+        .border_1()
+        .border_color(border)
+        .bg(solid(bg))
+        .child(skin::led(dot_color))
+        .child(
+            div()
+                .font_family(mono.clone())
+                .text_size(px(11.))
+                .line_height(px(14.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(solid(color))
+                .whitespace_nowrap()
+                .child(label),
+        )
+}
+
+/// Left-rule alert/info band: icon + colour + words, never colour alone.
+fn callout(
+    icon_name: UiIcon,
+    color: u32,
+    bg: u32,
+    text_color: u32,
+    text: impl Into<SharedString>,
+) -> Div {
+    div()
+        .relative()
+        .w_full()
+        .min_w(px(0.))
+        .flex()
+        .flex_row()
+        .items_start()
+        .gap(px(8.))
+        .py(px(8.))
+        .pl(px(12.))
+        .pr(px(9.))
+        .rounded(px(d::RADIUS_CONTROL))
+        .bg(solid(bg))
+        .overflow_hidden()
+        .child(
+            div()
+                .absolute()
+                .left(px(0.))
+                .top(px(0.))
+                .bottom(px(0.))
+                .w(px(3.))
+                .bg(solid(color)),
+        )
+        .child(
+            div()
+                .flex_none()
+                .pt(px(1.))
+                .child(icon(icon_name, 14., solid(color))),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w(px(0.))
+                .text_size(px(12.))
+                .line_height(px(17.))
+                .text_color(solid(text_color))
+                .whitespace_normal()
+                .child(text.into()),
+        )
+}
+
+/// Block-flow alert/info band used inside the fixed preview footer. The text
+/// block (not a flex row) determines the height, so narrow panes wrap cleanly
+/// without inflating the footer's measured height.
+fn band(
+    icon_name: UiIcon,
+    color: u32,
+    bg: u32,
+    text_color: u32,
+    text: impl Into<SharedString>,
+    compact: bool,
+) -> Div {
+    let text: SharedString = text.into();
+    div()
+        .relative()
+        .w_full()
+        .min_w(px(0.))
+        .rounded(px(d::RADIUS_CONTROL))
+        .bg(solid(bg))
+        .overflow_hidden()
+        .child(
+            div()
+                .absolute()
+                .left(px(0.))
+                .top(px(0.))
+                .bottom(px(0.))
+                .w(px(3.))
+                .bg(solid(color)),
+        )
+        .child(
+            div()
+                .absolute()
+                .left(px(if compact { 10. } else { 11. }))
+                .top(px(if compact { 8. } else { 9. }))
+                .child(icon(icon_name, 14., solid(color))),
+        )
+        .child(
+            div()
+                .w_full()
+                .min_w(px(0.))
+                .py(px(if compact { 7. } else { 8. }))
+                .pl(px(if compact { 31. } else { 33. }))
+                .pr(px(if compact { 8. } else { 9. }))
+                .text_size(px(12.))
+                .line_height(px(if compact { 16. } else { 17. }))
+                .text_color(solid(text_color))
+                .whitespace_normal()
+                .child(text),
+        )
 }
 
 fn rule() -> Div {
@@ -96,35 +292,14 @@ fn rule() -> Div {
         .h(px(1.))
         .w_full()
         .flex_none()
-        .bg(tint(skin::AQUA, 0.22))
-}
-
-fn well_rule() -> Div {
-    div()
-        .h(px(1.))
-        .w_full()
-        .flex_none()
-        .bg(tint(skin::PAPER, 0.08))
-}
-
-fn kind_accent(kind: NodeKind) -> u32 {
-    match kind {
-        NodeKind::Function => skin::AQUA,
-        NodeKind::System => skin::VIOLET,
-        NodeKind::Note => skin::LIME,
-    }
+        .bg(solid(d::LINE_SUBTLE))
 }
 
 fn meter_color(index: usize) -> u32 {
-    let frac = (index as f32 + 0.5) / METER_SEGMENTS as f32;
-    if frac > 0.86 {
-        0xFF6A5A
-    } else if frac > 0.68 {
-        AMBER_LED
-    } else if frac > 0.45 {
-        skin::LIME
+    if index >= METER_SEGMENTS - 2 {
+        d::WARNING
     } else {
-        skin::AQUA
+        d::ACCENT
     }
 }
 
@@ -144,7 +319,7 @@ fn indeterminate_bar(elapsed: Duration, color: u32) -> Div {
         .w_full()
         .h(px(4.))
         .rounded_full()
-        .bg(tint(skin::PAPER, 0.10))
+        .bg(solid(METER_IDLE))
         .overflow_hidden()
         .child(
             div()
@@ -158,52 +333,81 @@ fn indeterminate_bar(elapsed: Duration, color: u32) -> Div {
         )
 }
 
-fn detail_box(mono: &SharedString, text: &str, tint_color: u32) -> Div {
+fn detail_box(mono: &SharedString, text: &str) -> Div {
     div()
         .w_full()
-        .p(px(7.))
-        .rounded(px(5.))
+        .min_w(px(0.))
+        .p(px(8.))
+        .rounded(px(d::RADIUS_CONTROL))
         .border_1()
-        .border_color(tint(tint_color, 0.36))
-        .bg(tint(skin::DEEP, 0.6))
+        .border_color(solid(d::LINE))
+        .bg(solid(d::SUNKEN))
         .font_family(mono.clone())
-        .text_size(px(9.5))
-        .line_height(px(13.5))
-        .text_color(solid(ALERT_ON_DARK))
+        .text_size(px(11.5))
+        .line_height(px(17.))
+        .text_color(solid(d::DANGER))
+        .whitespace_normal()
         .child(text.to_string())
 }
 
-/// Reusable failure card: alert headline, guidance, raw detail, optional reply
-/// excerpt, and action buttons. Used beside the transcript (audio failures)
-/// and inside the preview column (model failures).
+/// Reusable failure block: warning icon + headline, guidance, raw detail,
+/// optional reply excerpt, and action buttons. Used beside the transcript
+/// (audio failures) and inside the preview pane (model failures).
 fn failure_block(
     detail_id: &'static str,
     failure: &Failure,
     actions: Option<AnyElement>,
     mono: &SharedString,
 ) -> Div {
-    let mut card = skin::well()
+    let mut card = v_flex()
+        .relative()
         .w_full()
+        .min_w(px(0.))
         .flex_shrink_0()
-        .border_color(tint(ALERT_BORDER, 0.8))
-        .flex()
-        .flex_col()
-        .gap(px(5.))
-        .p(px(9.))
+        .gap(px(8.))
+        .py(px(10.))
+        .pl(px(12.))
+        .pr(px(10.))
+        .rounded(px(d::RADIUS_NODE))
+        .border_1()
+        .border_color(solid(d::LINE))
+        .bg(solid(d::DANGER_SOFT))
+        .overflow_hidden()
+        .child(
+            div()
+                .absolute()
+                .left(px(0.))
+                .top(px(0.))
+                .bottom(px(0.))
+                .w(px(3.))
+                .bg(solid(d::DANGER)),
+        )
         .child(
             h_flex()
                 .w_full()
-                .gap(px(6.))
+                .gap(px(7.))
                 .items_center()
-                .child(skin::led(ALERT_LED))
-                .child(mono_bold(mono, failure.title, solid(skin::PAPER), 9.5)),
+                .child(icon(UiIcon::Warning, 14., solid(d::DANGER)))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.))
+                        .font_family(mono.clone())
+                        .text_size(px(11.))
+                        .line_height(px(15.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(solid(d::DANGER))
+                        .whitespace_normal()
+                        .child(failure.title),
+                ),
         )
         .child(
             div()
                 .w_full()
-                .text_size(px(11.5))
-                .line_height(px(15.5))
-                .text_color(solid(skin::MUTED))
+                .text_size(px(12.))
+                .line_height(px(17.))
+                .text_color(solid(d::TEXT))
+                .whitespace_normal()
                 .child(failure.message.clone()),
         );
     if let Some(detail) = &failure.detail {
@@ -211,29 +415,26 @@ fn failure_block(
             div()
                 .id(detail_id)
                 .w_full()
-                .max_h(px(66.))
+                .max_h(px(76.))
                 .overflow_y_scroll()
-                .child(detail_box(mono, detail, ALERT_LED)),
+                .child(detail_box(mono, detail)),
         );
     }
     if let Some(excerpt) = &failure.excerpt {
         card = card.child(
             v_flex()
                 .w_full()
-                .gap(px(2.))
-                .child(mono_bold(
-                    mono,
-                    "REPLY EXCERPT",
-                    tint(skin::MUTED, 0.95),
-                    8.5,
-                ))
+                .min_w(px(0.))
+                .gap(px(3.))
+                .child(overline(mono, "REPLY EXCERPT", solid(d::TERTIARY)))
                 .child(
                     div()
                         .w_full()
                         .font_family(mono.clone())
-                        .text_size(px(9.5))
-                        .line_height(px(13.5))
-                        .text_color(tint(skin::PAPER, 0.86))
+                        .text_size(px(11.5))
+                        .line_height(px(17.))
+                        .text_color(solid(d::SECONDARY))
+                        .whitespace_normal()
                         .child(excerpt.clone()),
                 ),
         );
@@ -247,18 +448,47 @@ fn failure_block(
 fn keycap(mono: &SharedString, text: &str) -> Div {
     div()
         .flex_none()
-        .px(px(5.))
-        .py(px(1.))
-        .rounded(px(3.))
+        .h(px(20.))
+        .px(px(6.))
+        .flex()
+        .items_center()
+        .rounded(px(d::RADIUS_TAG))
         .border_1()
-        .border_color(tint(skin::AQUA, 0.35))
-        .bg(tint(skin::AQUA, 0.10))
-        .child(mono_bold(
-            mono,
-            text.to_string(),
-            tint(skin::INK, 0.72),
-            8.5,
-        ))
+        .border_color(solid(d::LINE))
+        .bg(solid(d::RAISED))
+        .child(
+            div()
+                .font_family(mono.clone())
+                .text_size(px(11.))
+                .line_height(px(15.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(solid(d::SECONDARY))
+                .child(text.to_string()),
+        )
+}
+
+fn pane() -> Div {
+    skin::panel()
+        .flex()
+        .flex_col()
+        .min_h(px(0.))
+        .min_w(px(0.))
+        .overflow_hidden()
+}
+
+fn pane_header(mono: &SharedString, title: &'static str, right: AnyElement) -> Div {
+    h_flex()
+        .w_full()
+        .flex_shrink_0()
+        .h(px(36.))
+        .px(px(12.))
+        .justify_between()
+        .items_center()
+        .gap(px(8.))
+        .border_b_1()
+        .border_color(solid(d::LINE_SUBTLE))
+        .child(overline(mono, title, solid(d::TEXT)))
+        .child(right)
 }
 
 // ---------------------------------------------------------------------------
@@ -266,118 +496,91 @@ fn keycap(mono: &SharedString, text: &str) -> Div {
 // ---------------------------------------------------------------------------
 
 impl Dictate {
-    fn render_header(&self, cx: &mut Context<Self>) -> Div {
+    fn render_header(&self, cx: &mut Context<Self>, compact: bool) -> Div {
         let mono = mono(cx);
-        let orb = div()
-            .relative()
-            .flex_shrink_0()
-            .size(px(30.))
-            .rounded_full()
-            .border_1()
-            .border_color(tint(skin::AQUA, 0.85))
-            .bg(linear_gradient(
-                155.,
-                linear_color_stop(solid(0x8CEBFF), 0.0),
-                linear_color_stop(solid(0x0A4BA6), 1.0),
-            ))
-            .child(
-                div()
-                    .absolute()
-                    .top(px(3.))
-                    .left(px(5.))
-                    .w(px(11.))
-                    .h(px(7.))
-                    .rounded_full()
-                    .bg(tint(skin::PAPER, 0.62)),
-            );
-
+        let gutter = gutter(compact);
         let model = logic::model_label(&self.model);
-        let model_pill = h_flex()
-            .flex_shrink_0()
-            .h(px(32.))
-            .px(px(10.))
-            .gap(px(8.))
-            .rounded(px(6.))
-            .border_1()
-            .border_color(tint(skin::EDGE, 0.9))
-            .bg(solid(skin::DEEP))
-            .child(skin::led(if self.model.id.trim().is_empty() {
-                skin::STEEL
-            } else {
-                skin::LIME
-            }))
-            .child(
-                v_flex()
-                    .min_w_0()
-                    .max_w(px(226.))
-                    .gap(px(0.))
-                    .child(mono_bold(&mono, "TARGET MODEL", solid(skin::MUTED), 8.5))
-                    .child(
-                        div()
-                            .text_size(px(11.5))
-                            .line_height(px(14.))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(solid(skin::PAPER))
-                            .truncate()
-                            .child(model),
-                    ),
-            );
-
-        let close = skin::button("dictate-close", "Close", Tone::Silver)
-            .debug_selector(|| "dictate-close".into())
-            .px(px(14.));
-        let close = if self.applied {
-            close.opacity(0.45).cursor_default()
+        let model_dot = if self.model.id.trim().is_empty() {
+            d::TERTIARY
         } else {
-            close.on_click(cx.listener(|this, _: &ClickEvent, _window, cx| {
-                this.close_and_emit(cx);
-            }))
+            d::SUCCESS
         };
 
+        let close = action_button("dictate-close", "Close", Tone::Secondary, !self.applied)
+            .debug_selector(|| "dictate-close".into())
+            .h(px(30.))
+            .px(px(12.))
+            .when(!self.applied, |button| {
+                button.on_click(cx.listener(|this, _: &ClickEvent, _window, cx| {
+                    this.close_and_emit(cx);
+                }))
+            });
+
         h_flex()
+            .w_full()
             .flex_shrink_0()
+            .h(px(48.))
+            .px(px(gutter))
             .justify_between()
             .items_center()
             .gap(px(12.))
+            .border_b_1()
+            .border_color(solid(d::LINE_SUBTLE))
             .child(
-                h_flex().flex_1().min_w_0().gap(px(10.)).child(orb).child(
-                    v_flex()
-                        .min_w_0()
-                        .gap(px(0.))
-                        .child(mono_bold(
-                            &mono,
-                            "AERO // DICTATE DECK",
-                            tint(skin::INK, 0.68),
-                            9.5,
-                        ))
-                        .child(
-                            div()
-                                .text_size(px(20.))
-                                .line_height(px(24.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(solid(skin::INK))
-                                .truncate()
-                                .child("Dictate a workflow"),
-                        ),
-                ),
+                v_flex()
+                    .flex_1()
+                    .min_w(px(0.))
+                    .gap(px(0.))
+                    .child(overline(&mono, "AERO // DICTATION", solid(d::TERTIARY)))
+                    .child(
+                        div()
+                            .text_size(px(18.))
+                            .line_height(px(22.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(solid(d::TEXT))
+                            .truncate()
+                            .child("Dictate a workflow"),
+                    ),
             )
             .child(
                 h_flex()
                     .flex_shrink_0()
+                    .items_center()
                     .gap(px(8.))
-                    .child(model_pill)
+                    .child(
+                        h_flex()
+                            .h(px(30.))
+                            .min_w(px(0.))
+                            .max_w(px(if compact { 200. } else { 340. }))
+                            .px(px(10.))
+                            .gap(px(7.))
+                            .items_center()
+                            .rounded(px(d::RADIUS_CONTROL))
+                            .border_1()
+                            .border_color(solid(d::LINE))
+                            .bg(solid(d::PANEL))
+                            .child(skin::led(model_dot))
+                            .child(overline(&mono, "TARGET MODEL", solid(d::TERTIARY)))
+                            .child(
+                                div()
+                                    .min_w(px(0.))
+                                    .text_size(px(12.))
+                                    .line_height(px(16.))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(solid(d::TEXT))
+                                    .truncate()
+                                    .child(model),
+                            ),
+                    )
                     .child(close),
             )
     }
 
-    fn footer_status(&self, cx: &App) -> (u32, Hsla, String) {
-        let strong = tint(skin::INK, 0.84);
-        let mid = tint(skin::INK, 0.76);
-        let alert = solid(ALERT);
+    fn footer_status(&self, cx: &App) -> (u32, u32, String) {
         if self.applied {
             return (
-                skin::LIME,
-                strong,
+                d::SUCCESS,
+                d::TEXT,
                 "Applied to the graph — closing…".to_string(),
             );
         }
@@ -385,8 +588,8 @@ impl Dictate {
             && armed.elapsed() <= ESCAPE_ARM_WINDOW
         {
             return (
-                AMBER_LED,
-                alert,
+                d::WARNING,
+                d::DANGER,
                 "Press Esc again to discard this dictation and close — nothing will be applied."
                     .to_string(),
             );
@@ -394,45 +597,45 @@ impl Dictate {
         let model = logic::short_label(&logic::model_label(&self.model), 32);
         match self.stage {
             Stage::StartingMic => (
-                skin::AQUA,
-                mid,
+                d::ACCENT,
+                d::SECONDARY,
                 "Opening the microphone… audio is captured only after you pressed Start."
                     .to_string(),
             ),
             Stage::Recording => (
-                ALERT_LED,
-                strong,
+                d::DANGER,
+                d::TEXT,
                 format!(
                     "Recording live — speak now. Stops automatically at {}. Audio stays on this device.",
                     logic::fmt_clock(MAX_SECONDS as f64)
                 ),
             ),
             Stage::StoppingMic => (
-                skin::AQUA,
-                mid,
+                d::ACCENT,
+                d::SECONDARY,
                 "Finishing the recording and preparing the WAV…".to_string(),
             ),
             Stage::Importing => (
-                skin::AQUA,
-                mid,
+                d::ACCENT,
+                d::SECONDARY,
                 "Choose a compatible WAV: 16 kHz, mono, 16-bit PCM.".to_string(),
             ),
             Stage::ValidatingWav => (
-                skin::AQUA,
-                mid,
+                d::ACCENT,
+                d::SECONDARY,
                 "Checking that the WAV is 16 kHz, mono, 16-bit PCM…".to_string(),
             ),
             Stage::Transcribing => (
-                skin::AQUA,
-                mid,
+                d::ACCENT,
+                d::SECONDARY,
                 format!(
                     "Transcribing locally on this device… {}. Audio never leaves this machine.",
                     logic::fmt_elapsed(self.stage_started.elapsed())
                 ),
             ),
             Stage::Generating => (
-                skin::AQUA,
-                mid,
+                d::ACCENT,
+                d::SECONDARY,
                 format!(
                     "Generating a preview with {}… {}. Editing the transcript cancels this run so stale results can't be applied.",
                     logic::model_label(&self.model),
@@ -452,8 +655,8 @@ impl Dictate {
                     );
                     match self.apply_mode {
                         ApplyMode::Append => (
-                            skin::LIME,
-                            strong,
+                            d::SUCCESS,
+                            d::TEXT,
                             format!(
                                 "Preview ready — Append keeps your current graph and adds {} and {} ({} total). Nothing changes until you press Apply.",
                                 logic::node_count_label(stats.total),
@@ -464,14 +667,14 @@ impl Dictate {
                         ApplyMode::Replace => {
                             if logic::graph_has_content(&self.existing) {
                                 (
-                                    AMBER_LED,
-                                    alert,
+                                    d::WARNING,
+                                    d::WARNING,
                                     "Preview ready — Replace discards the current graph. Nothing changes until you confirm.".to_string(),
                                 )
                             } else {
                                 (
-                                    skin::LIME,
-                                    strong,
+                                    d::SUCCESS,
+                                    d::TEXT,
                                     "Preview ready — the current graph is empty, so Apply simply adds the preview.".to_string(),
                                 )
                             }
@@ -479,20 +682,20 @@ impl Dictate {
                     }
                 } else {
                     (
-                        AMBER_LED,
-                        alert,
+                        d::WARNING,
+                        d::WARNING,
                         "Transcript changed after this preview was generated — Apply is disabled. Regenerate to refresh it.".to_string(),
                     )
                 }
             }
             Stage::Editing => {
                 if let Some(notice) = &self.notice {
-                    (skin::AQUA, strong, notice.clone())
+                    (d::ACCENT, d::TEXT, notice.clone())
                 } else if self.audio_failure.is_some() {
                     if matches!(self.speech, SpeechState::NotReady(_)) {
                         (
-                            AMBER_LED,
-                            alert,
+                            d::WARNING,
+                            d::WARNING,
                             format!(
                                 "Local speech needs a one-time {} model download — or type the transcript below. Audio stays on this device.",
                                 logic::MODEL_DOWNLOAD_SIZE
@@ -500,23 +703,23 @@ impl Dictate {
                         )
                     } else {
                         (
-                            AMBER_LED,
-                            alert,
+                            d::WARNING,
+                            d::WARNING,
                             "Couldn't finish that audio step — see the message beside the transcript, or type below.".to_string(),
                         )
                     }
                 } else if self.transcript(cx).trim().is_empty() {
                     (
-                        skin::STEEL,
-                        mid,
+                        d::TERTIARY,
+                        d::SECONDARY,
                         format!(
                             "Record, import a WAV, or type the workflow below — then generate a preview with {model}."
                         ),
                     )
                 } else {
                     (
-                        skin::AQUA,
-                        mid,
+                        d::ACCENT,
+                        d::SECONDARY,
                         format!(
                             "Transcript ready to review — press Generate graph to preview a proposal from {model}. Only the transcript is sent, and only after you press Generate."
                         ),
@@ -526,40 +729,44 @@ impl Dictate {
         }
     }
 
-    fn render_footer(&self, cx: &mut Context<Self>) -> Div {
+    fn render_footer(&self, cx: &mut Context<Self>, compact: bool) -> Div {
         let mono = mono(cx);
-        let (led, color, note) = self.footer_status(cx);
-        let cancel = skin::button("dictate-cancel", "Cancel", Tone::Silver)
+        let gutter = gutter(compact);
+        let (dot, note_color, note) = self.footer_status(cx);
+        let cancel = action_button("dictate-cancel", "Cancel", Tone::Secondary, !self.applied)
             .debug_selector(|| "dictate-cancel".into())
-            .px(px(18.));
-        let cancel = if self.applied {
-            cancel.opacity(0.45).cursor_default()
-        } else {
-            cancel.on_click(cx.listener(|this, _: &ClickEvent, _window, cx| {
-                this.close_and_emit(cx);
-            }))
-        };
+            .px(px(14.))
+            .when(!self.applied, |button| {
+                button.on_click(cx.listener(|this, _: &ClickEvent, _window, cx| {
+                    this.close_and_emit(cx);
+                }))
+            });
+
         h_flex()
+            .w_full()
             .flex_shrink_0()
+            .min_h(px(44.))
+            .px(px(gutter))
+            .py(px(8.))
             .justify_between()
             .items_center()
-            .gap(px(10.))
+            .gap(px(12.))
+            .border_t_1()
+            .border_color(solid(d::LINE_SUBTLE))
             .child(
                 h_flex()
                     .flex_1()
-                    .min_w_0()
-                    .items_center()
-                    .gap(px(7.))
-                    .child(skin::led(led))
+                    .min_w(px(0.))
+                    .items_start()
+                    .gap(px(8.))
+                    .child(div().pt(px(5.)).child(skin::led(dot)))
                     .child(
                         div()
                             .flex_1()
-                            .min_w_0()
-                            .font_family(mono.clone())
-                            .text_size(px(9.5))
-                            .line_height(px(13.))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(color)
+                            .min_w(px(0.))
+                            .text_size(px(11.5))
+                            .line_height(px(17.))
+                            .text_color(solid(note_color))
                             .whitespace_normal()
                             .child(note),
                     ),
@@ -575,10 +782,10 @@ impl Dictate {
     }
 
     // -----------------------------------------------------------------------
-    // Left rail: capture + local speech
+    // Left pane: capture + local speech
     // -----------------------------------------------------------------------
 
-    fn render_capture(&self, cx: &mut Context<Self>) -> Div {
+    fn render_capture(&self, cx: &mut Context<Self>, compact: bool) -> Div {
         let mono = mono(cx);
         let recording = self.stage == Stage::Recording;
         let has_transcript = !self.transcript(cx).trim().is_empty();
@@ -605,13 +812,13 @@ impl Dictate {
             } else if peak_only {
                 tint(color, 0.5)
             } else {
-                tint(skin::PAPER, 0.09)
+                solid(METER_IDLE)
             };
             div()
                 .flex_1()
                 .min_w(px(0.))
-                .h(px(10.))
-                .rounded(px(1.5))
+                .h(px(4.))
+                .rounded(px(2.))
                 .bg(bg)
         });
 
@@ -623,9 +830,9 @@ impl Dictate {
         };
         let progress = (elapsed.as_secs_f64() / limit_secs.max(1.0)).clamp(0.0, 1.0) as f32;
         let progress_color = if progress > 0.85 {
-            ALERT_LED
+            d::DANGER
         } else {
-            skin::AQUA
+            d::ACCENT
         };
         let percent = if recording {
             format!("{}%", (level * 100.).round() as u32)
@@ -633,43 +840,32 @@ impl Dictate {
             "—".to_string()
         };
 
-        let meter = skin::well()
+        let meter = v_flex()
             .w_full()
             .flex_shrink_0()
-            .p(px(9.))
-            .flex()
-            .flex_col()
-            .gap(px(5.))
+            .gap(px(if compact { 5. } else { 8. }))
             .child(
                 h_flex()
                     .w_full()
                     .justify_between()
                     .items_center()
                     .gap(px(6.))
+                    .child(overline(&mono, "INPUT LEVEL", solid(d::SECONDARY)))
                     .child(
-                        h_flex()
-                            .items_center()
-                            .gap(px(6.))
-                            .child(skin::led(if recording { ALERT_LED } else { skin::STEEL }))
-                            .child(mono_bold(&mono, "INPUT LEVEL", solid(skin::PAPER), 9.)),
-                    )
-                    .child(mono_bold(
-                        &mono,
-                        percent,
-                        if recording {
-                            solid(skin::LIME)
-                        } else {
-                            tint(skin::MUTED, 0.95)
-                        },
-                        10.5,
-                    )),
+                        div()
+                            .font_family(mono.clone())
+                            .text_size(px(11.))
+                            .line_height(px(15.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(solid(if recording { d::TEXT } else { d::TERTIARY }))
+                            .child(percent),
+                    ),
             )
             .child(
                 h_flex()
                     .w_full()
-                    .items_end()
-                    .gap(px(2.5))
-                    .h(px(12.))
+                    .items_center()
+                    .gap(px(2.))
                     .children(segments),
             )
             .child(
@@ -678,22 +874,27 @@ impl Dictate {
                     .justify_between()
                     .items_center()
                     .gap(px(6.))
-                    .child(mono_bold(
-                        &mono,
-                        format!(
-                            "{} / {}",
-                            logic::fmt_elapsed(elapsed),
-                            logic::fmt_clock(limit_secs)
-                        ),
-                        solid(skin::PAPER),
-                        11.5,
-                    ))
-                    .child(mono_bold(
-                        &mono,
-                        "16 kHz · MONO",
-                        tint(skin::MUTED, 0.92),
-                        8.5,
-                    )),
+                    .child(
+                        div()
+                            .font_family(mono.clone())
+                            .text_size(px(11.))
+                            .line_height(px(15.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(solid(d::TEXT))
+                            .child(format!(
+                                "{} / {}",
+                                logic::fmt_elapsed(elapsed),
+                                logic::fmt_clock(limit_secs)
+                            )),
+                    )
+                    .child(
+                        div()
+                            .font_family(mono.clone())
+                            .text_size(px(11.))
+                            .line_height(px(15.))
+                            .text_color(solid(d::TERTIARY))
+                            .child("16 kHz · MONO"),
+                    ),
             )
             .child(
                 div()
@@ -701,7 +902,7 @@ impl Dictate {
                     .w_full()
                     .h(px(3.))
                     .rounded_full()
-                    .bg(tint(skin::PAPER, 0.09))
+                    .bg(solid(METER_IDLE))
                     .overflow_hidden()
                     .child(
                         div()
@@ -714,26 +915,46 @@ impl Dictate {
 
         let (primary_label, primary_tone, primary_enabled) = match self.stage {
             Stage::Editing | Stage::Reviewing => {
-                ("Start mic".to_string(), Tone::Aqua, self.can_capture())
+                ("Start mic".to_string(), Tone::Primary, self.can_capture())
             }
-            Stage::StartingMic => ("Starting…".to_string(), Tone::Aqua, false),
-            Stage::Recording => ("Stop & transcribe".to_string(), Tone::Danger, true),
-            Stage::StoppingMic => ("Finishing…".to_string(), Tone::Aqua, false),
+            Stage::StartingMic => ("Starting…".to_string(), Tone::Primary, false),
+            Stage::Recording => ("Stop & transcribe".to_string(), Tone::Destructive, true),
+            Stage::StoppingMic => ("Finishing…".to_string(), Tone::Primary, false),
             Stage::Importing | Stage::ValidatingWav | Stage::Transcribing | Stage::Generating => {
-                ("Start mic".to_string(), Tone::Aqua, false)
+                ("Start mic".to_string(), Tone::Primary, false)
             }
         };
-        let primary = skin::button("dictate-capture-primary", primary_label, primary_tone)
-            .debug_selector(|| "dictate-capture-primary".into())
-            .flex_1()
-            .px(px(8.));
-        let primary = if primary_enabled && !self.applied {
-            primary.on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                this.on_primary_capture(window, cx);
-            }))
+        let primary_enabled = primary_enabled && !self.applied;
+        let primary = if recording {
+            action_button("dictate-capture-primary", "", primary_tone, primary_enabled).child(
+                h_flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(
+                        div()
+                            .flex_none()
+                            .size(px(6.))
+                            .rounded_full()
+                            .bg(solid(d::ON_DANGER)),
+                    )
+                    .child("Stop & transcribe"),
+            )
         } else {
-            primary.opacity(0.45).cursor_default()
+            action_button(
+                "dictate-capture-primary",
+                primary_label,
+                primary_tone,
+                primary_enabled,
+            )
         };
+        let primary = primary
+            .debug_selector(|| "dictate-capture-primary".into())
+            .px(px(10.))
+            .when(primary_enabled, |button| {
+                button.on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                    this.on_primary_capture(window, cx);
+                }))
+            });
 
         let (secondary_label, secondary_enabled) = match self.stage {
             Stage::Editing | Stage::Reviewing => ("Import WAV…", self.can_capture()),
@@ -743,209 +964,196 @@ impl Dictate {
             Stage::ValidatingWav => ("Checking…", false),
             Stage::Transcribing | Stage::Generating => ("Import WAV…", false),
         };
-        let secondary = skin::button("dictate-capture-secondary", secondary_label, Tone::Silver)
-            .debug_selector(|| "dictate-capture-secondary".into())
-            .flex_none()
-            .px(px(8.));
-        let secondary = if secondary_enabled && !self.applied {
-            secondary.on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+        let secondary_enabled = secondary_enabled && !self.applied;
+        let secondary = action_button(
+            "dictate-capture-secondary",
+            secondary_label,
+            Tone::Secondary,
+            secondary_enabled,
+        )
+        .debug_selector(|| "dictate-capture-secondary".into())
+        .px(px(10.))
+        .when(secondary_enabled, |button| {
+            button.on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                 this.on_secondary_capture(window, cx);
             }))
+        });
+
+        // At the 204px compact pane width, and while the longer recording
+        // labels are shown, stack the two buttons so neither label is clipped.
+        let buttons: AnyElement = if compact || recording {
+            v_flex()
+                .w_full()
+                .gap(px(6.))
+                .child(primary.w_full())
+                .child(secondary.w_full())
+                .into_any_element()
         } else {
-            secondary.opacity(0.45).cursor_default()
+            h_flex()
+                .w_full()
+                .items_center()
+                .gap(px(8.))
+                .child(primary.flex_1())
+                .child(secondary)
+                .into_any_element()
         };
 
         let audio_strip = match &self.audio {
             Some(audio) => {
-                let led = if self.stage == Stage::Transcribing {
-                    skin::AQUA
+                let dot = if self.stage == Stage::Transcribing {
+                    d::ACCENT
                 } else {
-                    skin::LIME
+                    d::SUCCESS
                 };
-                div()
+                h_flex()
                     .w_full()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(7.))
-                    .px(px(8.))
-                    .py(px(5.))
-                    .rounded(px(5.))
-                    .border_1()
-                    .border_color(tint(skin::AQUA, 0.30))
-                    .bg(tint(skin::AQUA, 0.09))
-                    .child(skin::led(led))
+                    .min_w(px(0.))
+                    .items_start()
+                    .gap(px(8.))
+                    .child(div().pt(px(5.)).child(skin::led(dot)))
                     .child(
                         v_flex()
                             .flex_1()
-                            .min_w_0()
-                            .gap(px(0.))
+                            .min_w(px(0.))
+                            .gap(px(1.))
                             .child(
                                 div()
-                                    .text_size(px(11.5))
-                                    .line_height(px(14.))
+                                    .w_full()
+                                    .text_size(px(12.))
+                                    .line_height(px(16.))
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(solid(skin::INK))
+                                    .text_color(solid(d::TEXT))
                                     .truncate()
                                     .child(audio.title()),
                             )
                             .child(
                                 div()
+                                    .w_full()
                                     .font_family(mono.clone())
-                                    .text_size(px(8.5))
-                                    .line_height(px(11.))
-                                    .text_color(tint(skin::INK, 0.66))
+                                    .text_size(px(11.))
+                                    .line_height(px(15.))
+                                    .text_color(solid(d::TERTIARY))
                                     .truncate()
                                     .child(audio.detail()),
                             ),
                     )
             }
-            None => div()
+            None => h_flex()
                 .w_full()
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap(px(7.))
-                .px(px(8.))
-                .py(px(6.))
-                .rounded(px(5.))
-                .border_1()
-                .border_color(tint(skin::AQUA, 0.20))
-                .bg(tint(skin::PAPER, 0.05))
-                .child(skin::led(skin::STEEL))
+                .min_w(px(0.))
+                .items_start()
+                .gap(px(8.))
+                .child(div().pt(px(5.)).child(skin::led(d::TERTIARY)))
                 .child(
                     div()
                         .flex_1()
-                        .min_w_0()
-                        .text_size(px(10.5))
-                        .line_height(px(13.5))
-                        .text_color(tint(skin::INK, 0.68))
+                        .min_w(px(0.))
+                        .text_size(px(11.5))
+                        .line_height(px(17.))
+                        .text_color(solid(d::SECONDARY))
+                        .whitespace_normal()
                         .child(empty_audio_hint(self.stage, has_transcript)),
                 ),
         };
 
-        let header_led = if recording {
-            ALERT_LED
-        } else if matches!(
-            self.stage,
-            Stage::StartingMic | Stage::StoppingMic | Stage::ValidatingWav
-        ) {
-            skin::AQUA
-        } else if self.audio.is_some() {
-            skin::LIME
-        } else {
-            skin::STEEL
-        };
-
-        skin::panel()
+        v_flex()
+            .w_full()
             .flex_shrink_0()
-            .flex()
-            .flex_col()
-            .gap(px(6.))
-            .p(px(9.))
-            .child(
-                h_flex()
-                    .w_full()
-                    .justify_between()
-                    .items_center()
-                    .gap(px(6.))
-                    .child(
-                        h_flex()
-                            .items_center()
-                            .gap(px(6.))
-                            .child(skin::led(header_led))
-                            .child(skin::label("01 · Capture")),
-                    )
-                    .child(mono_bold(&mono, "MIC OR WAV", tint(skin::INK, 0.58), 8.5)),
-            )
-            .child(
-                h_flex()
-                    .w_full()
-                    .items_center()
-                    .gap(px(6.))
-                    .child(primary)
-                    .child(secondary),
-            )
+            .gap(px(if compact { 6. } else { 10. }))
+            .child(buttons)
             .child(meter)
             .child(audio_strip)
     }
 
-    fn render_speech(&self, cx: &mut Context<Self>) -> Div {
+    fn speech_header_dot(&self) -> u32 {
+        match &self.speech {
+            SpeechState::Checking => d::ACCENT,
+            SpeechState::Ready(_) => d::SUCCESS,
+            SpeechState::NotReady(_) => {
+                if self.speech_error.is_some() {
+                    d::DANGER
+                } else {
+                    d::WARNING
+                }
+            }
+        }
+    }
+
+    fn render_speech(&self, cx: &mut Context<Self>, compact: bool) -> Div {
         let mono = mono(cx);
         let model = logic::short_label(&logic::model_label(&self.model), 28);
-        let (led, body) = match &self.speech {
+        let body: AnyElement = match &self.speech {
             SpeechState::Checking => {
                 let elapsed = self.status_started.map(|at| at.elapsed()).unwrap_or_default();
-                (
-                    skin::AQUA,
-                    v_flex()
-                        .flex_none()
-                        .w(px(SPEECH_BODY_W))
-                        .min_w_0()
-                        .gap(px(6.))
-                        .child(
-                            div()
-                                .w_full()
-                                .min_w_0()
-                                .text_size(px(12.5))
-                                .line_height(px(16.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(solid(skin::PAPER))
-                                .child("Checking local speech…"),
-                        )
-                        .child(indeterminate_bar(elapsed, skin::AQUA))
-                        .child(
-                            div()
-                                .text_size(px(10.5))
-                                .line_height(px(14.5))
-                                .text_color(solid(skin::MUTED))
-                                .child(format!(
-                                    "Looking for the on-device transcription engine ({})… Audio never leaves this machine.",
-                                    logic::MODEL_DISPLAY_NAME
-                                )),
-                        ),
-                )
-            }
-            SpeechState::Ready(backend) => (
-                skin::LIME,
                 v_flex()
-                    .flex_none()
-                    .w(px(SPEECH_BODY_W))
-                    .min_w_0()
-                    .gap(px(5.))
+                    .w_full()
+                    .min_w(px(0.))
+                    .flex_shrink_0()
+                    .gap(px(8.))
                     .child(
                         div()
                             .w_full()
-                            .min_w_0()
+                            .min_w(px(0.))
                             .text_size(px(12.5))
-                            .line_height(px(16.))
+                            .line_height(px(17.))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(solid(skin::PAPER))
-                            .whitespace_normal()
-                            .child(backend.clone()),
+                            .text_color(solid(d::TEXT))
+                            .child("Checking local speech…"),
                     )
+                    .child(indeterminate_bar(elapsed, d::ACCENT))
                     .child(
                         div()
                             .w_full()
-                            .min_w_0()
-                            .text_size(px(10.5))
-                            .line_height(px(14.5))
-                            .text_color(solid(skin::MUTED))
+                            .min_w(px(0.))
+                            .text_size(px(11.5))
+                            .line_height(px(17.))
+                            .text_color(solid(d::SECONDARY))
                             .whitespace_normal()
                             .child(format!(
-                                "Local transcription on this device. Recordings stay local; only the reviewed transcript goes to {model} after you press Generate."
+                                "Looking for the on-device transcription engine ({})… Audio never leaves this machine.",
+                                logic::MODEL_DISPLAY_NAME
                             )),
                     )
-                    .child(
-                        h_flex()
-                            .w_full()
-                            .min_w_0()
-                            .items_center()
-                            .gap(px(6.))
-                            .child(skin::led(skin::LIME))
-                            .child(mono_bold(&mono, "ON-DEVICE · READY", solid(skin::LIME), 9.)),
-                    ),
-            ),
+                    .into_any_element()
+            }
+            SpeechState::Ready(backend) => v_flex()
+                .w_full()
+                .min_w(px(0.))
+                .flex_shrink_0()
+                .gap(px(6.))
+                .child(
+                    div()
+                        .w_full()
+                        .min_w(px(0.))
+                        .text_size(px(12.5))
+                        .line_height(px(17.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(solid(d::TEXT))
+                        .whitespace_normal()
+                        .child(backend.clone()),
+                )
+                .child(
+                    div()
+                        .w_full()
+                        .min_w(px(0.))
+                        .text_size(px(11.5))
+                        .line_height(px(17.))
+                        .text_color(solid(d::SECONDARY))
+                        .whitespace_normal()
+                        .child(format!(
+                            "Local transcription on this device. Recordings stay local; only the reviewed transcript goes to {model} after you press Generate."
+                        )),
+                )
+                .child(
+                    h_flex()
+                        .w_full()
+                        .min_w(px(0.))
+                        .items_center()
+                        .gap(px(6.))
+                        .child(skin::led(d::SUCCESS))
+                        .child(overline(&mono, "ON-DEVICE · READY", solid(d::SUCCESS))),
+                )
+                .into_any_element(),
             SpeechState::NotReady(detail) => {
                 let issue = logic::speech_issue(detail);
                 let routine = self.speech_error.is_none();
@@ -968,28 +1176,28 @@ impl Dictate {
                     ),
                 };
                 let mut body = v_flex()
-                    .flex_none()
-                    .w(px(SPEECH_BODY_W))
-                    .min_w_0()
-                    .gap(px(5.))
+                    .w_full()
+                    .min_w(px(0.))
+                    .flex_shrink_0()
+                    .gap(px(if compact { 4. } else { 8. }))
                     .child(
                         div()
                             .w_full()
-                            .min_w_0()
+                            .min_w(px(0.))
                             .text_size(px(12.5))
-                            .line_height(px(16.))
+                            .line_height(px(17.))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(solid(skin::PAPER))
+                            .text_color(solid(d::TEXT))
                             .whitespace_normal()
                             .child(heading),
                     )
                     .child(
                         div()
                             .w_full()
-                            .min_w_0()
-                            .text_size(px(10.5))
-                            .line_height(px(14.5))
-                            .text_color(solid(skin::MUTED))
+                            .min_w(px(0.))
+                            .text_size(px(11.5))
+                            .line_height(px(if compact { 16. } else { 17. }))
+                            .text_color(solid(d::SECONDARY))
                             .whitespace_normal()
                             .child(description),
                     );
@@ -1016,7 +1224,7 @@ impl Dictate {
                         .map(|at| at.elapsed())
                         .unwrap_or_default();
                     let cancelling = self.provision_cancelling;
-                    let accent = if cancelling { AMBER_LED } else { skin::AQUA };
+                    let accent = if cancelling { d::WARNING } else { d::ACCENT };
                     let label = if cancelling {
                         "CANCELLING DOWNLOAD"
                     } else {
@@ -1030,60 +1238,71 @@ impl Dictate {
                                 .justify_between()
                                 .items_center()
                                 .gap(px(6.))
-                                .child(mono_bold(
-                                    &mono,
-                                    format!("{label} · {}", logic::fmt_elapsed(elapsed)),
-                                    solid(if cancelling { AMBER_LED } else { skin::LIME }),
-                                    9.5,
-                                ))
-                                .child(mono_bold(
-                                    &mono,
-                                    logic::MODEL_DOWNLOAD_SIZE,
-                                    tint(skin::MUTED, 0.92),
-                                    8.5,
-                                )),
+                                .child(
+                                    div()
+                                        .font_family(mono.clone())
+                                        .text_size(px(11.))
+                                        .line_height(px(15.))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(solid(if cancelling {
+                                            d::WARNING
+                                        } else {
+                                            d::SUCCESS
+                                        }))
+                                        .child(format!("{label} · {}", logic::fmt_elapsed(elapsed))),
+                                )
+                                .child(
+                                    div()
+                                        .font_family(mono.clone())
+                                        .text_size(px(11.))
+                                        .line_height(px(15.))
+                                        .text_color(solid(d::TERTIARY))
+                                        .child(logic::MODEL_DOWNLOAD_SIZE),
+                                ),
                         );
                     // The job stays owned until its worker exits; the button
                     // is inert while cancelling so no second install can start.
-                    let cancel_button = skin::button(
+                    let cancel_button = action_button(
                         "dictate-provision-cancel",
                         if cancelling {
                             "Cancelling…"
                         } else {
                             "Cancel download"
                         },
-                        Tone::Silver,
+                        Tone::Secondary,
+                        !cancelling,
                     )
                     .debug_selector(|| "dictate-provision-cancel".into())
-                    .px(px(10.));
-                    body = body.child(if cancelling {
-                        cancel_button.opacity(0.6).cursor_default()
-                    } else {
-                        cancel_button.on_click(cx.listener(
+                    .px(px(10.))
+                    .when(!cancelling, |button| {
+                        button.on_click(cx.listener(
                             |this, _: &ClickEvent, _window, cx| {
                                 this.cancel_provision(cx);
                             },
                         ))
                     });
+                    body = body.child(cancel_button);
                 } else if self.status_job.is_some() {
                     body = body
-                        .child(indeterminate_bar(Duration::ZERO, skin::AQUA))
-                        .child(mono_bold(
+                        .child(indeterminate_bar(Duration::ZERO, d::ACCENT))
+                        .child(overline(
                             &mono,
                             "RECHECKING LOCAL SPEECH…",
-                            solid(skin::AQUA),
-                            9.,
+                            solid(d::ACCENT),
                         ));
                 } else {
                     if can_download {
                         body = body.child(
-                            skin::button(
+                            action_button(
                                 "dictate-provision",
                                 format!("Download model · {}", logic::MODEL_DOWNLOAD_SIZE),
-                                Tone::Aqua,
+                                Tone::Primary,
+                                true,
                             )
                             .debug_selector(|| "dictate-provision".into())
-                            .px(px(10.))
+                            .w_full()
+                            .h(px(if compact { 28. } else { d::BUTTON_HEIGHT }))
+                            .px(px(8.))
                             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                                 this.provision_speech(window, cx);
                             })),
@@ -1091,108 +1310,148 @@ impl Dictate {
                     }
                     body = body.child(
                         h_flex().w_full().justify_end().child(
-                            skin::button("dictate-speech-recheck", "Recheck", Tone::Silver)
-                                .debug_selector(|| "dictate-speech-recheck".into())
-                                .px(px(9.))
-                                .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                                    this.recheck_speech(window, cx);
-                                })),
+                            action_button(
+                                "dictate-speech-recheck",
+                                "Recheck",
+                                Tone::Secondary,
+                                true,
+                            )
+                            .debug_selector(|| "dictate-speech-recheck".into())
+                            .h(px(if compact { 28. } else { d::BUTTON_HEIGHT }))
+                            .px(px(10.))
+                            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                                this.recheck_speech(window, cx);
+                            })),
                         ),
                     );
                 }
 
-                // Raw diagnostics scroll with the panel below the actions. The
+                // Raw diagnostics scroll with the pane below the actions. The
                 // routine "model not installed" status adds nothing to the
                 // compact summary above, so it is omitted.
                 if let Some(error) = &self.speech_error {
-                    body = body.child(detail_box(&mono, error, ALERT_LED));
+                    body = body.child(detail_box(&mono, error));
                 } else if !detail.trim().is_empty()
                     && self.provision_job.is_none()
                     && issue != logic::SpeechIssue::ModelMissing
                 {
-                    body = body.child(detail_box(&mono, detail, ALERT_LED));
+                    body = body.child(detail_box(&mono, detail));
                 }
-                (ALERT_LED, body)
+                body.into_any_element()
             }
         };
 
-        skin::well()
-            .flex_1()
-            .min_h_0()
-            .min_w_0()
-            .flex()
-            .flex_col()
-            .overflow_hidden()
+        v_flex().w_full().min_w(px(0.)).flex_shrink_0().child(body)
+    }
+
+    fn render_left(&self, cx: &mut Context<Self>, compact: bool) -> Div {
+        let mono = mono(cx);
+        let width = if compact { LEFT_W_COMPACT } else { LEFT_W };
+        let inset = pad(compact);
+        let recording = self.stage == Stage::Recording;
+        let (tag_label, tag_tone) = if recording {
+            ("RECORDING", TagTone::Danger)
+        } else if matches!(
+            self.stage,
+            Stage::StartingMic | Stage::StoppingMic | Stage::ValidatingWav | Stage::Transcribing
+        ) {
+            ("WORKING", TagTone::Accent)
+        } else if self.audio.is_some() {
+            ("AUDIO", TagTone::Success)
+        } else {
+            ("MIC OR WAV", TagTone::Neutral)
+        };
+        let speech_dot = self.speech_header_dot();
+
+        pane()
+            .w(px(width))
+            .flex_shrink_0()
+            .child(pane_header(
+                &mono,
+                "01 CAPTURE",
+                state_tag(&mono, tag_label, tag_tone).into_any_element(),
+            ))
+            .child(
+                div()
+                    .w_full()
+                    .flex_shrink_0()
+                    .px(px(inset))
+                    .pt(px(inset))
+                    .pb(px(if compact { 6. } else { inset }))
+                    .child(self.render_capture(cx, compact)),
+            )
+            .child(rule())
             .child(
                 h_flex()
                     .w_full()
                     .flex_shrink_0()
-                    .justify_between()
                     .items_center()
-                    .gap(px(6.))
-                    .px(px(10.))
-                    .pt(px(8.))
-                    .pb(px(6.))
+                    .justify_between()
+                    .gap(px(8.))
+                    .px(px(inset))
+                    .py(px(if compact { 5. } else { 9. }))
                     .child(
                         h_flex()
+                            .min_w(px(0.))
                             .items_center()
-                            .gap(px(6.))
-                            .child(skin::led(led))
-                            .child(mono_bold(&mono, "LOCAL SPEECH", solid(skin::PAPER), 9.5)),
+                            .gap(px(7.))
+                            .child(skin::led(speech_dot))
+                            .child(overline(&mono, "LOCAL SPEECH", solid(d::SECONDARY))),
                     )
-                    .child(mono_bold(&mono, "ON-DEVICE", tint(skin::MUTED, 0.9), 8.5)),
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .font_family(mono.clone())
+                            .text_size(px(11.))
+                            .line_height(px(15.))
+                            .text_color(solid(d::TERTIARY))
+                            .child("ON-DEVICE"),
+                    ),
             )
-            .child(well_rule())
             .child(
                 // A real flex column scroll viewport: the body is a non-
                 // shrinking full-width flex item, so every text block wraps to
-                // the card width (never to a one-glyph column) and the card
-                // scrolls vertically when the setup/error guidance is taller
-                // than the shortest supported window.
+                // the pane width and the section scrolls vertically when the
+                // setup/error guidance is taller than the shortest window.
                 div()
                     .id("dictate-speech-scroll")
                     .flex()
                     .flex_col()
                     .flex_1()
-                    .min_h_0()
-                    .min_w_0()
+                    .min_h(px(0.))
+                    .min_w(px(0.))
                     .w_full()
                     .overflow_y_scroll()
-                    .px(px(10.))
-                    .py(px(8.))
-                    .child(body),
+                    .child(
+                        div()
+                            .w_full()
+                            .px(px(inset))
+                            .pb(px(if compact { 2. } else { inset }))
+                            .child(self.render_speech(cx, compact)),
+                    ),
             )
     }
 
-    fn render_left(&self, cx: &mut Context<Self>) -> Div {
-        v_flex()
-            .w(px(LEFT_W))
-            .flex_shrink_0()
-            .min_h_0()
-            .gap(px(8.))
-            .child(self.render_capture(cx))
-            .child(self.render_speech(cx))
+    // -----------------------------------------------------------------------
+    // Middle pane: transcript + failure + generate footer
+    // -----------------------------------------------------------------------
+
+    fn transcript_state(&self) -> (&'static str, TagTone) {
+        match self.stage {
+            Stage::Recording => ("LISTENING", TagTone::Danger),
+            Stage::StartingMic => ("MIC…", TagTone::Accent),
+            Stage::StoppingMic => ("FINISHING", TagTone::Accent),
+            Stage::Transcribing => ("TRANSCRIBING", TagTone::Accent),
+            Stage::Generating => ("GENERATING", TagTone::Accent),
+            Stage::Reviewing => ("REVIEW", TagTone::Success),
+            _ => ("EDITABLE", TagTone::Accent),
+        }
     }
 
-    // -----------------------------------------------------------------------
-    // Middle column: transcript + failure + generate button
-    // -----------------------------------------------------------------------
-
-    fn render_transcript(&self, window: &Window, cx: &mut Context<Self>) -> Div {
-        let mono = mono(cx);
+    fn render_transcript(&self, window: &Window, cx: &mut Context<Self>, compact: bool) -> Div {
+        let inset = pad(compact);
         let transcript = self.transcript(cx);
-        let (chars, words) = logic::transcript_stats(&transcript);
         let focused = self.transcript_input.focus_handle(cx).is_focused(window);
-
-        let (state_label, state_color) = match self.stage {
-            Stage::Recording => ("LISTENING", ALERT_LED),
-            Stage::StartingMic => ("MIC…", skin::AQUA),
-            Stage::StoppingMic => ("FINISHING", skin::AQUA),
-            Stage::Transcribing => ("TRANSCRIBING", skin::AQUA),
-            Stage::Generating => ("GENERATING", skin::AQUA),
-            Stage::Reviewing => ("REVIEW", skin::LIME),
-            _ => ("EDITABLE", skin::AQUA),
-        };
 
         let (hint, hint_color, shimmer) = if self.stage == Stage::Transcribing {
             (
@@ -1200,7 +1459,7 @@ impl Dictate {
                     "Transcribing on this device… {}",
                     logic::fmt_elapsed(self.stage_started.elapsed())
                 ),
-                solid(skin::AQUA),
+                d::ACCENT,
                 true,
             )
         } else if self.stage == Stage::Editing
@@ -1209,169 +1468,161 @@ impl Dictate {
         {
             (
                 "Waiting for the local speech engine…".to_string(),
-                solid(skin::AQUA),
+                d::ACCENT,
                 true,
             )
         } else if self.stage == Stage::Generating {
             (
                 "Editing the transcript cancels this run — no stale results.".to_string(),
-                solid(skin::AQUA),
+                d::ACCENT,
                 false,
             )
         } else if self.stage == Stage::Reviewing {
             if self.is_proposal_fresh(cx) {
                 (
                     "Preview ready. Edit here to refine, then regenerate.".to_string(),
-                    tint(skin::MUTED, 0.96),
+                    d::TERTIARY,
                     false,
                 )
             } else {
                 (
                     "Transcript changed — regenerate to refresh the preview.".to_string(),
-                    solid(AMBER_LED),
+                    d::WARNING,
                     false,
                 )
             }
         } else if transcript.trim().is_empty() {
             (
                 "Always editable — type or paste here without a microphone.".to_string(),
-                tint(skin::MUTED, 0.95),
+                d::TERTIARY,
                 false,
             )
         } else {
             (
                 "Review the transcript — edits are never sent until you press Generate."
                     .to_string(),
-                tint(skin::MUTED, 0.95),
+                d::TERTIARY,
                 false,
             )
         };
 
-        let footer = h_flex()
-            .w_full()
-            .flex_shrink_0()
-            .items_center()
-            .gap(px(8.))
-            .px(px(10.))
-            .py(px(6.))
-            .when(shimmer, |row| {
-                row.child(
-                    div()
-                        .w(px(26.))
-                        .flex_shrink_0()
-                        .child(indeterminate_bar(self.stage_started.elapsed(), skin::AQUA)),
-                )
-            })
-            .child(
-                div()
-                    .flex_auto()
-                    .min_w_0()
-                    .font_family(mono.clone())
-                    .text_size(px(9.))
-                    .line_height(px(12.))
-                    .text_color(hint_color)
-                    .whitespace_normal()
-                    .child(hint),
-            );
-
-        skin::well()
-            .flex_1()
-            .min_h_0()
-            .min_w_0()
+        let border = if focused {
+            solid(d::ACCENT_FILL)
+        } else {
+            solid(d::LINE)
+        };
+        let mut field = skin::well()
             .flex()
             .flex_col()
+            .flex_1()
+            .min_h(px(0.))
+            .w_full()
             .overflow_hidden()
+            .border_color(border)
+            .child(
+                Input::new(&self.transcript_input)
+                    .appearance(false)
+                    .bordered(false)
+                    .focus_bordered(false)
+                    .cleanable(false)
+                    .h_full()
+                    .w_full()
+                    .min_h(px(0.))
+                    .px(px(12.))
+                    .py(px(10.))
+                    .text_size(px(13.))
+                    .line_height(px(20.))
+                    .text_color(solid(d::TEXT)),
+            );
+        if focused {
+            field = field.shadow(focus_ring(d::FOCUS, 0.28));
+        }
+
+        let (hint_bar_color, hint_text_color) = (d::ACCENT, hint_color);
+        let footer = v_flex()
+            .w_full()
+            .flex_shrink_0()
+            .gap(px(8.))
+            .px(px(inset))
+            .py(px(10.))
+            .border_t_1()
+            .border_color(solid(d::LINE_SUBTLE))
             .child(
                 h_flex()
                     .w_full()
-                    .flex_shrink_0()
-                    .justify_between()
+                    .min_w(px(0.))
                     .items_center()
                     .gap(px(8.))
-                    .px(px(10.))
-                    .py(px(7.))
-                    .child(
-                        h_flex()
-                            .items_center()
-                            .gap(px(6.))
-                            .min_w_0()
-                            .child(skin::led(match self.stage {
-                                Stage::Recording => ALERT_LED,
-                                Stage::Transcribing
-                                | Stage::Generating
-                                | Stage::StartingMic
-                                | Stage::StoppingMic => skin::AQUA,
-                                Stage::Reviewing => skin::LIME,
-                                _ => skin::STEEL,
-                            }))
-                            .child(mono_bold(&mono, "02 · TRANSCRIPT", solid(skin::PAPER), 9.5))
-                            .child(
-                                div()
-                                    .flex_none()
-                                    .h(px(15.))
-                                    .px(px(5.))
-                                    .flex()
-                                    .items_center()
-                                    .rounded(px(3.))
-                                    .border_1()
-                                    .border_color(tint(state_color, 0.55))
-                                    .bg(tint(state_color, 0.12))
-                                    .child(mono_bold(&mono, state_label, solid(state_color), 8.)),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex_shrink_0()
-                            .font_family(mono.clone())
-                            .text_size(px(9.))
-                            .line_height(px(11.))
-                            .text_color(tint(skin::MUTED, 0.95))
-                            .child(format!("{words} words · {chars} chars")),
-                    ),
-            )
-            .child(rule())
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .w_full()
-                    .flex()
-                    .flex_col()
-                    .p(px(8.))
+                    .when(shimmer, |row| {
+                        row.child(div().w(px(28.)).flex_shrink_0().child(indeterminate_bar(
+                            self.stage_started.elapsed(),
+                            hint_bar_color,
+                        )))
+                    })
                     .child(
                         div()
                             .flex_1()
-                            .min_h_0()
-                            .w_full()
-                            .flex()
-                            .flex_col()
-                            .rounded(px(5.))
-                            .border_1()
-                            .border_color(if focused {
-                                solid(skin::AQUA)
-                            } else {
-                                tint(skin::PAPER, 0.10)
-                            })
-                            .bg(tint(skin::DEEP, 0.45))
-                            .overflow_hidden()
-                            .child(
-                                Input::new(&self.transcript_input)
-                                    .appearance(false)
-                                    .bordered(false)
-                                    .focus_bordered(false)
-                                    .cleanable(false)
-                                    .h_full()
-                                    .w_full()
-                                    .min_h_0()
-                                    .px(px(9.))
-                                    .py(px(7.))
-                                    .text_size(px(13.5))
-                                    .text_color(solid(skin::PAPER)),
-                            ),
+                            .min_w(px(0.))
+                            .text_size(px(11.5))
+                            .line_height(px(17.))
+                            .text_color(solid(hint_text_color))
+                            .whitespace_normal()
+                            .child(hint),
                     ),
             )
-            .child(rule())
-            .child(footer)
+            .child(self.render_actions(cx, compact));
+
+        let mut column = pane().flex_1().flex().flex_col().child(
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h(px(0.))
+                .min_w(px(0.))
+                .w_full()
+                .p(px(inset))
+                .child(field),
+        );
+        if let Some(card) = self.render_audio_failure(cx) {
+            column = column.child(
+                div()
+                    .w_full()
+                    .flex_shrink_0()
+                    .px(px(inset))
+                    .pb(px(inset))
+                    .child(card),
+            );
+        }
+        column.child(footer)
+    }
+
+    fn render_middle(&self, window: &Window, cx: &mut Context<Self>, compact: bool) -> Div {
+        let mono = mono(cx);
+        let transcript = self.transcript(cx);
+        let (chars, words) = logic::transcript_stats(&transcript);
+        let (label, tone) = self.transcript_state();
+        let header_right = h_flex()
+            .flex_shrink_0()
+            .items_center()
+            .gap(px(8.))
+            .child(state_tag(&mono, label, tone))
+            .child(
+                div()
+                    .font_family(mono.clone())
+                    .text_size(px(11.))
+                    .line_height(px(15.))
+                    .text_color(solid(d::TERTIARY))
+                    .whitespace_nowrap()
+                    .child(format!("{words} words · {chars} chars")),
+            );
+        pane()
+            .flex_1()
+            .child(pane_header(
+                &mono,
+                "02 TRANSCRIPT",
+                header_right.into_any_element(),
+            ))
+            .child(self.render_transcript(window, cx, compact))
     }
 
     fn render_audio_failure(&self, cx: &mut Context<Self>) -> Option<Div> {
@@ -1404,10 +1655,11 @@ impl Dictate {
         let mut actions = h_flex().flex_wrap().gap(px(6.)).items_center();
         if can_retry {
             actions = actions.child(
-                skin::button(
+                action_button(
                     "dictate-transcribe-retry",
                     "Retry transcription",
-                    Tone::Aqua,
+                    Tone::Secondary,
+                    true,
                 )
                 .debug_selector(|| "dictate-transcribe-retry".into())
                 .px(px(10.))
@@ -1418,13 +1670,14 @@ impl Dictate {
         }
         if can_install {
             actions = actions.child(
-                skin::button(
+                action_button(
                     "dictate-failure-install",
                     format!("Download model · {}", logic::MODEL_DOWNLOAD_SIZE),
-                    Tone::Lime,
+                    Tone::Secondary,
+                    true,
                 )
                 .debug_selector(|| "dictate-failure-install".into())
-                .px(px(8.))
+                .px(px(10.))
                 .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                     this.provision_speech(window, cx);
                 })),
@@ -1439,7 +1692,7 @@ impl Dictate {
         ))
     }
 
-    fn render_actions(&self, cx: &mut Context<Self>) -> Div {
+    fn render_actions(&self, cx: &mut Context<Self>, _compact: bool) -> Div {
         let mono = mono(cx);
         let transcript = self.transcript(cx);
         let has_text = !transcript.trim().is_empty();
@@ -1447,208 +1700,174 @@ impl Dictate {
         let short = logic::short_label(&model, 16);
 
         let (label, tone, enabled) = if self.applied {
-            ("Applied to graph".to_string(), Tone::Lime, false)
+            ("Applied to graph".to_string(), Tone::Primary, false)
         } else {
             match self.stage {
-                Stage::Generating => ("Stop generating".to_string(), Tone::Danger, true),
-                Stage::Transcribing => ("Cancel transcription".to_string(), Tone::Danger, true),
-                Stage::Reviewing => (format!("Regenerate graph · {short}"), Tone::Aqua, has_text),
-                Stage::Editing => (format!("Generate graph · {short}"), Tone::Aqua, has_text),
-                _ => (format!("Generate graph · {short}"), Tone::Aqua, false),
+                Stage::Generating => ("Stop generating".to_string(), Tone::Destructive, true),
+                Stage::Transcribing => {
+                    ("Cancel transcription".to_string(), Tone::Destructive, true)
+                }
+                Stage::Reviewing => (
+                    format!("Regenerate graph · {short}"),
+                    Tone::Primary,
+                    has_text,
+                ),
+                Stage::Editing => (format!("Generate graph · {short}"), Tone::Primary, has_text),
+                _ => (format!("Generate graph · {short}"), Tone::Primary, false),
             }
         };
-        let button = skin::button("dictate-primary-action", label, tone)
+        let button = action_button("dictate-primary-action", label, tone, enabled)
             .debug_selector(|| "dictate-primary-action".into())
             .w_full()
-            .px(px(12.));
-        let button = if enabled {
-            button.on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                this.on_primary_action(window, cx);
-            }))
-        } else {
-            button.opacity(0.45).cursor_default()
-        };
+            .px(px(10.))
+            .when(enabled, |button| {
+                button.on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                    this.on_primary_action(window, cx);
+                }))
+            });
 
-        let led = if self.applied {
-            skin::LIME
+        let dot = if self.applied {
+            d::SUCCESS
         } else {
             match self.stage {
-                Stage::Generating | Stage::Transcribing => skin::AQUA,
-                _ if has_text => skin::LIME,
-                _ => skin::STEEL,
+                Stage::Generating | Stage::Transcribing => d::ACCENT,
+                _ if has_text => d::SUCCESS,
+                _ => d::TERTIARY,
             }
         };
 
         let mut row = h_flex()
             .w_full()
+            .min_w(px(0.))
             .items_center()
-            .gap(px(6.))
-            .child(skin::led(led))
-            .child(skin::label("Target"))
+            .gap(px(7.))
+            .child(skin::led(dot))
+            .child(overline(&mono, "TARGET", solid(d::TERTIARY)))
             .child(
                 div()
                     .flex_1()
-                    .min_w_0()
-                    .text_size(px(11.5))
-                    .line_height(px(14.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(solid(skin::INK))
+                    .min_w(px(0.))
+                    .text_size(px(12.))
+                    .line_height(px(16.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(solid(d::TEXT))
                     .truncate()
                     .child(model.clone()),
             );
         if self.stage == Stage::Generating && !self.applied {
-            row = row.child(mono_bold(
-                &mono,
-                logic::fmt_elapsed(self.stage_started.elapsed()),
-                solid(skin::INK),
-                9.5,
-            ));
+            row = row.child(
+                div()
+                    .flex_shrink_0()
+                    .font_family(mono.clone())
+                    .text_size(px(11.))
+                    .line_height(px(15.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(solid(d::TEXT))
+                    .child(logic::fmt_elapsed(self.stage_started.elapsed())),
+            );
         } else if self.applied {
-            row = row.child(mono_bold(&mono, "APPLIED", solid(ALERT), 8.5));
+            row = row.child(overline(&mono, "APPLIED", solid(d::SUCCESS)));
         }
 
-        skin::panel()
+        v_flex()
+            .w_full()
             .flex_shrink_0()
-            .flex()
-            .flex_col()
-            .gap(px(6.))
-            .p(px(8.))
+            .gap(px(8.))
             .child(row)
             .child(button)
     }
 
-    fn render_middle(&self, window: &Window, cx: &mut Context<Self>) -> Div {
-        v_flex()
-            .flex_1()
-            .min_w_0()
-            .min_h_0()
-            .gap(px(8.))
-            .child(self.render_transcript(window, cx))
-            .when_some(self.render_audio_failure(cx), |column, card| {
-                column.child(card)
-            })
-            .child(self.render_actions(cx))
-    }
-
     // -----------------------------------------------------------------------
-    // Right column: clearly labelled preview
+    // Right pane: clearly labelled preview
     // -----------------------------------------------------------------------
 
-    fn render_preview(&self, window: &Window, cx: &mut Context<Self>) -> Div {
+    fn render_preview(&self, window: &Window, cx: &mut Context<Self>, compact: bool) -> Div {
         let mono = mono(cx);
-        let (led, badge, badge_color) = if self.applied {
-            (skin::LIME, "APPLIED", skin::LIME)
+        let width = if compact { RIGHT_W_COMPACT } else { RIGHT_W };
+        let (badge, tone) = if self.applied {
+            ("APPLIED", TagTone::Success)
         } else if self.proposal.is_some() {
             if self.is_proposal_fresh(cx) {
-                (skin::LIME, "READY TO APPLY", skin::LIME)
+                ("READY TO APPLY", TagTone::Success)
             } else {
-                (AMBER_LED, "STALE — REGENERATE", AMBER_LED)
+                ("STALE — REGENERATE", TagTone::Warning)
             }
         } else if self.stage == Stage::Generating {
-            (skin::AQUA, "GENERATING", skin::AQUA)
+            ("GENERATING", TagTone::Accent)
         } else if self.proposal_failure.is_some() {
-            (ALERT_LED, "FAILED", ALERT_ON_DARK)
+            ("FAILED", TagTone::Danger)
         } else {
-            (skin::STEEL, "NO PREVIEW YET", skin::MUTED)
+            ("NO PREVIEW YET", TagTone::Neutral)
         };
 
-        let mut well = skin::well()
-            .flex_1()
-            .min_w(px(280.))
-            .min_h_0()
-            .flex()
-            .flex_col()
-            .overflow_hidden()
-            .child(
-                h_flex()
-                    .w_full()
-                    .flex_shrink_0()
-                    .justify_between()
-                    .items_center()
-                    .gap(px(8.))
-                    .px(px(10.))
-                    .py(px(7.))
-                    .child(
-                        h_flex()
-                            .items_center()
-                            .gap(px(6.))
-                            .min_w_0()
-                            .child(skin::led(led))
-                            .child(mono_bold(&mono, "03 · PREVIEW", solid(skin::PAPER), 9.5)),
-                    )
-                    .child(
-                        div()
-                            .flex_shrink_0()
-                            .h(px(16.))
-                            .px(px(6.))
-                            .flex()
-                            .items_center()
-                            .rounded(px(4.))
-                            .border_1()
-                            .border_color(tint(badge_color, 0.55))
-                            .bg(tint(badge_color, 0.12))
-                            .child(mono_bold(&mono, badge, solid(badge_color), 8.)),
-                    ),
-            )
-            .child(rule())
-            .child(self.render_preview_body(window, cx));
+        let mut panel = pane()
+            .w(px(width))
+            .flex_shrink_0()
+            .child(pane_header(
+                &mono,
+                "03 PREVIEW",
+                state_tag(&mono, badge, tone).into_any_element(),
+            ))
+            .child(self.render_preview_body(window, cx, compact));
 
-        if let Some(footer) = self.render_preview_footer(cx) {
-            well = well.child(well_rule()).child(footer);
+        if let Some(footer) = self.render_preview_footer(cx, compact) {
+            panel = panel.child(rule()).child(footer);
         }
-        well
+        panel
     }
 
-    fn render_preview_body(&self, _window: &Window, cx: &mut Context<Self>) -> Div {
+    fn render_preview_body(
+        &self,
+        _window: &Window,
+        cx: &mut Context<Self>,
+        compact: bool,
+    ) -> Stateful<Div> {
         let mono = mono(cx);
         let content: AnyElement = if self.proposal.is_some() {
-            self.render_review_list(&mono, cx)
+            self.render_review_list(&mono, cx, compact)
         } else if self.stage == Stage::Generating {
-            self.render_generating_body(&mono)
+            self.render_generating_body(&mono, compact)
         } else if let Some(failure) = &self.proposal_failure {
-            self.render_proposal_failure(failure, &mono, cx)
+            self.render_proposal_failure(failure, &mono, cx, compact)
         } else {
-            self.render_preview_empty(&mono)
+            self.render_preview_empty(&mono, compact)
         };
 
         div()
+            .id("dictate-preview-scroll")
             .relative()
             .flex_1()
-            .min_h_0()
+            .min_h(px(0.))
             .w_full()
-            .overflow_hidden()
-            .child(
-                div()
-                    .id("dictate-preview-scroll")
-                    .size_full()
-                    .overflow_y_scroll()
-                    .track_scroll(&self.review_scroll)
-                    .child(content),
-            )
+            .overflow_y_scroll()
+            .track_scroll(&self.review_scroll)
+            .child(content)
             .child(div().absolute().inset_0().child(
                 Scrollbar::vertical(&self.review_scroll).scrollbar_show(ScrollbarShow::Always),
             ))
     }
 
-    fn render_preview_empty(&self, mono: &SharedString) -> AnyElement {
+    fn render_preview_empty(&self, mono: &SharedString, compact: bool) -> AnyElement {
+        let inset = pad(compact);
         let step = |number: &'static str, text: String| {
             h_flex()
                 .w_full()
                 .items_start()
-                .gap(px(7.))
-                .child(div().flex_none().w(px(18.)).child(mono_bold(
-                    mono,
-                    number,
-                    solid(skin::AQUA),
-                    9.,
-                )))
+                .gap(px(8.))
+                .child(
+                    div()
+                        .flex_none()
+                        .w(px(20.))
+                        .child(overline(mono, number, solid(d::ACCENT))),
+                )
                 .child(
                     div()
                         .flex_1()
                         .min_w(px(0.))
-                        .text_size(px(11.5))
-                        .line_height(px(15.5))
-                        .text_color(tint(skin::PAPER, 0.86))
+                        .text_size(px(12.))
+                        .line_height(px(17.))
+                        .text_color(solid(d::SECONDARY))
+                        .whitespace_normal()
                         .child(text),
                 )
         };
@@ -1656,67 +1875,76 @@ impl Dictate {
 
         v_flex()
             .w_full()
-            .p(px(12.))
-            .gap(px(9.))
+            .min_w(px(0.))
+            .p(px(inset))
+            .gap(px(10.))
             .child(
                 h_flex()
                     .w_full()
                     .items_center()
-                    .gap(px(6.))
-                    .child(skin::led(skin::STEEL))
-                    .child(mono_bold(
+                    .gap(px(7.))
+                    .child(skin::led(d::TERTIARY))
+                    .child(overline(
                         mono,
                         "NOTHING TO PREVIEW YET",
-                        solid(skin::PAPER),
-                        9.5,
+                        solid(d::TEXT),
                     )),
             )
             .child(
                 div()
                     .w_full()
                     .text_size(px(12.))
-                    .line_height(px(16.5))
-                    .text_color(solid(skin::MUTED))
+                    .line_height(px(18.))
+                    .text_color(solid(d::SECONDARY))
+                    .whitespace_normal()
                     .child("Generate a preview to see every proposed node — its type, title, and full body — plus every prerequisite connection before anything touches your graph."),
             )
             .child(
                 v_flex()
                     .w_full()
-                    .gap(px(5.))
-                    .child(step("01", "Record with the mic, import a WAV, or type the transcript".to_string()))
+                    .gap(px(7.))
+                    .child(step(
+                        "01",
+                        "Record with the mic, import a WAV, or type the transcript".to_string(),
+                    ))
                     .child(step("02", "Review and edit the transcript".to_string()))
                     .child(step("03", format!("Generate a preview with {model}")))
-                    .child(step("04", "Choose Append or Replace, then Apply".to_string())),
+                    .child(step(
+                        "04",
+                        "Choose Append or Replace, then Apply".to_string(),
+                    )),
             )
             .child(
                 v_flex()
                     .w_full()
-                    .gap(px(2.))
-                    .p(px(8.))
-                    .rounded(px(5.))
+                    .min_w(px(0.))
+                    .gap(px(3.))
+                    .p(px(10.))
+                    .rounded(px(d::RADIUS_CONTROL))
                     .border_1()
-                    .border_color(tint(skin::PAPER, 0.09))
-                    .bg(tint(skin::PAPER, 0.035))
-                    .child(mono_bold(
+                    .border_color(solid(d::LINE_SUBTLE))
+                    .bg(solid(d::SUNKEN))
+                    .child(overline(
                         mono,
                         "CURRENT GRAPH · PRESERVED BY APPEND",
-                        tint(skin::MUTED, 0.95),
-                        8.5,
+                        solid(d::TERTIARY),
                     ))
                     .child(
                         div()
                             .w_full()
                             .font_family(mono.clone())
-                            .text_size(px(10.))
-                            .line_height(px(14.))
-                            .text_color(solid(skin::PAPER))
+                            .text_size(px(11.5))
+                            .line_height(px(17.))
+                            .text_color(solid(d::TEXT))
+                            .whitespace_normal()
                             .child(logic::graph_contents_summary(&self.existing)),
                     ),
             )
             .into_any_element()
     }
 
-    fn render_generating_body(&self, mono: &SharedString) -> AnyElement {
+    fn render_generating_body(&self, mono: &SharedString, compact: bool) -> AnyElement {
+        let inset = pad(compact);
         let elapsed = self.stage_started.elapsed();
         let (activity, chars) = match &self.proposal_job {
             Some(job) => (job.activity.clone(), job.text_chars),
@@ -1733,8 +1961,9 @@ impl Dictate {
 
         v_flex()
             .w_full()
-            .p(px(12.))
-            .gap(px(8.))
+            .min_w(px(0.))
+            .p(px(inset))
+            .gap(px(10.))
             .child(
                 h_flex()
                     .w_full()
@@ -1744,29 +1973,28 @@ impl Dictate {
                     .child(
                         h_flex()
                             .items_center()
-                            .gap(px(6.))
-                            .child(skin::led(skin::AQUA))
-                            .child(mono_bold(
-                                mono,
-                                "GENERATING PREVIEW",
-                                solid(skin::PAPER),
-                                9.5,
-                            )),
+                            .gap(px(7.))
+                            .child(skin::led(d::ACCENT))
+                            .child(overline(mono, "GENERATING PREVIEW", solid(d::TEXT))),
                     )
-                    .child(mono_bold(
-                        mono,
-                        logic::fmt_elapsed(elapsed),
-                        solid(skin::AQUA),
-                        10.5,
-                    )),
+                    .child(
+                        div()
+                            .font_family(mono.clone())
+                            .text_size(px(11.))
+                            .line_height(px(15.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(solid(d::ACCENT))
+                            .child(logic::fmt_elapsed(elapsed)),
+                    ),
             )
-            .child(indeterminate_bar(elapsed, skin::AQUA))
+            .child(indeterminate_bar(elapsed, d::ACCENT))
             .child(
                 div()
                     .w_full()
                     .text_size(px(12.))
-                    .line_height(px(16.5))
-                    .text_color(solid(skin::MUTED))
+                    .line_height(px(18.))
+                    .text_color(solid(d::SECONDARY))
+                    .whitespace_normal()
                     .child(format!(
                         "Asking {model} to turn the reviewed transcript into proposed nodes and connections. The run is read-only and isolated; nothing is written to disk."
                     )),
@@ -1774,24 +2002,21 @@ impl Dictate {
             .child(
                 v_flex()
                     .w_full()
-                    .gap(px(2.))
-                    .p(px(8.))
-                    .rounded(px(5.))
+                    .min_w(px(0.))
+                    .gap(px(3.))
+                    .p(px(10.))
+                    .rounded(px(d::RADIUS_CONTROL))
                     .border_1()
-                    .border_color(tint(skin::PAPER, 0.10))
-                    .bg(tint(skin::PAPER, 0.04))
-                    .child(mono_bold(
-                        mono,
-                        "LATEST ACTIVITY",
-                        tint(skin::MUTED, 0.92),
-                        8.5,
-                    ))
+                    .border_color(solid(d::LINE_SUBTLE))
+                    .bg(solid(d::SUNKEN))
+                    .child(overline(mono, "LATEST ACTIVITY", solid(d::TERTIARY)))
                     .child(
                         div()
                             .w_full()
-                            .text_size(px(11.5))
-                            .line_height(px(15.))
-                            .text_color(solid(skin::PAPER))
+                            .text_size(px(12.))
+                            .line_height(px(17.))
+                            .text_color(solid(d::TEXT))
+                            .whitespace_normal()
                             .child(activity_text),
                     ),
             )
@@ -1801,35 +2026,24 @@ impl Dictate {
                     .justify_between()
                     .items_center()
                     .gap(px(8.))
-                    .child(mono_bold(
-                        mono,
-                        "REPLY RECEIVED",
-                        tint(skin::MUTED, 0.92),
-                        8.5,
-                    ))
-                    .child(mono_bold(
-                        mono,
-                        format!("{chars} chars"),
-                        solid(skin::PAPER),
-                        9.5,
-                    )),
-            )
-            .child(
-                h_flex()
-                    .w_full()
-                    .items_start()
-                    .gap(px(6.))
-                    .child(div().pt(px(2.)).child(skin::led(AMBER_LED)))
+                    .child(overline(mono, "REPLY RECEIVED", solid(d::TERTIARY)))
                     .child(
                         div()
-                            .flex_1()
-                            .min_w(px(0.))
-                            .text_size(px(10.5))
-                            .line_height(px(14.))
-                            .text_color(solid(skin::MUTED))
-                            .child("Editing the transcript now cancels this run immediately, so a stale reply can never be shown or applied."),
+                            .font_family(mono.clone())
+                            .text_size(px(11.))
+                            .line_height(px(15.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(solid(d::TEXT))
+                            .child(format!("{chars} chars")),
                     ),
             )
+            .child(callout(
+                UiIcon::Warning,
+                d::WARNING,
+                d::WARNING_SOFT,
+                d::TEXT,
+                "Editing the transcript now cancels this run immediately, so a stale reply can never be shown or applied.",
+            ))
             .into_any_element()
     }
 
@@ -1838,24 +2052,30 @@ impl Dictate {
         failure: &Failure,
         mono: &SharedString,
         cx: &mut Context<Self>,
+        compact: bool,
     ) -> AnyElement {
+        let inset = pad(compact);
         let retry_enabled =
             self.stage == Stage::Editing && !self.applied && !self.transcript(cx).trim().is_empty();
-        let retry = skin::button("dictate-proposal-retry", "Retry generation", Tone::Aqua)
-            .debug_selector(|| "dictate-proposal-retry".into())
-            .px(px(12.));
-        let retry = if retry_enabled {
-            retry.on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+        let retry = action_button(
+            "dictate-proposal-retry",
+            "Retry generation",
+            Tone::Secondary,
+            retry_enabled,
+        )
+        .debug_selector(|| "dictate-proposal-retry".into())
+        .px(px(12.))
+        .when(retry_enabled, |button| {
+            button.on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                 this.generate(window, cx);
             }))
-        } else {
-            retry.opacity(0.45).cursor_default()
-        };
+        });
         let actions = h_flex().gap(px(6.)).items_center().child(retry);
         v_flex()
             .w_full()
-            .p(px(10.))
-            .gap(px(8.))
+            .min_w(px(0.))
+            .p(px(inset))
+            .gap(px(10.))
             .child(failure_block(
                 "dictate-reply-detail",
                 failure,
@@ -1865,74 +2085,70 @@ impl Dictate {
             .child(
                 div()
                     .w_full()
-                    .text_size(px(11.))
-                    .line_height(px(15.))
-                    .text_color(solid(skin::MUTED))
+                    .text_size(px(11.5))
+                    .line_height(px(17.))
+                    .text_color(solid(d::SECONDARY))
+                    .whitespace_normal()
                     .child("Nothing was applied to your graph. Edit the transcript if needed, then retry."),
             )
             .into_any_element()
     }
 
-    fn render_review_list(&self, mono: &SharedString, cx: &mut Context<Self>) -> AnyElement {
+    fn render_review_list(
+        &self,
+        mono: &SharedString,
+        cx: &mut Context<Self>,
+        compact: bool,
+    ) -> AnyElement {
         let Some(proposed) = &self.proposal else {
-            return self.render_preview_empty(mono);
+            return self.render_preview_empty(mono, compact);
         };
+        let inset = pad(compact);
         let stats = logic::proposal_stats(proposed);
         let fresh = self.is_proposal_fresh(cx);
         let nodes = logic::node_previews(proposed);
         let connections = logic::connection_previews(proposed);
 
-        let kind_chip = |kind: NodeKind, count: usize| {
-            let accent = kind_accent(kind);
+        let kind_count = |kind: NodeKind, count: usize| {
+            let accent = d::kind_color(kind);
             h_flex()
                 .items_center()
-                .gap(px(4.))
-                .h(px(18.))
-                .px(px(6.))
-                .rounded(px(4.))
-                .border_1()
-                .border_color(tint(accent, 0.6))
-                .bg(tint(accent, 0.14))
+                .gap(px(5.))
+                .child(skin::led(accent))
                 .child(
                     div()
-                        .flex_none()
-                        .size(px(5.))
-                        .rounded_full()
-                        .bg(solid(accent)),
+                        .font_family(mono.clone())
+                        .text_size(px(11.))
+                        .line_height(px(15.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(solid(accent))
+                        .child(format!("{} · {count}", kind.label().to_uppercase())),
                 )
-                .child(mono_bold(
-                    mono,
-                    format!("{} · {count}", kind.label().to_uppercase()),
-                    solid(accent),
-                    8.5,
-                ))
         };
 
         let summary = v_flex()
             .w_full()
+            .min_w(px(0.))
             .gap(px(4.))
-            .p(px(8.))
-            .rounded(px(5.))
-            .border_1()
-            .border_color(tint(skin::AQUA, 0.28))
-            .bg(tint(skin::AQUA, 0.08))
             .child(
                 h_flex()
                     .w_full()
                     .flex_wrap()
                     .items_center()
-                    .gap(px(5.))
-                    .child(kind_chip(NodeKind::Function, stats.functions))
-                    .child(kind_chip(NodeKind::System, stats.systems))
-                    .child(kind_chip(NodeKind::Note, stats.notes)),
+                    .gap_x(px(12.))
+                    .gap_y(px(4.))
+                    .child(kind_count(NodeKind::Function, stats.functions))
+                    .child(kind_count(NodeKind::System, stats.systems))
+                    .child(kind_count(NodeKind::Note, stats.notes)),
             )
             .child(
                 div()
                     .w_full()
                     .font_family(mono.clone())
-                    .text_size(px(9.))
-                    .line_height(px(12.))
-                    .text_color(tint(skin::MUTED, 0.98))
+                    .text_size(px(11.))
+                    .line_height(px(16.))
+                    .text_color(solid(d::TERTIARY))
+                    .whitespace_normal()
                     .child(format!(
                         "{} · {} · nothing applied yet",
                         logic::node_count_label(stats.total),
@@ -1942,125 +2158,119 @@ impl Dictate {
 
         let mut list = v_flex()
             .w_full()
-            .gap(px(8.))
-            .p(px(10.))
-            .pr(px(14.))
+            .min_w(px(0.))
+            .gap(px(10.))
+            .p(px(inset))
+            .pr(px(inset + 2.))
             .child(summary);
 
         if !fresh {
-            list = list.child(
-                h_flex()
-                    .w_full()
-                    .items_start()
-                    .gap(px(7.))
-                    .p(px(8.))
-                    .rounded(px(5.))
-                    .border_1()
-                    .border_color(tint(AMBER_LED, 0.65))
-                    .bg(tint(AMBER_LED, 0.10))
-                    .child(div().pt(px(2.)).child(skin::led(AMBER_LED)))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w(px(0.))
-                            .text_size(px(11.))
-                            .line_height(px(14.5))
-                            .text_color(solid(skin::PAPER))
-                            .child("Transcript edited — this preview is stale. Apply is disabled; regenerate to refresh it."),
-                    ),
-            );
+            list = list.child(callout(
+                UiIcon::Warning,
+                d::WARNING,
+                d::WARNING_SOFT,
+                d::TEXT,
+                "Transcript edited — this preview is stale. Apply is disabled; regenerate to refresh it.",
+            ));
         }
 
-        list = list.child(
-            div()
-                .w_full()
-                .font_family(mono.clone())
-                .text_size(px(8.5))
-                .line_height(px(11.))
-                .font_weight(FontWeight::BOLD)
-                .text_color(tint(skin::MUTED, 0.95))
-                .child(format!("PROPOSED NODES · {}", stats.total)),
-        );
+        list = list.child(overline(
+            mono,
+            format!("PROPOSED NODES · {}", stats.total),
+            solid(d::TERTIARY),
+        ));
 
         for (index, node) in nodes.iter().enumerate() {
-            let accent = kind_accent(node.kind);
+            let accent = d::kind_color(node.kind);
             list = list.child(
-                v_flex()
+                div()
+                    .relative()
                     .w_full()
-                    .gap(px(4.))
-                    .p(px(8.))
-                    .rounded(px(6.))
+                    .min_w(px(0.))
+                    .rounded(px(d::RADIUS_NODE))
                     .border_1()
-                    .border_color(tint(accent, 0.35))
-                    .bg(tint(skin::PAPER, 0.045))
+                    .border_color(solid(d::LINE_SUBTLE))
+                    .bg(solid(d::RAISED))
+                    .overflow_hidden()
                     .child(
-                        h_flex()
+                        div()
+                            .absolute()
+                            .left(px(0.))
+                            .top(px(0.))
+                            .bottom(px(0.))
+                            .w(px(3.))
+                            .bg(solid(accent)),
+                    )
+                    .child(
+                        v_flex()
                             .w_full()
-                            .items_center()
-                            .gap(px(6.))
+                            .min_w(px(0.))
+                            .gap(px(3.))
+                            .py(px(9.))
+                            .pl(px(13.))
+                            .pr(px(10.))
+                            .child(
+                                h_flex()
+                                    .w_full()
+                                    .items_center()
+                                    .gap(px(6.))
+                                    .child(
+                                        div()
+                                            .flex_shrink_0()
+                                            .font_family(mono.clone())
+                                            .text_size(px(11.))
+                                            .line_height(px(15.))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(solid(accent))
+                                            .child(node.kind.label().to_uppercase()),
+                                    )
+                                    .child(
+                                        div()
+                                            .flex_shrink_0()
+                                            .font_family(mono.clone())
+                                            .text_size(px(11.))
+                                            .line_height(px(15.))
+                                            .text_color(solid(d::TERTIARY))
+                                            .child(format!("#{:02}", index + 1)),
+                                    ),
+                            )
                             .child(
                                 div()
-                                    .flex_none()
-                                    .h(px(16.))
-                                    .px(px(6.))
-                                    .flex()
-                                    .items_center()
-                                    .rounded(px(4.))
-                                    .border_1()
-                                    .border_color(tint(accent, 0.65))
-                                    .bg(tint(accent, 0.16))
-                                    .child(mono_bold(
-                                        mono,
-                                        node.kind.label().to_uppercase(),
-                                        solid(accent),
-                                        8.5,
-                                    )),
+                                    .w_full()
+                                    .text_size(px(12.5))
+                                    .line_height(px(17.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(solid(d::TEXT))
+                                    .whitespace_normal()
+                                    .child(node.title.clone()),
                             )
-                            .child(mono_bold(
-                                mono,
-                                format!("#{:02}", index + 1),
-                                tint(skin::MUTED, 0.9),
-                                8.5,
-                            )),
-                    )
-                    .child(
-                        div()
-                            .w_full()
-                            .text_size(px(13.))
-                            .line_height(px(17.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(solid(skin::PAPER))
-                            .child(node.title.clone()),
-                    )
-                    .child(
-                        div()
-                            .w_full()
-                            .text_size(px(12.))
-                            .line_height(px(16.5))
-                            .text_color(solid(skin::MUTED))
-                            .child(node.body.clone()),
+                            .child(
+                                div()
+                                    .w_full()
+                                    .text_size(px(11.5))
+                                    .line_height(px(17.))
+                                    .text_color(solid(d::SECONDARY))
+                                    .whitespace_normal()
+                                    .child(node.body.clone()),
+                            ),
                     ),
             );
         }
 
-        list = list.child(
-            div()
-                .w_full()
-                .font_family(mono.clone())
-                .text_size(px(8.5))
-                .line_height(px(11.))
-                .font_weight(FontWeight::BOLD)
-                .text_color(tint(skin::MUTED, 0.95))
-                .child(format!("CONNECTIONS · {}", stats.connections)),
-        );
+        list = list.child(overline(
+            mono,
+            format!("CONNECTIONS · {}", stats.connections),
+            solid(d::TERTIARY),
+        ));
 
         if connections.is_empty() {
             list = list.child(
                 div()
                     .w_full()
-                    .text_size(px(11.5))
-                    .line_height(px(15.))
-                    .text_color(solid(skin::MUTED))
+                    .text_size(px(12.))
+                    .line_height(px(17.))
+                    .text_color(solid(d::SECONDARY))
+                    .whitespace_normal()
                     .child("No dependencies — the proposed nodes stand alone."),
             );
         } else {
@@ -2068,41 +2278,40 @@ impl Dictate {
                 list = list.child(
                     h_flex()
                         .w_full()
-                        .items_center()
-                        .gap(px(6.))
-                        .p(px(7.))
-                        .rounded(px(5.))
-                        .border_1()
-                        .border_color(tint(skin::PAPER, 0.07))
-                        .bg(tint(skin::PAPER, 0.03))
+                        .min_w(px(0.))
+                        .items_start()
+                        .gap(px(8.))
+                        .py(px(8.))
+                        .border_b_1()
+                        .border_color(solid(d::LINE_SUBTLE))
+                        .child(div().pt(px(5.)).child(skin::led(d::ACCENT)))
                         .child(
-                            div()
+                            h_flex()
                                 .flex_1()
                                 .min_w(px(0.))
-                                .text_size(px(11.5))
-                                .line_height(px(15.))
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(solid(skin::PAPER))
-                                .child(connection.from.clone()),
-                        )
-                        .child(
-                            div()
-                                .flex_none()
-                                .font_family(mono.clone())
-                                .text_size(px(11.))
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(solid(skin::AQUA))
-                                .child("→"),
-                        )
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w(px(0.))
-                                .text_size(px(11.5))
-                                .line_height(px(15.))
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(solid(skin::PAPER))
-                                .child(connection.to.clone()),
+                                .flex_wrap()
+                                .items_center()
+                                .gap_x(px(5.))
+                                .gap_y(px(2.))
+                                .child(
+                                    div()
+                                        .text_size(px(12.))
+                                        .line_height(px(17.))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(solid(d::TEXT))
+                                        .whitespace_normal()
+                                        .child(connection.from.clone()),
+                                )
+                                .child(icon(UiIcon::ArrowRight, 13., solid(d::TERTIARY)))
+                                .child(
+                                    div()
+                                        .text_size(px(12.))
+                                        .line_height(px(17.))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(solid(d::TEXT))
+                                        .whitespace_normal()
+                                        .child(connection.to.clone()),
+                                ),
                         ),
                 );
             }
@@ -2120,246 +2329,242 @@ impl Dictate {
         detail: String,
         selected: bool,
         enabled: bool,
+        compact: bool,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let mono = mono(cx);
-        let replace = mode == ApplyMode::Replace;
-        let dot_color = if replace { ALERT_LED } else { skin::LIME };
-        let border = if selected && replace {
-            solid(ALERT_BORDER)
-        } else if selected {
-            solid(skin::AQUA)
-        } else {
-            tint(skin::PAPER, 0.10)
-        };
-        let bg = if selected && replace {
-            tint(ALERT_LED, 0.13)
-        } else if selected {
-            tint(skin::AQUA, 0.16)
-        } else {
-            tint(skin::PAPER, 0.035)
-        };
-        let hover_border = if replace {
-            solid(ALERT_BORDER)
-        } else {
-            solid(skin::AQUA)
-        };
-        let hover_bg = if replace {
-            tint(ALERT_LED, 0.18)
-        } else {
-            tint(skin::AQUA, 0.11)
-        };
-        let title_color = if selected && replace {
-            solid(ALERT_ON_DARK)
-        } else if selected {
-            solid(skin::PAPER)
-        } else {
-            tint(skin::PAPER, 0.86)
-        };
+        let title_color = if selected { d::ACCENT_TEXT } else { d::TEXT };
+        let detail_color = if selected { d::SECONDARY } else { d::TERTIARY };
 
-        div()
+        let base = div()
             .id(id)
             .debug_selector(move || id.to_string())
             .w_full()
-            .min_h(px(30.))
+            .min_h(px(48.))
             .flex()
-            .flex_row()
-            .items_center()
-            .gap(px(7.))
-            .px(px(8.))
-            .py(px(4.))
-            .rounded(px(5.))
-            .border_1()
-            .border_color(border)
-            .bg(bg)
-            .when(enabled, |row| {
-                row.cursor_pointer()
-                    .hover(move |style| style.border_color(hover_border).bg(hover_bg))
-                    .on_click(cx.listener(move |this, _: &ClickEvent, _window, cx| {
-                        this.choose_mode(mode, cx);
-                    }))
-            })
-            .when(!enabled, |row| row.cursor_default())
-            .child(
-                div()
-                    .flex_none()
-                    .size(px(12.))
-                    .rounded_full()
-                    .border_1()
-                    .border_color(if selected {
-                        solid(dot_color)
-                    } else {
-                        tint(skin::PAPER, 0.38)
+            .when(compact, |card| card.flex_col().justify_center().gap(px(4.)))
+            .when(!compact, |card| card.flex_row().items_center().gap(px(9.)))
+            .px(px(if compact { 8. } else { 10. }))
+            .py(px(if compact { 7. } else { 6. }))
+            .rounded(px(d::RADIUS_NODE))
+            .border_1();
+
+        let row = if selected {
+            base.bg(solid(d::SELECTED))
+                .border_color(solid(d::ACCENT_BORDER))
+                .when(enabled, |row| {
+                    row.cursor_pointer()
+                        .hover(|style| style.border_color(solid(d::ACCENT)))
+                })
+                .when(!enabled, |row| row.cursor_default())
+        } else {
+            base.bg(solid(d::RAISED))
+                .border_color(solid(d::LINE_SUBTLE))
+                .when(enabled, |row| {
+                    row.cursor_pointer().hover(|style| {
+                        style
+                            .bg(solid(d::HOVER))
+                            .border_color(solid(d::LINE_STRONG))
                     })
-                    .flex()
+                })
+                .when(!enabled, |row| row.cursor_default())
+        };
+
+        let indicator = div()
+            .flex_none()
+            .size(px(16.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .when(selected, |slot| {
+                slot.child(icon(UiIcon::Check, 14., solid(d::ACCENT_TEXT)))
+            })
+            .when(!selected, |slot| {
+                slot.child(
+                    div()
+                        .size(px(14.))
+                        .rounded_full()
+                        .border_1()
+                        .border_color(solid(d::LINE_STRONG)),
+                )
+            });
+        let title_el = div()
+            .flex_none()
+            .text_size(px(12.))
+            .line_height(px(16.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(solid(title_color))
+            .child(title);
+
+        let row = row.when(enabled, |row| {
+            row.on_click(cx.listener(move |this, _: &ClickEvent, _window, cx| {
+                this.choose_mode(mode, cx);
+            }))
+        });
+        if compact {
+            // Compact: two side-by-side radio cards with the detail beneath
+            // the title, keeping the fixed preview footer short enough for
+            // the proposed nodes to stay visible above it.
+            row.child(
+                h_flex()
                     .items_center()
-                    .justify_center()
-                    .when(selected, |radio| {
-                        radio.child(div().size(px(6.)).rounded_full().bg(solid(dot_color)))
-                    }),
+                    .gap(px(6.))
+                    .child(indicator)
+                    .child(title_el),
             )
             .child(
                 div()
-                    .flex_none()
-                    .font_family(mono.clone())
-                    .text_size(px(10.))
-                    .line_height(px(13.))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(title_color)
-                    .child(title),
-            )
-            .child(
-                div()
-                    .flex_1()
+                    .w_full()
                     .min_w(px(0.))
-                    .font_family(mono.clone())
-                    .text_size(px(9.))
-                    .line_height(px(12.))
-                    .text_color(solid(skin::MUTED))
+                    .text_size(px(11.))
+                    .line_height(px(15.))
+                    .text_color(solid(detail_color))
                     .whitespace_normal()
                     .child(detail),
             )
+        } else {
+            row.child(indicator).child(title_el).child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.))
+                    .text_size(px(11.))
+                    .line_height(px(15.))
+                    .text_color(solid(detail_color))
+                    .whitespace_normal()
+                    .child(detail),
+            )
+        }
     }
 
-    fn render_preview_footer(&self, cx: &mut Context<Self>) -> Option<Div> {
+    fn render_preview_footer(&self, cx: &mut Context<Self>, compact: bool) -> Option<Div> {
         let proposed = self.proposal.as_ref()?;
+        let inset = pad(compact);
         let fresh = self.is_proposal_fresh(cx);
         let interactive = self.stage == Stage::Reviewing && !self.applied;
         let existing_has_content = logic::graph_has_content(&self.existing);
 
-        let mut footer = v_flex()
-            .w_full()
-            .flex_shrink_0()
-            .gap(px(6.))
-            .px(px(9.))
-            .py(px(8.))
-            .bg(tint(skin::DEEP, 0.42))
-            .child(self.mode_row(
-                "dictate-mode-append",
-                ApplyMode::Append,
-                "Append",
-                logic::append_mode_detail(&self.existing, proposed),
-                self.apply_mode == ApplyMode::Append,
-                interactive,
-                cx,
-            ))
-            .child(self.mode_row(
-                "dictate-mode-replace",
-                ApplyMode::Replace,
-                "Replace",
-                logic::replace_mode_detail(&self.existing, proposed),
-                self.apply_mode == ApplyMode::Replace,
-                interactive,
-                cx,
-            ));
-
-        // Always show the full, explicit consequence of the selected mode —
-        // both the safe Append default and the destructive Replace choice —
-        // with wrapping text (never truncated) so the user reads exactly what
-        // will be kept, added, or discarded before pressing Apply.
-        let (led, warning, border_tint, bg_tint, text_color) = match self.apply_mode {
-            ApplyMode::Append => (
-                skin::LIME,
-                logic::append_warning(&self.existing, proposed),
-                skin::AQUA,
-                skin::AQUA,
-                solid(skin::PAPER),
-            ),
-            ApplyMode::Replace => {
-                let (led, warning) = logic::replace_warning(&self.existing);
-                let base = if existing_has_content {
-                    ALERT_LED
-                } else {
-                    AMBER_LED
-                };
-                (
-                    led,
-                    warning,
-                    if existing_has_content {
-                        ALERT_BORDER
-                    } else {
-                        AMBER_LED
-                    },
-                    base,
-                    if existing_has_content {
-                        solid(ALERT_ON_DARK)
-                    } else {
-                        solid(skin::PAPER)
-                    },
-                )
-            }
+        // Definite inner width (pane width minus its 1px borders): wrapped
+        // footer text keeps its measured height when the pane is flexed.
+        let pane_inner = if compact {
+            RIGHT_W_COMPACT - 2.
+        } else {
+            RIGHT_W - 2.
         };
-        footer = footer.child(
-            h_flex()
-                .w_full()
-                .items_start()
-                .gap(px(6.))
-                .p(px(7.))
-                .rounded(px(5.))
-                .border_1()
-                .border_color(tint(border_tint, 0.7))
-                .bg(tint(bg_tint, 0.10))
-                .child(div().flex_none().pt(px(1.)).child(skin::led(led)))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w(px(0.))
-                        .whitespace_normal()
-                        .text_size(px(10.5))
-                        .line_height(px(14.))
-                        .text_color(text_color)
-                        .child(warning),
-                ),
+        let footer_gap = if compact { 6. } else { 8. };
+        let mut footer = v_flex()
+            .w(px(pane_inner))
+            .flex_shrink_0()
+            .gap(px(footer_gap))
+            .px(px(inset))
+            .py(px(if compact { 8. } else { 10. }));
+        let append = self.mode_row(
+            "dictate-mode-append",
+            ApplyMode::Append,
+            "Append",
+            logic::append_mode_detail(&self.existing, proposed),
+            self.apply_mode == ApplyMode::Append,
+            interactive,
+            compact,
+            cx,
         );
-
-        if let Some(error) = &self.apply_error {
-            footer = footer.child(
+        let replace = self.mode_row(
+            "dictate-mode-replace",
+            ApplyMode::Replace,
+            "Replace",
+            logic::replace_mode_detail(&self.existing, proposed),
+            self.apply_mode == ApplyMode::Replace,
+            interactive,
+            compact,
+            cx,
+        );
+        footer = if compact {
+            footer.child(
                 h_flex()
                     .w_full()
                     .items_start()
-                    .gap(px(6.))
-                    .child(div().pt(px(2.)).child(skin::led(ALERT_LED)))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w(px(0.))
-                            .text_size(px(10.5))
-                            .line_height(px(14.))
-                            .text_color(solid(ALERT_ON_DARK))
-                            .child(error.clone()),
-                    ),
-            );
+                    .gap(px(8.))
+                    .child(div().flex_1().min_w(px(0.)).child(append))
+                    .child(div().flex_1().min_w(px(0.)).child(replace)),
+            )
+        } else {
+            footer.child(append).child(replace)
+        };
+
+        let warning_band = match self.apply_mode {
+            ApplyMode::Append => band(
+                UiIcon::Info,
+                d::ACCENT,
+                d::SUNKEN,
+                d::SECONDARY,
+                logic::append_warning(&self.existing, proposed),
+                compact,
+            ),
+            ApplyMode::Replace => {
+                let (_led, warning) = logic::replace_warning(&self.existing);
+                if existing_has_content {
+                    band(
+                        UiIcon::Warning,
+                        d::DANGER,
+                        d::DANGER_SOFT,
+                        d::TEXT,
+                        warning,
+                        compact,
+                    )
+                } else {
+                    band(
+                        UiIcon::Warning,
+                        d::WARNING,
+                        d::WARNING_SOFT,
+                        d::TEXT,
+                        warning,
+                        compact,
+                    )
+                }
+            }
+        };
+        footer = footer.child(warning_band);
+
+        if let Some(error) = &self.apply_error {
+            footer = footer.child(band(
+                UiIcon::Warning,
+                d::DANGER,
+                d::DANGER_SOFT,
+                d::TEXT,
+                error.clone(),
+                compact,
+            ));
         }
 
         let (apply_label, apply_tone) = if self.applied {
-            ("Applied — closing…".to_string(), Tone::Lime)
+            ("Applied — closing…".to_string(), Tone::Primary)
         } else if self.apply_mode == ApplyMode::Replace {
-            ("Replace graph".to_string(), Tone::Danger)
+            ("Replace graph".to_string(), Tone::Destructive)
         } else {
-            ("Apply to graph".to_string(), Tone::Lime)
+            ("Apply to graph".to_string(), Tone::Primary)
         };
         let can_apply = fresh && interactive;
-        let apply = skin::button("dictate-apply", apply_label, apply_tone)
+        let apply = action_button("dictate-apply", apply_label, apply_tone, can_apply)
             .debug_selector(|| "dictate-apply".into())
-            .px(px(14.));
-        let apply = if can_apply {
-            apply.on_click(cx.listener(|this, _: &ClickEvent, _window, cx| {
-                this.apply(cx);
-            }))
-        } else {
-            apply.opacity(0.45).cursor_default()
-        };
+            .px(px(14.))
+            .when(can_apply, |button| {
+                button.on_click(cx.listener(|this, _: &ClickEvent, _window, cx| {
+                    this.apply(cx);
+                }))
+            });
 
-        let edit = skin::button("dictate-edit-transcript", "Edit transcript", Tone::Silver)
-            .debug_selector(|| "dictate-edit-transcript".into())
-            .px(px(10.));
-        let edit = if self.applied {
-            edit.opacity(0.45).cursor_default()
-        } else {
-            edit.on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+        let edit_enabled = !self.applied;
+        let edit = action_button(
+            "dictate-edit-transcript",
+            "Edit transcript",
+            Tone::Secondary,
+            edit_enabled,
+        )
+        .debug_selector(|| "dictate-edit-transcript".into())
+        .px(px(10.))
+        .when(edit_enabled, |button| {
+            button.on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                 this.focus_transcript(window, cx);
             }))
-        };
+        });
 
         Some(
             footer.child(
@@ -2376,13 +2581,14 @@ impl Dictate {
 
     /// Entry point used by `Render for Dictate` in `dictate.rs`.
     pub(super) fn render_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let compact = window.viewport_size().width < px(d::COMPACT_WIDTH);
+        let gap = if compact { 10. } else { 12. };
+        let row_pad = if compact { 10. } else { 12. };
         skin::shell()
             .size_full()
             .overflow_hidden()
             .flex()
             .flex_col()
-            .gap(px(8.))
-            .p(px(12.))
             // The focused transcript Input uses gpui-component's own Escape
             // action binding and propagates it when it has nothing to dismiss.
             // Catch it here and route through the same guarded state machine
@@ -2392,25 +2598,27 @@ impl Dictate {
                 cx.stop_propagation();
                 this.handle_escape(window, cx);
             }))
-            .child(self.render_header(cx))
+            .child(self.render_header(cx, compact))
             .child(
-                // Stretch all three columns to the bounded row height. Using
-                // the default item alignment (stretch) keeps each column
-                // inside the deck between the header and footer; every column
-                // then owns its own min-height and vertical scrolling instead
-                // of centering overflowing natural heights over the chrome.
+                // Stretch all three panes to the bounded row height. Using
+                // the default item alignment (stretch) keeps each pane inside
+                // the deck between the header and footer; every pane owns its
+                // own min-height and vertical scrolling instead of centering
+                // overflowing natural heights over the chrome.
                 div()
                     .flex()
                     .flex_row()
                     .flex_1()
-                    .min_h_0()
-                    .min_w_0()
-                    .gap(px(10.))
-                    .child(self.render_left(cx))
-                    .child(self.render_middle(window, cx))
-                    .child(self.render_preview(window, cx)),
+                    .min_h(px(0.))
+                    .min_w(px(0.))
+                    .gap(px(gap))
+                    .px(px(gutter(compact)))
+                    .py(px(row_pad))
+                    .child(self.render_left(cx, compact))
+                    .child(self.render_middle(window, cx, compact))
+                    .child(self.render_preview(window, cx, compact)),
             )
-            .child(self.render_footer(cx))
+            .child(self.render_footer(cx, compact))
     }
 }
 

@@ -1,151 +1,129 @@
-//! Editor-local palette derived from the shared [`crate::skin`] constants.
+//! Editor palette derived from the shared [`aero::design`] tokens.
 //!
-//! The skin module owns the chrome (toolbar, panels, buttons). The graph
-//! surface needs a few extra tints for glossy node headers and wire colors;
-//! they are all derived from the shared palette so the editor stays coherent
-//! with the rest of the application.
+//! Graphite Desk keeps the graph surface calm: a flat `#0C0E13` ground,
+//! neutral `#161A23` cards, hairline structure, and kind colour only as data
+//! encoding (Function = iris, System = jade, Note = sand).
 
-use gpui::{Background, Hsla, linear_color_stop, linear_gradient, rgb};
+use gpui::{Hsla, rgb};
+
+use aero::design as d;
 
 use crate::editor::geometry::VisualKind;
-use crate::skin;
 
-/// Signal colour for invalid wires / destructive feedback.
-pub const DANGER: u32 = 0xFF5D6C;
-/// Positive confirmation colour (used for "saved"/"connected" indicators).
-pub const OK: u32 = 0x7DFFB2;
+/// Resting node-card border (one step above `design::LINE` for card edge
+/// definition on the graph ground).
+pub const CARD_BORDER: u32 = d::GRAPH_CARD_BORDER;
+/// Hovered node-card border. Chosen for > 3:1 contrast against `design::NODE`.
+pub const CARD_BORDER_HOVER: u32 = d::GRAPH_CARD_BORDER_HOVER;
+
+/// Node-card corner radius in world units, with a small screen-pixel floor.
+pub const CARD_RADIUS_WORLD: f32 = d::GRAPH_CARD_RADIUS_WORLD;
+pub const CARD_RADIUS_MIN: f32 = d::GRAPH_CARD_RADIUS_MIN;
+
+/// Kind strip along the left edge of every node card (world units).
+pub const KIND_STRIP_WORLD: f32 = d::GRAPH_KIND_STRIP_WORLD;
+
+/// World-unit type sizes and their screen-pixel floors (Graphite Desk).
+pub const TITLE_WORLD: f32 = d::GRAPH_TITLE_WORLD;
+pub const TITLE_MIN: f32 = d::GRAPH_TITLE_MIN;
+pub const TITLE_LINE: f32 = d::GRAPH_TITLE_LINE;
+pub const PREVIEW_WORLD: f32 = d::GRAPH_PREVIEW_WORLD;
+pub const PREVIEW_MIN: f32 = d::GRAPH_PREVIEW_MIN;
+pub const PREVIEW_LINE: f32 = d::GRAPH_PREVIEW_LINE;
+pub const META_WORLD: f32 = d::GRAPH_META_WORLD;
+pub const META_MIN: f32 = d::GRAPH_META_MIN;
+pub const META_LINE: f32 = d::GRAPH_META_LINE;
+pub const KIND_WORD_WORLD: f32 = d::GRAPH_KIND_WORD_WORLD;
+pub const KIND_WORD_MIN: f32 = d::GRAPH_KIND_WORD_MIN;
+pub const IMAGE_TAG_WORLD: f32 = d::GRAPH_IMAGE_TAG_WORLD;
+pub const IMAGE_TAG_MIN: f32 = d::GRAPH_IMAGE_TAG_MIN;
+pub const BADGE_LETTER_WORLD: f32 = d::GRAPH_BADGE_LETTER_WORLD;
+pub const BADGE_LETTER_MIN: f32 = d::GRAPH_BADGE_LETTER_MIN;
+pub const BADGE_W_WORLD: f32 = d::GRAPH_BADGE_W_WORLD;
+pub const BADGE_H_WORLD: f32 = d::GRAPH_BADGE_H_WORLD;
+pub const BADGE_W_MIN: f32 = d::GRAPH_BADGE_W_MIN;
+pub const BADGE_H_MIN: f32 = d::GRAPH_BADGE_H_MIN;
+
+/// Detail thresholds: preview/meta below `.72`, meta alone below `.88`.
+pub const DETAIL_ZOOM: f32 = d::GRAPH_DETAIL_ZOOM;
+pub const META_ZOOM: f32 = d::GRAPH_META_ZOOM;
+
+/// Wire styling in screen pixels.
+pub const WIRE_REST_W: f32 = d::GRAPH_WIRE_REST_W;
+pub const WIRE_REST_ALPHA: f32 = d::GRAPH_WIRE_REST_ALPHA;
+pub const WIRE_HOVER_W: f32 = d::GRAPH_WIRE_HOVER_W;
+pub const WIRE_SELECTED_W: f32 = d::GRAPH_WIRE_SELECTED_W;
+pub const WIRE_REST_CHEVRON: f32 = d::GRAPH_WIRE_REST_CHEVRON;
+pub const WIRE_SELECTED_CHEVRON: f32 = d::GRAPH_WIRE_SELECTED_CHEVRON;
+pub const WIRE_TERMINAL_RADIUS: f32 = d::GRAPH_WIRE_TERMINAL_RADIUS;
+
+/// Port styling (screen pixels at 1x zoom): 13px outer diameter, 1.5px ring,
+/// 5px output / 4px input contact diameter, 2px active ring and a 4px halo.
+pub const PORT_DIAMETER: f32 = d::GRAPH_PORT_DIAMETER;
+pub const PORT_RING_W: f32 = d::GRAPH_PORT_RING;
+pub const PORT_ACTIVE_RING_W: f32 = d::GRAPH_PORT_ACTIVE_RING;
+pub const PORT_HALO: f32 = d::GRAPH_PORT_HALO;
+pub const PORT_OUTPUT_DIAMETER: f32 = d::GRAPH_PORT_OUTPUT_DIAMETER;
+pub const PORT_INPUT_DIAMETER: f32 = d::GRAPH_PORT_INPUT_DIAMETER;
 
 /// Translucent version of a hex colour.
 pub fn alpha(hex: u32, a: f32) -> Hsla {
     Hsla::from(rgb(hex)).opacity(a)
 }
 
-/// Secondary ink on silver chrome (dark enough for small labels).
-pub fn ink_soft() -> u32 {
-    mix(skin::INK, skin::PAPER, 0.26)
-}
-
-/// Tertiary ink on silver chrome (counters, hints).
-pub fn ink_muted() -> u32 {
-    mix(skin::INK, skin::PAPER, 0.40)
-}
-
-/// Linear mix of two sRGB hex colours (`t = 0` → `a`, `t = 1` → `b`).
-pub fn mix(a: u32, b: u32, t: f32) -> u32 {
-    let t = t.clamp(0.0, 1.0);
-    let ar = ((a >> 16) & 0xFF) as f32;
-    let ag = ((a >> 8) & 0xFF) as f32;
-    let ab = (a & 0xFF) as f32;
-    let br = ((b >> 16) & 0xFF) as f32;
-    let bg = ((b >> 8) & 0xFF) as f32;
-    let bb = (b & 0xFF) as f32;
-    let r = (ar + (br - ar) * t).round() as u32;
-    let g = (ag + (bg - ag) * t).round() as u32;
-    let bl = (ab + (bb - ab) * t).round() as u32;
-    (r << 16) | (g << 8) | bl
-}
-
-/// Mix a hex colour with white.
-pub fn tint(hex: u32, t: f32) -> u32 {
-    mix(hex, 0xFFFFFF, t)
-}
-
-/// Mix a hex colour with black.
-pub fn shade(hex: u32, t: f32) -> u32 {
-    mix(hex, 0x000000, t)
-}
-
-/// Vertical glossy gradient (top → bottom).
-pub fn vgrad(top: impl Into<Hsla>, bottom: impl Into<Hsla>) -> Background {
-    linear_gradient(
-        180.0,
-        linear_color_stop(top.into(), 0.0),
-        linear_color_stop(bottom.into(), 1.0),
-    )
-}
-
 #[derive(Clone, Copy, Debug)]
 pub struct KindPalette {
-    /// Wire / LED / port ring colour.
+    /// Kind marker / wire / port colour (Function iris, System jade, Note sand).
     pub accent: u32,
-    pub accent_soft: u32,
-    /// Glossy header band.
-    pub header_top: u32,
-    pub header_bottom: u32,
-    /// Card body surface.
-    pub body_top: u32,
-    pub body_bottom: u32,
-    /// Resting card border.
-    pub border: u32,
-    /// Hovered card border.
-    pub border_hover: u32,
-    /// Ink used on the bright header band.
-    pub header_ink: Hsla,
+    /// Soft kind band/badge surface.
+    pub soft: u32,
 }
 
 pub fn kind_palette(kind: VisualKind) -> KindPalette {
-    match kind {
-        VisualKind::Function => {
-            let acc = skin::AQUA;
-            KindPalette {
-                accent: acc,
-                accent_soft: tint(acc, 0.35),
-                header_top: mix(tint(acc, 0.42), acc, 0.35),
-                header_bottom: mix(acc, skin::DEEP, 0.18),
-                body_top: mix(skin::DEEP, acc, 0.22),
-                body_bottom: mix(shade(skin::DEEP, 0.42), acc, 0.07),
-                border: mix(acc, skin::DEEP, 0.25),
-                border_hover: tint(acc, 0.28),
-                header_ink: rgb(shade(skin::DEEP, 0.35)).into(),
-            }
-        }
-        VisualKind::System => {
-            let acc = skin::LIME;
-            KindPalette {
-                accent: acc,
-                accent_soft: tint(acc, 0.4),
-                header_top: mix(tint(acc, 0.5), acc, 0.4),
-                header_bottom: mix(acc, skin::DEEP, 0.12),
-                body_top: mix(skin::DEEP, acc, 0.18),
-                body_bottom: mix(shade(skin::DEEP, 0.45), acc, 0.05),
-                border: mix(acc, skin::DEEP, 0.3),
-                border_hover: tint(acc, 0.3),
-                header_ink: rgb(shade(skin::DEEP, 0.4)).into(),
-            }
-        }
-        VisualKind::Note => {
-            let acc = skin::VIOLET;
-            KindPalette {
-                accent: acc,
-                accent_soft: tint(acc, 0.4),
-                header_top: mix(tint(acc, 0.48), acc, 0.35),
-                header_bottom: mix(acc, skin::DEEP, 0.2),
-                body_top: mix(skin::DEEP, acc, 0.28),
-                body_bottom: mix(shade(skin::DEEP, 0.36), acc, 0.08),
-                border: mix(acc, skin::DEEP, 0.22),
-                border_hover: tint(acc, 0.3),
-                header_ink: rgb(shade(skin::DEEP, 0.42)).into(),
-            }
-        }
+    let (accent, soft) = match kind {
+        VisualKind::Function => (d::FUNCTION, d::FUNCTION_SOFT),
+        VisualKind::System => (d::SYSTEM, d::SYSTEM_SOFT),
+        VisualKind::Note => (d::NOTE, d::NOTE_SOFT),
+    };
+    KindPalette { accent, soft }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn kind_accents_follow_shared_design_tokens() {
+        assert_eq!(kind_palette(VisualKind::Function).accent, d::FUNCTION);
+        assert_eq!(kind_palette(VisualKind::System).accent, d::SYSTEM);
+        assert_eq!(kind_palette(VisualKind::Note).accent, d::NOTE);
+        assert_eq!(kind_palette(VisualKind::Function).soft, d::FUNCTION_SOFT);
+        assert_eq!(kind_palette(VisualKind::System).soft, d::SYSTEM_SOFT);
+        assert_eq!(kind_palette(VisualKind::Note).soft, d::NOTE_SOFT);
     }
-}
 
-/// Background at the top of the graph surface (slightly lighter petrol).
-pub fn surface_top() -> u32 {
-    mix(skin::DEEP, skin::AQUA, 0.07)
-}
+    #[test]
+    fn card_hover_border_is_visible_on_node_surface() {
+        let ratio = d::contrast_ratio(CARD_BORDER_HOVER, d::NODE);
+        assert!(
+            ratio > 3.0,
+            "hover border {CARD_BORDER_HOVER:#08X} on NODE must exceed 3:1, got {ratio:.2}:1"
+        );
+        assert!(
+            d::contrast_ratio(CARD_BORDER, d::NODE) < ratio,
+            "hover border must be a visible step above resting border"
+        );
+    }
 
-/// Background at the bottom of the graph surface (deeper petrol).
-pub fn surface_bottom() -> u32 {
-    shade(skin::DEEP, 0.36)
-}
-
-/// Title-bar style dark LCD readout colour.
-pub fn lcd_bg() -> u32 {
-    shade(skin::LCD, 0.35)
-}
-
-/// Text colour for readouts printed on the dark LCD.
-pub fn lcd_text() -> u32 {
-    tint(skin::AQUA, 0.35)
+    #[test]
+    fn graph_paint_constants_are_shared_with_design() {
+        assert_eq!(CARD_BORDER, d::GRAPH_CARD_BORDER);
+        assert_eq!(CARD_BORDER_HOVER, d::GRAPH_CARD_BORDER_HOVER);
+        assert_eq!(DETAIL_ZOOM, d::GRAPH_DETAIL_ZOOM);
+        assert_eq!(META_ZOOM, d::GRAPH_META_ZOOM);
+        assert_eq!(PORT_DIAMETER, d::GRAPH_PORT_DIAMETER);
+        assert_eq!(PORT_OUTPUT_DIAMETER, 5.0);
+        assert_eq!(PORT_INPUT_DIAMETER, 4.0);
+        assert_eq!(WIRE_REST_ALPHA, d::GRAPH_WIRE_REST_ALPHA);
+    }
 }

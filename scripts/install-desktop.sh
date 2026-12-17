@@ -1,6 +1,7 @@
 #!/bin/sh
 # Install aero's user-local desktop integration without privileged operations.
-# Owned files: the aero binary, its two icons, and its .desktop launcher.
+# Owned files: the aero binary, its two icons, its .desktop launcher, and its
+# third-party notices.
 set -eu
 umask 022
 
@@ -15,6 +16,7 @@ Install aero into a user-local prefix (default: \$HOME/.local):
   DATADIR/applications/aero.desktop
   DATADIR/icons/hicolor/scalable/apps/aero.svg
   DATADIR/icons/hicolor/256x256/apps/aero.png
+  PREFIX/share/doc/aero/THIRD_PARTY_NOTICES.txt
 
 BINARY is the built release executable. If omitted, AERO_BIN is used, or the
 script looks for target/release/aero.
@@ -126,6 +128,7 @@ REPO_ROOT=$(CDPATH='' cd -- "$SCRIPT_DIR/.." && pwd -P)
 SVG_SRC="$REPO_ROOT/assets/aero.svg"
 PNG_SRC="$REPO_ROOT/assets/aero.png"
 DESKTOP_SRC="$REPO_ROOT/packaging/aero.desktop"
+NOTICES_SRC="$REPO_ROOT/packaging/THIRD_PARTY_NOTICES.txt"
 
 BIN_SRC=${1:-${AERO_BIN:-}}
 if [ -z "$BIN_SRC" ]; then
@@ -177,6 +180,7 @@ BIN_REL="${BIN_DIR#/}/aero"
 SVG_REL="${DATA_DIR#/}/icons/hicolor/scalable/apps/aero.svg"
 PNG_REL="${DATA_DIR#/}/icons/hicolor/256x256/apps/aero.png"
 DESKTOP_REL="${DATA_DIR#/}/applications/aero.desktop"
+NOTICES_REL="${PREFIX_DIR#/}/share/doc/aero/THIRD_PARTY_NOTICES.txt"
 
 # Preflight before touching any destination.
 command -v install >/dev/null 2>&1 || die "the 'install' command is required"
@@ -185,6 +189,7 @@ command -v install >/dev/null 2>&1 || die "the 'install' command is required"
 [ -f "$SVG_SRC" ] || die "missing icon source: $SVG_SRC"
 [ -f "$PNG_SRC" ] || die "missing icon source: $PNG_SRC"
 [ -f "$DESKTOP_SRC" ] || die "missing launcher source: $DESKTOP_SRC"
+[ -f "$NOTICES_SRC" ] || die "missing notices source: $NOTICES_SRC"
 
 # Resolve the staging root and reject any symlink component in destinations
 # before creating directories or writing files.
@@ -201,19 +206,22 @@ if [ -n "$DESTDIR_CLEAN" ]; then
   check_staged_path "launcher destination" "$DESKTOP_REL"
   check_staged_path "SVG icon destination" "$SVG_REL"
   check_staged_path "PNG icon destination" "$PNG_REL"
+  check_staged_path "notices destination" "$NOTICES_REL"
 fi
 
 BIN_DEST="${DESTDIR_ROOT}${BIN_DIR%/}/aero"
 SVG_DEST="${DESTDIR_ROOT}${DATA_DIR%/}/icons/hicolor/scalable/apps/aero.svg"
 PNG_DEST="${DESTDIR_ROOT}${DATA_DIR%/}/icons/hicolor/256x256/apps/aero.png"
 DESKTOP_DEST="${DESTDIR_ROOT}${DATA_DIR%/}/applications/aero.desktop"
+NOTICES_DEST="${DESTDIR_ROOT}${PREFIX_DIR%/}/share/doc/aero/THIRD_PARTY_NOTICES.txt"
 
 # Create only the directories owned by this integration.
 install -d -m 0755 -- \
   "$(dirname -- "$BIN_DEST")" \
   "$(dirname -- "$SVG_DEST")" \
   "$(dirname -- "$PNG_DEST")" \
-  "$(dirname -- "$DESKTOP_DEST")"
+  "$(dirname -- "$DESKTOP_DEST")" \
+  "$(dirname -- "$NOTICES_DEST")"
 
 if [ -e "$BIN_DEST" ] && [ "$BIN_SRC" -ef "$BIN_DEST" ]; then
   printf '  keeping  %s (already the source binary)\n' "$BIN_DEST"
@@ -223,12 +231,14 @@ fi
 install -m 0644 -- "$SVG_SRC" "$SVG_DEST"
 install -m 0644 -- "$PNG_SRC" "$PNG_DEST"
 install -m 0644 -- "$DESKTOP_SRC" "$DESKTOP_DEST"
+install -m 0644 -- "$NOTICES_SRC" "$NOTICES_DEST"
 
 printf 'Installed aero desktop integration:\n'
 printf '  binary   %s -> %s\n' "$BIN_SRC" "$BIN_DEST"
 printf '  icon     %s\n' "$SVG_DEST"
 printf '  icon     %s\n' "$PNG_DEST"
 printf '  launcher %s\n' "$DESKTOP_DEST"
+printf '  notices  %s\n' "$NOTICES_DEST"
 
 if [ -n "$DESTDIR_CLEAN" ]; then
   printf 'Staged under DESTDIR=%s; nothing was written outside the staging root.\n' "$DESTDIR_CLEAN"

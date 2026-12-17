@@ -33,21 +33,29 @@ WINDOW_SIZE = (1320, 860)
 SETTLE_SECONDS = 2.0
 FAKE_MODEL = "aero-fake/fake-vision"
 
-# Standard 1320x860 window-relative coordinates (matches docs/screens/*).
+# Standard 1320x860 window-relative coordinates for the Graphite Desk shell:
+# 48px app header + 30px status strip + graph document bar above the workspace
+# row; below that a 184px canvas rail, a 40px editor toolbar (centered at
+# y=165), the scene stage (x=208..1046, y=191..826), and a 248px docked
+# inspector on the right. Draw mode exposes Pen/Eraser/Capture in the
+# inspector; the selection page has an action bar above the 24px footer with
+# Append at the bottom-right. Measured against a fresh 1320x860 native frame.
 COORD = {
-    "draw_tool": (598, 181),
-    "undo": (672, 181),
-    "redo": (741, 181),
-    "capture_tool": (1250, 273),
-    "rail_add_canvas": (152, 211),
-    "rail_canvas_first": (97, 247),
-    "rail_canvas_second": (97, 288),
-    "append_proposal": (1195, 802),
+    "draw_tool": (561, 165),
+    "undo": (613, 165),
+    "redo": (644, 165),
+    "capture_tool": (1251, 212),
+    "rail_add_canvas": (119, 165),
+    "rail_canvas_first": (100, 200),
+    "rail_canvas_second": (100, 245),
+    "append_proposal": (1218, 812),
 }
-INK_STROKE = [(460, 552), (500, 552), (540, 552), (560, 570)]
-CAPTURE_RECT = (384, 474, 478, 154)  # x, y, width, height
-SINGLE_TAP = (520, 604)
-DOUBLE_TAP = (610, 604)
+# Interior of the graph stage (not the inspector or rail) for stroke checks.
+CANVAS_BOUNDS = (210, 193, 834, 632)  # x, y, width, height
+INK_STROKE = [(300, 680), (340, 680), (380, 680), (410, 700)]
+CAPTURE_RECT = (260, 630, 240, 110)  # x, y, width, height (encloses INK_STROKE)
+SINGLE_TAP = (320, 665)
+DOUBLE_TAP = (430, 695)
 
 PROPOSAL_TITLES = {
     "Drawn constraint": "system",
@@ -154,6 +162,49 @@ def install_fake_pi_launcher(bin_dir):
     launcher.write_text("#!%s\n%s" % (python, source), encoding="utf-8")
     os.chmod(launcher, 0o700)
     return launcher
+
+
+def install_dummy_provider_launcher(bin_dir, name, marker_path):
+    """Install a fail-closed dummy CLI that records any attempted invocation."""
+    python = Path(sys.executable).resolve()
+    if not python.is_absolute() or not python.is_file():
+        fail_with("resolved Python interpreter is not an absolute file: %s" % python)
+    marker_literal = json.dumps(str(marker_path))
+    name_literal = json.dumps(name)
+    script = (
+        "#!%s\n"
+        "import json, os, sys\n"
+        "marker = %s\n"
+        "record = {'provider': %s, 'argv': sys.argv[1:], 'cwd': os.getcwd()}\n"
+        "try:\n"
+        "    line = (json.dumps(record, sort_keys=True) + '\\n').encode('utf-8')\n"
+        "    fd = os.open(marker, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)\n"
+        "    try:\n"
+        "        os.write(fd, line)\n"
+        "    finally:\n"
+        "        os.close(fd)\n"
+        "except Exception:\n"
+        "    pass\n"
+        "sys.stderr.write('aero native-ui smoke dummy provider %s: unexpected invocation refused (marker written)\\n')\n"
+        "sys.stderr.flush()\n"
+        "sys.exit(97)\n"
+    ) % (python, marker_literal, name_literal, name)
+    launcher = bin_dir / name
+    launcher.write_text(script, encoding="utf-8")
+    os.chmod(launcher, 0o700)
+    return launcher
+
+
+def require_private_executable(path, root, label):
+    candidate = Path(path)
+    if not candidate.is_absolute() or not candidate.is_file() or not os.access(candidate, os.X_OK):
+        fail_with("%s is not an absolute executable file: %s" % (label, candidate))
+    resolved = candidate.resolve()
+    try:
+        resolved.relative_to(Path(root).resolve())
+    except ValueError:
+        fail_with("%s is outside the private sandbox: %s" % (label, candidate))
+    return candidate
 
 
 def parse_geometry(text):
@@ -316,6 +367,23 @@ class SmokeRunner:
         # the app's deliberately minimal PATH needs no python3 symlink, real
         # profile, or ambient tool directory.
         self.fake_pi = install_fake_pi_launcher(self.bin_dir)
+        self.unexpected_provider_log = self.sandbox / "unexpected-provider-invocations.log"
+        self.unexpected_provider_log.write_text("")
+        os.chmod(self.unexpected_provider_log, 0o600)
+        self.dummy_opencode = install_dummy_provider_launcher(
+            self.bin_dir, "opencode", self.unexpected_provider_log
+        )
+        self.dummy_codex = install_dummy_provider_launcher(
+            self.bin_dir, "codex", self.unexpected_provider_log
+        )
+        for label, path in (
+            ("AERO_PI_CLI", self.fake_pi),
+            ("AERO_OPENCODE_CLI", self.dummy_opencode),
+            ("AERO_CODEX_CLI", self.dummy_codex),
+        ):
+            require_private_executable(path, self.sandbox, label)
+        if len({self.fake_pi, self.dummy_opencode, self.dummy_codex}) != 3:
+            fail_with("provider CLI overrides are not distinct private executables")
 
         settings = {
             "last_workspace": str(self.workspace),
@@ -351,11 +419,15 @@ class SmokeRunner:
             "RUST_BACKTRACE": "1",
             "LIBGL_ALWAYS_SOFTWARE": "1",
             "AERO_PI_CLI": str(self.fake_pi),
-            "AERO_OPENCODE_CLI": str(self.fake_pi),
-            "AERO_CODEX_CLI": str(self.fake_pi),
+            "AERO_OPENCODE_CLI": str(self.dummy_opencode),
+            "AERO_CODEX_CLI": str(self.dummy_codex),
             "AERO_FAKE_PI_LOG": str(self.fake_log),
             "AERO_FAKE_PI_IMAGES": str(self.fake_images),
         }
+        for key in ("AERO_PI_CLI", "AERO_OPENCODE_CLI", "AERO_CODEX_CLI"):
+            if not app_env.get(key):
+                fail_with("provider override missing from app env: %s" % key)
+            require_private_executable(app_env[key], self.sandbox, key)
         vk_icd = os.environ.get("AERO_NATIVE_UI_VK_ICD")
         if vk_icd:
             app_env["VK_DRIVER_FILES"] = vk_icd
@@ -872,6 +944,59 @@ class SmokeRunner:
                     "%s: stroke %d pressure out of range" % (label, index),
                 )
 
+    def assert_stroke_from_drag(self, graph, screen_points, label):
+        """The saved stroke must come from the intended in-canvas drag.
+
+        Checks that exactly one stroke was stored (no toolbar/rail click leaked
+        ink), every pointer point was inside the scene stage and capture
+        region, and the stored world-space stroke has the same bounding-box
+        shape and direction as the synthetic pointer path.
+        """
+        strokes = graph.get("strokes", [])
+        self.check(len(strokes) == 1, "%s: expected exactly 1 ink stroke, saw %d" % (label, len(strokes)))
+        points = strokes[0].get("points", [])
+        self.check(len(points) >= 3, "%s: stroke has too few points (%d)" % (label, len(points)))
+        bx, by, bw, bh = CANVAS_BOUNDS
+        cx, cy, cw, ch = CAPTURE_RECT
+        for sx, sy in screen_points:
+            self.check(
+                bx <= sx <= bx + bw and by <= sy <= by + bh,
+                "%s: pointer point (%d,%d) is outside the intended canvas bounds %r"
+                % (label, sx, sy, CANVAS_BOUNDS),
+            )
+            self.check(
+                cx <= sx <= cx + cw and cy <= sy <= cy + ch,
+                "%s: pointer point (%d,%d) is outside the capture region %r"
+                % (label, sx, sy, CAPTURE_RECT),
+            )
+        xs = [float(point["x"]) for point in points]
+        ys = [float(point["y"]) for point in points]
+        world_w = max(xs) - min(xs)
+        world_h = max(ys) - min(ys)
+        screen_w = max(x for x, _ in screen_points) - min(x for x, _ in screen_points)
+        screen_h = max(y for _, y in screen_points) - min(y for _, y in screen_points)
+        self.check(
+            world_w > 0 and world_h > 0 and screen_w > 0 and screen_h > 0,
+            "%s: degenerate stroke geometry (world %.2fx%.2f, screen %dx%d)"
+            % (label, world_w, world_h, screen_w, screen_h),
+        )
+        world_ratio = world_w / world_h
+        screen_ratio = screen_w / screen_h
+        self.check(
+            abs(world_ratio - screen_ratio) / screen_ratio <= 0.25,
+            "%s: saved stroke aspect %.3f does not match the drawn pointer path %.3f"
+            % (label, world_ratio, screen_ratio),
+        )
+        dx_world = xs[-1] - xs[0]
+        dy_world = ys[-1] - ys[0]
+        dx_screen = screen_points[-1][0] - screen_points[0][0]
+        dy_screen = screen_points[-1][1] - screen_points[0][1]
+        self.check(
+            dx_world * dx_screen > 0 and dy_world * dy_screen > 0,
+            "%s: saved stroke direction does not match the intended pointer drag"
+            % label,
+        )
+
     def read_canvases(self):
         return self.read_json(self.canvases_path)
 
@@ -951,7 +1076,20 @@ class SmokeRunner:
                 "fake Pi PATH entry leaked the caller cwd: %r" % (entry,),
             )
 
+    def assert_no_unexpected_provider_invocations(self):
+        marker = getattr(
+            self, "unexpected_provider_log", self.sandbox / "unexpected-provider-invocations.log"
+        )
+        if not Path(marker).is_file():
+            self.fail("unexpected-provider invocation marker is missing: %s" % marker)
+        if Path(marker).stat().st_size != 0:
+            self.fail(
+                "unexpected provider invocation(s) refused by fail-closed dummy CLI: %s"
+                % Path(marker).read_text(encoding="utf-8", errors="replace").strip()[:2000]
+            )
+
     def assert_capture_payload(self, records):
+        self.assert_no_unexpected_provider_invocations()
         allowed = {"version", "list_models", "proposal"}
         unexpected = [record for record in records if record.get("kind") not in allowed]
         self.check(
@@ -1047,8 +1185,8 @@ class SmokeRunner:
             "DISPLAY": self.display,
             "XAUTHORITY": str(self.xauth),
             "AERO_PI_CLI": str(self.fake_pi),
-            "AERO_OPENCODE_CLI": str(self.fake_pi),
-            "AERO_CODEX_CLI": str(self.fake_pi),
+            "AERO_OPENCODE_CLI": str(self.dummy_opencode),
+            "AERO_CODEX_CLI": str(self.dummy_codex),
             "XDG_CONFIG_HOME": str(self.xdg_config),
             "XDG_DATA_HOME": str(self.xdg_data),
             "XDG_CACHE_HOME": str(self.xdg_cache),
@@ -1099,8 +1237,14 @@ class SmokeRunner:
         )
         saved = Path(attachment.get("saved") or "")
         self.check(
-            saved.is_file() and path_within(saved, self.artifacts),
-            "saved attachment missing outside artifacts: %s" % saved,
+            saved.is_file() and path_within(saved, self.fake_images),
+            "saved attachment missing outside received-images: %s" % saved,
+        )
+        received = sorted(path for path in self.fake_images.iterdir() if path.is_file())
+        self.check(
+            len(received) == 1 and received[0].resolve() == saved.resolve(),
+            "expected exactly 1 model-visible attachment file, saw %r"
+            % ([str(path) for path in received],),
         )
         data = saved.read_bytes()
         self.check(len(data) == attachment.get("bytes"), "attachment byte count mismatch")
@@ -1111,15 +1255,32 @@ class SmokeRunner:
         width = int.from_bytes(data[16:20], "big")
         height = int.from_bytes(data[20:24], "big")
         region_w, region_h = CAPTURE_RECT[2], CAPTURE_RECT[3]
-        self.check(width >= region_w and height >= region_h, "captured PNG %dx%d is smaller than the dragged region" % (width, height))
+        self.check(
+            width >= region_w and height >= region_h,
+            "captured PNG %dx%d is smaller than the dragged region %dx%d"
+            % (width, height, region_w, region_h),
+        )
         self.check(
             width <= 2400 and height <= 2400 and width * height <= 4_000_000,
             "captured PNG %dx%d exceeds the 2400 px and 4 megapixel bounds" % (width, height),
         )
+        self.check(
+            width < WINDOW_SIZE[0] and height < WINDOW_SIZE[1],
+            "captured PNG %dx%d looks like the whole window instead of the dragged crop"
+            % (width, height),
+        )
         expected_ratio = region_w / region_h
         self.check(
-            abs(width / height - expected_ratio) < 0.35,
-            "captured PNG aspect %dx%d does not match the dragged region %dx%d" % (width, height, region_w, region_h),
+            abs(width / height - expected_ratio) / expected_ratio <= 0.03,
+            "captured PNG aspect %dx%d does not match the dragged region %dx%d"
+            % (width, height, region_w, region_h),
+        )
+        scale_x = width / region_w
+        scale_y = height / region_h
+        self.check(
+            abs(scale_x - scale_y) / max(scale_x, scale_y) <= 0.03,
+            "captured PNG %dx%d is not a uniform crop of the dragged %dx%d region"
+            % (width, height, region_w, region_h),
         )
         self.evidence["capture_png"] = {
             "saved": str(saved),
@@ -1127,6 +1288,9 @@ class SmokeRunner:
             "height": height,
             "bytes": len(data),
             "sha256": digest,
+            "drag_region": {"x": CAPTURE_RECT[0], "y": CAPTURE_RECT[1], "width": region_w, "height": region_h},
+            "scale_x": round(scale_x, 4),
+            "scale_y": round(scale_y, 4),
         }
         self.log(
             "[payload] 1 PNG %dx%d %d bytes sha256=%s; prompt=%d chars; cwd empty temp dir"
@@ -1155,6 +1319,7 @@ class SmokeRunner:
             timeout=8.0,
         )
         self.validate_graph(baseline, "graph-after-draw")
+        self.assert_stroke_from_drag(baseline, INK_STROKE, "graph-after-draw")
         self.save_snapshot("graph-after-draw.json", baseline)
         baseline_nodes = len(baseline["nodes"])
         baseline_edges = len(baseline["edges"])
@@ -1164,7 +1329,7 @@ class SmokeRunner:
         baseline_stroke = baseline["strokes"][0]
         self.check(baseline_stroke["points"], "drawn stroke has no points")
         self.log(
-            "[draw] autosaved graph: %d nodes, %d edges, %d stroke (%d points)"
+            "[draw] autosaved graph: %d nodes, %d edges, %d stroke (%d points), stroke confined to intended canvas/region"
             % (baseline_nodes, baseline_edges, len(baseline["strokes"]), len(baseline_stroke["points"]))
         )
 
@@ -1184,7 +1349,7 @@ class SmokeRunner:
         # Single tap inside the marquee must not send and must not alter the graph.
         self.set_stage("single-tap")
         self.tap(*SINGLE_TAP)
-        time.sleep(1.2)  # longer than the 450 ms double-tap window
+        time.sleep(1.0)  # longer than the 450 ms double-tap window
         self.check_app_alive()
         self.check(
             self.proposal_count() == 0,
@@ -1196,7 +1361,10 @@ class SmokeRunner:
         )
         self.log("[single-tap] no request, no graph change")
 
-        # Double tap inside the marquee sends exactly one tool-free PNG request.
+        # Double tap inside the marquee opens the captured-region selection page
+        # and sends exactly one tool-free PNG request (auto-send once the crop
+        # is rendered for a ready vision model). Nothing is appended until the
+        # explicit Append action on that page.
         self.set_stage("double-tap")
         self.double_tap(*DOUBLE_TAP)
         self.wait_for(
@@ -1207,13 +1375,23 @@ class SmokeRunner:
             ),
             timeout=12.0,
         )
-        time.sleep(1.5)  # allow the selection panel to parse and display the reply
+        self.wait_for(
+            "fake Pi to receive the single model-visible crop attachment",
+            lambda: (
+                len(list(self.fake_images.glob("attachment-*.png"))) == 1,
+                "received attachments=%d"
+                % len(list(self.fake_images.glob("attachment-*.png"))),
+            ),
+            timeout=6.0,
+        )
+        time.sleep(0.8)  # allow the selection page to parse and display the reply
         records = self.read_pi_log()
         self.assert_capture_payload(records)
         self.check(
             self.read_json(self.graph_path) == baseline,
             "previewing the proposal modified the saved graph before Append",
         )
+        self.check(self.proposal_count() == 1, "double tap produced more than one proposal")
         self.save_snapshot("fake-pi-summary.json", {"invocations": records})
 
         # Stage 3: Append -> persisted graph; Undo -> exact baseline; Redo -> persisted proposal.
@@ -1281,6 +1459,26 @@ class SmokeRunner:
         book = self.read_canvases()
         first_id = book["active"]
         first_name = book["canvases"][0]["name"]
+
+        # The rail Add key opens a real modal dialog; Esc must dismiss it
+        # without creating a canvas, changing the book, or leaving a stale
+        # modal blocking the next dialog.
+        self.click(*COORD["rail_add_canvas"], settle=0.6)
+        self.key("Escape", settle=0.4)
+        time.sleep(0.3)
+        cancelled_book = self.read_canvases()
+        self.check(
+            len(cancelled_book.get("canvases", [])) == 1
+            and cancelled_book.get("active") == first_id,
+            "cancelling the New canvas dialog changed the canvas book: %r"
+            % (cancelled_book,),
+        )
+        self.check(
+            self.read_json(self.graph_path) == appended,
+            "cancelling the New canvas dialog changed the saved graph",
+        )
+        self.log("[canvases] New canvas dialog Esc cancel kept the book unchanged")
+
         self.click(*COORD["rail_add_canvas"], settle=0.8)
         self.type_text("Second canvas", settle=0.4)
         self.key("Return", settle=0.5)
@@ -1392,6 +1590,17 @@ class SmokeRunner:
         )
         self.final_book = self.read_json(self.canvases_path)
         self.final_graph = self.read_json(self.graph_path)
+        final_records = self.read_pi_log()
+        self.check(
+            self.proposal_count() == 1,
+            "expected exactly 1 proposal across the whole run, saw %d" % self.proposal_count(),
+        )
+        self.check(
+            all(record.get("kind") in ("version", "list_models", "proposal") for record in final_records),
+            "unexpected fake Pi invocation remained in the log: %r"
+            % [record.get("kind") for record in final_records],
+        )
+        self.assert_no_unexpected_provider_invocations()
 
         self.set_stage("summary")
         self.evidence.update(
@@ -1411,6 +1620,7 @@ class SmokeRunner:
                     {"id": c["id"], "name": c["name"]} for c in self.final_book["canvases"]
                 ],
                 "final_active_canvas": self.final_book["active"],
+                "proposal_invocations": 1,
                 "clean_exit_statuses": [0, 0],
                 "artifacts": str(self.artifacts),
             }
@@ -1444,10 +1654,23 @@ class SmokeRunner:
             except Exception as error:
                 kinds = ["<unreadable fake log: %s>" % error]
             details.append("fake Pi invocations: %s" % (kinds or "<none>"))
+        marker = getattr(self, "unexpected_provider_log", None)
+        if marker is not None and Path(marker).exists() and Path(marker).stat().st_size:
+            details.append(
+                "unexpected provider invocations:\n%s" % self.tail(marker, 10)
+            )
         if self.app_err_path is not None and Path(self.app_err_path).exists():
             details.append("app stderr (last 20 lines):\n%s" % self.tail(self.app_err_path, 20))
         if self.xvfb is not None:
             details.append("xvfb log: %s" % (self.artifacts / "xvfb.log"))
+        for attr, name in (("graph_path", "failure-graph.json"), ("canvases_path", "failure-canvases.json")):
+            path = getattr(self, attr, None)
+            if path is not None and Path(path).is_file():
+                try:
+                    shutil.copyfile(path, self.artifacts / name)
+                    details.append("snapshot: %s" % (self.artifacts / name))
+                except OSError as error:
+                    details.append("snapshot %s failed: %s" % (name, error))
         report = "\n".join(details) + "\n"
         (self.artifacts / "failure.txt").write_text(report)
         self.write_run_info(

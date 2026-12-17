@@ -633,20 +633,30 @@ fn streaming_preview_and_ellipsis_match_gpui_model_behavior() {
     assert!(!empty);
     assert_eq!(lines, wrap_chars(&reference, 24, 2));
 
-    let ellipsize_cases = [
-        ("short", 10, "short"),
-        ("hello world", 8, "hello w…"),
-        ("héllo wörld", 6, "héllo…"),
-        ("exactlyten", 10, "exactlyten"),
-        ("exactlyten!", 10, "exactlyte…"),
-    ];
-    for (text, max, expected) in ellipsize_cases {
-        assert_eq!(ellipsize_chars(text, max), expected);
+    // Detail titles use measured fitting in text::fit_text instead of a
+    // character budget, so wide/unicode glyphs and huge titles still fit.
+    for (text, max_w, wants_ellipsis) in [
+        ("short", 200.0_f32, false),
+        ("WWWWWWWWWWWWWWWWWWWW", 60.0, true),
+        ("界界界界界界界界界界", 60.0, true),
+        ("héllo wörld", 60.0, true),
+    ] {
+        let fitted = text::fit_text(text, 13.0, true, max_w);
+        assert!(
+            text::measure(&fitted, 13.0, true) <= max_w + 0.05,
+            "{fitted:?} must fit within {max_w}px"
+        );
+        assert_eq!(fitted.ends_with('…'), wants_ellipsis, "{fitted:?}");
     }
-    assert_eq!(
-        ellipsize_chars(&"T".repeat(2_000_000), 12),
-        format!("{}…", "T".repeat(11))
-    );
+    let huge = "T".repeat(2_000_000);
+    let fitted = text::fit_text(&huge, 13.0, true, 40.0);
+    assert!(fitted.ends_with('…'));
+    assert!(text::measure(&fitted, 13.0, true) <= 40.05);
+
+    // Inline normalization never lets controls introduce a second card line.
+    assert!(matches!(clean_inline("plain"), Cow::Borrowed("plain")));
+    assert_eq!(clean_inline("a\nb\rz\u{2028}q"), "a b z q");
+    assert_eq!(clean_inline("héllo 🧪 界"), "héllo 🧪 界");
 
     // Body stats count Unicode scalar values like chars(), not bytes.
     for body in ["", "abc", "héllo\n\n wörld 🧪", "a\n b\n"] {

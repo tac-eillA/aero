@@ -1,5 +1,6 @@
-//! Low-level painting for the graph surface: deep petrol background with a
-//! subtle dotted grid and glossy, smooth curved wires.
+//! Low-level painting for the graph surface: a flat graphite ground with a
+//! finely spaced dotted grid, understated kind-coloured wires with midpoint
+//! direction chevrons, and the ink/marquee overlay.
 //!
 //! Everything is painted into the `canvas` element that sits underneath the
 //! node cards. Coordinates come in as canvas-local pixels; the canvas origin
@@ -7,14 +8,15 @@
 //! coordinates.
 
 use gpui::{
-    Background, BorderStyle, Bounds, Path, PathBuilder, Pixels, Window, fill, linear_color_stop,
-    linear_gradient, point, px, rgb, size,
+    Background, BorderStyle, Bounds, Hsla, Path, PathBuilder, Pixels, Window, fill, point, px, rgb,
+    size,
 };
+
+use aero::design as d;
 
 use crate::editor::geometry::{Viewport, dist, point_at_fraction, tangent_at_fraction};
 use crate::editor::ink::{self, InkPaths};
 use crate::editor::theme;
-use crate::skin;
 
 /// A painted wire in canvas-local screen coordinates.
 pub struct WireVisual {
@@ -37,7 +39,6 @@ pub enum PendingState {
 /// The wire currently being drawn from an output port.
 pub struct PendingWire {
     pub points: Vec<(f32, f32)>,
-    pub accent: u32,
     pub state: PendingState,
 }
 
@@ -83,6 +84,15 @@ pub struct InkScene {
     pub marquee: Option<MarqueeVisual>,
 }
 
+/// Grid dot radii and tiers, in screen pixels. Shared with the capture
+/// rasterizer so the model-facing crop matches the live surface.
+pub const GRID_MINOR_RADIUS: f32 = d::GRAPH_GRID_MINOR_RADIUS;
+pub const GRID_MID_RADIUS: f32 = d::GRAPH_GRID_MID_RADIUS;
+pub const GRID_MAJOR_RADIUS: f32 = d::GRAPH_GRID_MAJOR_RADIUS;
+pub const GRID_MINOR_ALPHA: f32 = d::GRAPH_GRID_MINOR_ALPHA;
+pub const GRID_MID_ALPHA: f32 = d::GRAPH_GRID_MID_ALPHA;
+pub const GRID_MAJOR_ALPHA: f32 = d::GRAPH_GRID_MAJOR_ALPHA;
+
 /// Paint the freehand ink layer, the transient marquee overlay and the stylus
 /// cursor ring into the overlay canvas. Paths in `base`/`draft` are already in
 /// window coordinates.
@@ -105,17 +115,17 @@ pub fn paint_ink(bounds: Bounds<Pixels>, scene: &InkScene, window: &mut Window) 
             // Translucent footprint plus a crisp rim so the eraser reads as a
             // soft tool, not as ink that was just drawn.
             if let Some(disc) = ink::disc_path(cx, cy, (radius - 0.8).max(0.5)) {
-                window.paint_path(disc, theme::alpha(skin::PAPER, 0.10));
+                window.paint_path(disc, theme::alpha(d::TEXT, 0.10));
             }
             if let Some(ring) = ink::ring_path(cx, cy, radius, 1.5) {
-                window.paint_path(ring, theme::alpha(skin::PAPER, 0.82));
+                window.paint_path(ring, theme::alpha(d::TEXT, 0.82));
             }
         } else {
             if let Some(ring) = ink::ring_path(cx, cy, radius + 1.5, 1.1) {
-                window.paint_path(ring, theme::alpha(theme::tint(cursor.color, 0.45), 0.85));
+                window.paint_path(ring, theme::alpha(cursor.color, 0.90));
             }
             if let Some(dot) = ink::disc_path(cx, cy, 1.3) {
-                window.paint_path(dot, theme::alpha(skin::PAPER, 0.85));
+                window.paint_path(dot, theme::alpha(d::TEXT, 0.85));
             }
         }
     }
@@ -138,10 +148,8 @@ fn fill_screen_rect(
     ));
 }
 
-/// Paint the signature capture marquee: subtle dimming outside the rectangle,
-/// a light cyan tint inside, a bright refractive rim and unmistakable corner
-/// brackets. Uses only shared skin colors and translucent fills (no opaque
-/// light panels), so the dark petrol graph stays legible.
+/// Paint the capture marquee: a restrained iris rim and fill, a dark scrim
+/// outside the selection, and four crisp corner brackets. No bloom or glow.
 fn paint_marquee(bounds: Bounds<Pixels>, marquee: &MarqueeVisual, window: &mut Window) {
     let ox = f32::from(bounds.origin.x);
     let oy = f32::from(bounds.origin.y);
@@ -159,102 +167,47 @@ fn paint_marquee(bounds: Bounds<Pixels>, marquee: &MarqueeVisual, window: &mut W
     }
     let active = marquee.active;
 
-    // Subtle outside dimming (four bands, leaving the region itself clear).
-    let dim = theme::alpha(skin::DEEP, if active { 0.34 } else { 0.18 });
+    // Outside scrim (four bands, leaving the region itself clear).
+    let dim = theme::alpha(d::ROOT, if active { 0.22 } else { 0.16 });
     fill_screen_rect(ox, oy, ox + width, y0, dim, window);
     fill_screen_rect(ox, y1, ox + width, oy + height, dim, window);
     fill_screen_rect(ox, y0, x0, y1, dim, window);
     fill_screen_rect(x1, y0, ox + width, y1, dim, window);
 
-    // Light tint inside the capture area so the region reads as selected.
+    // Iris tint inside the capture area so the region reads as selected.
     fill_screen_rect(
         x0,
         y0,
         x1,
         y1,
-        theme::alpha(skin::AQUA, if active { 0.09 } else { 0.055 }),
+        theme::alpha(d::ACCENT, if active { 0.08 } else { 0.05 }),
         window,
     );
 
-    // Soft outer glow + crisp cyan rim.
-    let rim = theme::alpha(
-        theme::tint(skin::AQUA, 0.30),
-        if active { 0.98 } else { 0.72 },
-    );
-    if active {
-        let glow = theme::alpha(skin::AQUA, 0.22);
-        fill_screen_rect(x0 - 5.0, y0 - 5.0, x1 + 5.0, y0, glow, window);
-        fill_screen_rect(x0 - 5.0, y1, x1 + 5.0, y1 + 5.0, glow, window);
-        fill_screen_rect(x0 - 5.0, y0, x0, y1, glow, window);
-        fill_screen_rect(x1, y0, x1 + 5.0, y1, glow, window);
-    }
-    let border = if active { 2.0 } else { 1.5 };
+    // 1.5px iris rim.
+    let rim = theme::alpha(d::ACCENT, if active { 1.0 } else { 0.72 });
+    let border = 1.5_f32;
     fill_screen_rect(x0, y0, x1, y0 + border, rim, window);
     fill_screen_rect(x0, y1 - border, x1, y1, rim, window);
     fill_screen_rect(x0, y0 + border, x0 + border, y1 - border, rim, window);
     fill_screen_rect(x1 - border, y0 + border, x1, y1 - border, rim, window);
 
-    // Corner brackets: thick bright cyan L-shapes, the unmistakable marquee
-    // cue. Slightly inset so they sit cleanly on the rim.
-    let arm = ((x1 - x0).min(y1 - y0) * 0.22).clamp(10.0, 22.0);
-    let t = if active { 3.5 } else { 2.5 };
-    let bracket = theme::alpha(theme::tint(skin::AQUA, 0.45), 0.99);
-    let bracket_glow = theme::alpha(skin::AQUA, 0.26);
-    let corners = [
-        (x0, y0, 1.0_f32, 1.0_f32),
-        (x1, y0, -1.0_f32, 1.0_f32),
-        (x0, y1, 1.0_f32, -1.0_f32),
-        (x1, y1, -1.0_f32, -1.0_f32),
-    ];
-    for (cx, cy, sx, sy) in corners {
-        let hx0 = if sx > 0.0 { cx } else { cx - arm };
-        let hx1 = if sx > 0.0 { cx + arm } else { cx };
-        let vy0 = if sy > 0.0 { cy } else { cy - arm };
-        let vy1 = if sy > 0.0 { cy + arm } else { cy };
-        // Glow behind each bracket arm.
-        fill_screen_rect(
-            hx0 - 2.0,
-            if sy > 0.0 { cy - 2.0 } else { cy - t },
-            hx1 + 2.0,
-            if sy > 0.0 { cy + t } else { cy + 2.0 },
-            bracket_glow,
-            window,
-        );
-        fill_screen_rect(
-            if sx > 0.0 { cx - 2.0 } else { cx - t },
-            vy0 - 2.0,
-            if sx > 0.0 { cx + t } else { cx + 2.0 },
-            vy1 + 2.0,
-            bracket_glow,
-            window,
-        );
-        // Bright bracket bars.
-        fill_screen_rect(
-            hx0,
-            if sy > 0.0 { cy } else { cy - t },
-            hx1,
-            if sy > 0.0 { cy + t } else { cy },
-            bracket,
-            window,
-        );
-        fill_screen_rect(
-            if sx > 0.0 { cx } else { cx - t },
-            vy0,
-            if sx > 0.0 { cx + t } else { cx },
-            vy1,
-            bracket,
-            window,
-        );
-    }
+    // Four 8px x 2px corner brackets, drawn inside the rim.
+    let arm = 8.0_f32;
+    let t = 2.0_f32;
+    let bracket = theme::alpha(d::ACCENT, if active { 1.0 } else { 0.80 });
+    // Top-left, top-right, bottom-left, bottom-right.
+    fill_screen_rect(x0, y0, x0 + arm, y0 + t, bracket, window);
+    fill_screen_rect(x0, y0, x0 + t, y0 + arm, bracket, window);
 
-    // Small centre ticks reinforce the midpoint when the region is large.
-    if active && (x1 - x0) > 90.0 && (y1 - y0) > 90.0 {
-        let cx = (x0 + x1) * 0.5;
-        let cy = (y0 + y1) * 0.5;
-        let tick = theme::alpha(theme::tint(skin::AQUA, 0.20), 0.55);
-        fill_screen_rect(cx - 5.0, cy - 0.75, cx + 5.0, cy + 0.75, tick, window);
-        fill_screen_rect(cx - 0.75, cy - 5.0, cx + 0.75, cy + 5.0, tick, window);
-    }
+    fill_screen_rect(x1 - arm, y0, x1, y0 + t, bracket, window);
+    fill_screen_rect(x1 - t, y0, x1, y0 + arm, bracket, window);
+
+    fill_screen_rect(x0, y1 - t, x0 + arm, y1, bracket, window);
+    fill_screen_rect(x0, y1 - arm, x0 + t, y1, bracket, window);
+
+    fill_screen_rect(x1 - arm, y1 - t, x1, y1, bracket, window);
+    fill_screen_rect(x1 - t, y1 - arm, x1, y1, bracket, window);
 }
 
 /// Paint the whole graph surface into the given canvas bounds.
@@ -266,7 +219,7 @@ pub fn paint(bounds: Bounds<Pixels>, scene: &Scene, window: &mut Window) {
         return;
     }
 
-    paint_background(bounds, width, height, window);
+    paint_background(bounds, window);
     paint_grid(origin, width, height, scene.viewport, window);
 
     for wire in scene.wires {
@@ -284,86 +237,38 @@ pub fn paint(bounds: Bounds<Pixels>, scene: &Scene, window: &mut Window) {
         paint_pending(origin, pending, window);
     }
 
-    // Crisp inner edge so the surface reads as a recessed instrument well.
+    // Iris frame while panning the surface.
     if scene.panning {
         window.paint_quad(gpui::outline(
             bounds,
-            theme::alpha(skin::AQUA, 0.35),
+            theme::alpha(d::ACCENT, 0.55),
             BorderStyle::Solid,
         ));
     }
 }
 
-fn paint_background(bounds: Bounds<Pixels>, width: f32, height: f32, window: &mut Window) {
-    // Deep petrol base with a soft top-to-bottom falloff.
-    window.paint_quad(fill(
-        bounds,
-        theme::vgrad(
-            gpui::rgb(theme::surface_top()),
-            gpui::rgb(theme::surface_bottom()),
-        ),
-    ));
+fn paint_background(bounds: Bounds<Pixels>, window: &mut Window) {
+    // One calm, flat graphite ground.
+    window.paint_quad(fill(bounds, rgb(d::GRAPH)));
+}
 
-    // Cool light sheen across the top third.
-    let sheen_h = height * 0.42;
-    window.paint_quad(fill(
-        Bounds::new(bounds.origin, size(px(width), px(sheen_h))),
-        linear_gradient(
-            180.0,
-            linear_color_stop(theme::alpha(theme::tint(skin::AQUA, 0.55), 0.07), 0.0),
-            linear_color_stop(theme::alpha(theme::tint(skin::AQUA, 0.55), 0.0), 1.0),
-        ),
-    ));
-
-    // Grounding shadow at the bottom.
-    let bottom_h = height * 0.36;
-    window.paint_quad(fill(
+fn paint_dot(sx: f32, sy: f32, radius: f32, color: Hsla, window: &mut Window) {
+    window.paint_quad(gpui::quad(
         Bounds::new(
-            point(bounds.origin.x, bounds.origin.y + px(height - bottom_h)),
-            size(px(width), px(bottom_h)),
+            point(px(sx - radius), px(sy - radius)),
+            size(px(radius * 2.0), px(radius * 2.0)),
         ),
-        linear_gradient(
-            180.0,
-            linear_color_stop(theme::alpha(0x000000, 0.0), 0.0),
-            linear_color_stop(theme::alpha(0x000000, 0.32), 1.0),
-        ),
-    ));
-
-    // Vignette bars along the edges for depth.
-    let edge_w = 22.0_f32.min(width * 0.08);
-    window.paint_quad(fill(
-        Bounds::new(bounds.origin, size(px(edge_w), px(height))),
-        linear_gradient(
-            90.0,
-            linear_color_stop(theme::alpha(0x000000, 0.26), 0.0),
-            linear_color_stop(theme::alpha(0x000000, 0.0), 1.0),
-        ),
-    ));
-    window.paint_quad(fill(
-        Bounds::new(
-            point(bounds.origin.x + px(width - edge_w), bounds.origin.y),
-            size(px(edge_w), px(height)),
-        ),
-        linear_gradient(
-            90.0,
-            linear_color_stop(theme::alpha(0x000000, 0.0), 0.0),
-            linear_color_stop(theme::alpha(0x000000, 0.26), 1.0),
-        ),
-    ));
-    let edge_h = 16.0_f32.min(height * 0.06);
-    window.paint_quad(fill(
-        Bounds::new(bounds.origin, size(px(width), px(edge_h))),
-        linear_gradient(
-            180.0,
-            linear_color_stop(theme::alpha(0x000000, 0.24), 0.0),
-            linear_color_stop(theme::alpha(0x000000, 0.0), 1.0),
-        ),
+        px(radius),
+        color,
+        px(0.0),
+        gpui::transparent_black(),
+        BorderStyle::Solid,
     ));
 }
 
 /// Dotted grid in world space. The cell doubles when zoomed far out so dots
-/// never crowd into noise; every fourth intersection gets a brighter aqua dot
-/// to give the surface an instrument-grid cadence.
+/// never crowd into noise. Minor dots sit at 18% tertiary ink, every second
+/// intersection at 30%, and every fourth at 46% — never dominating the cards.
 fn paint_grid(
     origin: (f32, f32),
     width: f32,
@@ -394,8 +299,9 @@ fn paint_grid(
         return;
     }
 
-    let minor = theme::alpha(skin::MUTED, 0.16);
-    let major = theme::alpha(skin::AQUA, 0.34);
+    let minor = theme::alpha(d::TERTIARY, GRID_MINOR_ALPHA);
+    let mid = theme::alpha(d::TERTIARY, GRID_MID_ALPHA);
+    let major = theme::alpha(d::TERTIARY, GRID_MAJOR_ALPHA);
 
     for i in i0..=i1 {
         let sx = origin.0 + (i as f32 * cell) * zoom + viewport.pan_x;
@@ -404,44 +310,18 @@ fn paint_grid(
             let is_major = (i % (4 * stride)) == 0 && (j % (4 * stride)) == 0;
             let is_mid = (i % (2 * stride)) == 0 && (j % (2 * stride)) == 0;
             if is_major {
-                let r = px(1.9);
-                window.paint_quad(gpui::quad(
-                    Bounds::new(point(px(sx - 1.9), px(sy - 1.9)), size(px(3.8), px(3.8))),
-                    r,
-                    major,
-                    px(0.0),
-                    gpui::transparent_black(),
-                    BorderStyle::Solid,
-                ));
+                paint_dot(sx, sy, GRID_MAJOR_RADIUS, major, window);
             } else if is_mid {
-                window.paint_quad(gpui::quad(
-                    Bounds::new(point(px(sx - 1.5), px(sy - 1.5)), size(px(3.0), px(3.0))),
-                    px(1.5),
-                    theme::alpha(skin::MUTED, 0.24),
-                    px(0.0),
-                    gpui::transparent_black(),
-                    BorderStyle::Solid,
-                ));
+                paint_dot(sx, sy, GRID_MID_RADIUS, mid, window);
             } else {
-                let d = 2.2_f32;
-                window.paint_quad(gpui::quad(
-                    Bounds::new(
-                        point(px(sx - d * 0.5), px(sy - d * 0.5)),
-                        size(px(d), px(d)),
-                    ),
-                    px(d * 0.5),
-                    minor,
-                    px(0.0),
-                    gpui::transparent_black(),
-                    BorderStyle::Solid,
-                ));
+                paint_dot(sx, sy, GRID_MINOR_RADIUS, minor, window);
             }
         }
     }
 }
 
 /// Build a filled ribbon polygon around a sampled centre line. `half` is the
-/// half width and `offset` nudges the ribbon (used for drop shadows/highlights).
+/// half width and `offset` nudges the ribbon.
 fn ribbon_path(points: &[(f32, f32)], half: f32, offset: (f32, f32)) -> Option<Path<Pixels>> {
     if points.len() < 2 {
         return None;
@@ -502,8 +382,7 @@ fn polyline_length(points: &[(f32, f32)]) -> f32 {
     points.windows(2).map(|w| dist(w[0], w[1])).sum()
 }
 
-/// Paint a glossy arrow head (two short strokes forming a chevron) centered at
-/// the given fraction of the wire.
+/// Paint a flat direction chevron centered at the given fraction of the wire.
 fn paint_arrow(
     points: &[(f32, f32)],
     fraction: f32,
@@ -554,94 +433,39 @@ fn paint_wire(
         .map(|p| (p.0 + origin.0, p.1 + origin.1))
         .collect();
 
-    let (glow_w, shadow_w, main_w, core, glow_a) = if selected {
+    // Flat bezier strokes: rest 1.75px kind colour at 72%, hover 2px at full
+    // strength, selected 2.25px iris with a larger chevron and terminal dots.
+    let (color, width_px, chevron_px, alpha) = if selected {
         (
-            15.0_f32,
-            4.8_f32,
-            3.6_f32,
-            theme::tint(accent, 0.55),
-            0.30_f32,
+            d::ACCENT,
+            theme::WIRE_SELECTED_W,
+            theme::WIRE_SELECTED_CHEVRON,
+            1.0,
         )
     } else if hovered {
-        (
-            11.0_f32,
-            4.2_f32,
-            3.0_f32,
-            theme::tint(accent, 0.28),
-            0.20_f32,
-        )
+        (accent, theme::WIRE_HOVER_W, theme::WIRE_REST_CHEVRON, 1.0)
     } else {
-        (6.0_f32, 3.4_f32, 2.3_f32, accent, 0.08_f32)
+        (
+            accent,
+            theme::WIRE_REST_W,
+            theme::WIRE_REST_CHEVRON,
+            theme::WIRE_REST_ALPHA,
+        )
     };
-
-    // Soft outer glow.
-    paint_ribbon(
-        &pts,
-        glow_w * 0.5,
-        (0.0, 0.0),
-        theme::alpha(accent, glow_a),
-        window,
-    );
-    if selected {
-        paint_ribbon(
-            &pts,
-            glow_w * 0.34,
-            (0.0, 0.0),
-            theme::alpha(accent, 0.20),
-            window,
-        );
-    }
-    // Dark under-stroke for separation from the petrol grid.
-    paint_ribbon(
-        &pts,
-        shadow_w * 0.5,
-        (0.0, 1.7),
-        theme::alpha(0x000000, 0.5),
-        window,
-    );
-    // Core.
-    paint_ribbon(
-        &pts,
-        main_w * 0.5,
-        (0.0, 0.0),
-        theme::alpha(core, 0.96),
-        window,
-    );
-    // Glossy top highlight, like a rounded glass tube.
-    paint_ribbon(
-        &pts,
-        (main_w * 0.17).max(0.75),
-        (-0.2, -0.55),
-        theme::alpha(theme::tint(core, 0.75), if selected { 0.8 } else { 0.5 }),
-        window,
-    );
-    // Direction chevron.
-    let arrow_color = theme::alpha(theme::tint(core, if selected { 0.5 } else { 0.15 }), 0.98);
-    paint_arrow(
-        &pts,
-        0.5,
-        if selected {
-            11.0
-        } else if hovered {
-            9.5
-        } else {
-            8.5
-        },
-        arrow_color,
-        window,
-    );
+    let stroke = theme::alpha(color, alpha);
+    paint_ribbon(&pts, width_px * 0.5, (0.0, 0.0), stroke, window);
+    paint_arrow(&pts, 0.5, chevron_px, stroke, window);
 
     if selected {
-        // Bright terminal beads mark the selected connection.
+        // 6px iris terminal dots mark the selected connection.
         for p in [pts[0], pts[pts.len() - 1]] {
-            window.paint_quad(gpui::quad(
-                Bounds::new(point(px(p.0 - 3.6), px(p.1 - 3.6)), size(px(7.2), px(7.2))),
-                px(3.6),
-                theme::alpha(theme::tint(core, 0.7), 0.95),
-                px(0.0),
-                gpui::transparent_black(),
-                BorderStyle::Solid,
-            ));
+            paint_dot(
+                p.0,
+                p.1,
+                theme::WIRE_TERMINAL_RADIUS,
+                theme::alpha(color, 1.0),
+                window,
+            );
         }
     }
 }
@@ -714,51 +538,24 @@ fn paint_pending(origin: (f32, f32), pending: &PendingWire, window: &mut Window)
         .map(|p| (p.0 + origin.0, p.1 + origin.1))
         .collect();
 
+    // Pending wires are iris (danger when invalid): snapped is a solid 2px
+    // cable, free/invalid are 2px dashed. No glow or tube highlight.
     let (color, dash) = match pending.state {
-        PendingState::Snapped => (pending.accent, false),
-        PendingState::Free => (pending.accent, true),
-        PendingState::Invalid => (theme::DANGER, true),
+        PendingState::Snapped => (d::ACCENT, false),
+        PendingState::Free => (d::ACCENT, true),
+        PendingState::Invalid => (d::DANGER, true),
     };
+    let half = 1.0_f32;
 
     if !dash {
-        // Ready-to-connect: solid glowing cable.
-        paint_ribbon(&pts, 6.0, (0.0, 0.0), theme::alpha(color, 0.24), window);
-        paint_ribbon(&pts, 1.9, (0.0, 1.8), theme::alpha(0x000000, 0.5), window);
-        paint_ribbon(
-            &pts,
-            1.6,
-            (0.0, 0.0),
-            theme::alpha(theme::tint(color, 0.25), 0.98),
-            window,
-        );
-        paint_ribbon(
-            &pts,
-            0.7,
-            (-0.2, -0.5),
-            theme::alpha(0xFFFFFF, 0.55),
-            window,
-        );
-        paint_arrow(
-            &pts,
-            0.82,
-            10.0,
-            theme::alpha(theme::tint(color, 0.45), 0.98),
-            window,
-        );
+        paint_ribbon(&pts, half, (0.0, 0.0), theme::alpha(color, 1.0), window);
+        paint_arrow(&pts, 0.82, 9.0, theme::alpha(color, 1.0), window);
         return;
     }
 
     let segments = dash_polyline(&pts, 9.0, 6.0);
     for seg in &segments {
-        paint_ribbon(seg, 4.6, (0.0, 0.0), theme::alpha(color, 0.16), window);
-        paint_ribbon(seg, 1.8, (0.0, 1.4), theme::alpha(0x000000, 0.45), window);
-        paint_ribbon(
-            seg,
-            1.45,
-            (0.0, 0.0),
-            theme::alpha(theme::tint(color, 0.15), 0.96),
-            window,
-        );
+        paint_ribbon(seg, half, (0.0, 0.0), theme::alpha(color, 0.96), window);
     }
 
     // End marker: arrow tip at the free cursor end, or an error cross for an
@@ -768,16 +565,16 @@ fn paint_pending(origin: (f32, f32), pending: &PendingWire, window: &mut Window)
     let nrm = (-tan.1, tan.0);
     if pending.state == PendingState::Invalid {
         let s = 4.6_f32;
-        // Red "no entry" bead with a cross.
+        // Danger ring with a cross on a neutral bead.
         window.paint_quad(gpui::quad(
             Bounds::new(
                 point(px(end.0 - 8.5), px(end.1 - 8.5)),
                 size(px(17.0), px(17.0)),
             ),
             px(8.5),
-            theme::alpha(0x000000, 0.55),
+            theme::alpha(d::OVERLAY, 0.96),
             px(1.5),
-            theme::alpha(color, 0.95),
+            theme::alpha(color, 1.0),
             BorderStyle::Solid,
         ));
         let cross_a = (
@@ -796,29 +593,18 @@ fn paint_pending(origin: (f32, f32), pending: &PendingWire, window: &mut Window)
             end.0 + nrm.0 * s * 0.5 - tan.0 * s * 0.5,
             end.1 + nrm.1 * s * 0.5 - tan.1 * s * 0.5,
         );
-        paint_ribbon(
-            &[cross_a, cross_b],
-            1.4,
-            (0.0, 0.0),
-            theme::alpha(0xFFFFFF, 0.95),
-            window,
-        );
-        paint_ribbon(
-            &[cross_c, cross_d],
-            1.4,
-            (0.0, 0.0),
-            theme::alpha(0xFFFFFF, 0.95),
-            window,
-        );
+        let cross = theme::alpha(color, 1.0);
+        paint_ribbon(&[cross_a, cross_b], 0.9, (0.0, 0.0), cross, window);
+        paint_ribbon(&[cross_c, cross_d], 0.9, (0.0, 0.0), cross, window);
     } else {
         // Arrow head pointing towards the cursor.
         let tip = (end.0 + tan.0 * 5.5, end.1 + tan.1 * 5.5);
         let back = (end.0 - tan.0 * 4.5, end.1 - tan.1 * 4.5);
         let w1 = (back.0 + nrm.0 * 5.2, back.1 + nrm.1 * 5.2);
         let w2 = (back.0 - nrm.0 * 5.2, back.1 - nrm.1 * 5.2);
-        let head = theme::alpha(theme::tint(color, 0.2), 0.96);
-        paint_ribbon(&[tip, w1], 1.55, (0.0, 0.0), head, window);
-        paint_ribbon(&[tip, w2], 1.55, (0.0, 0.0), head, window);
+        let head = theme::alpha(color, 0.96);
+        paint_ribbon(&[tip, w1], half, (0.0, 0.0), head, window);
+        paint_ribbon(&[tip, w2], half, (0.0, 0.0), head, window);
     }
 }
 
@@ -845,5 +631,37 @@ mod tests {
         let pts = vec![(0.0, 0.0), (20.0, 4.0), (40.0, 20.0)];
         assert!(ribbon_path(&pts, 2.0, (0.0, 0.0)).is_some());
         assert!(ribbon_path(&pts[..1], 2.0, (0.0, 0.0)).is_none());
+    }
+
+    #[test]
+    fn grid_dots_are_fine_and_below_card_emphasis() {
+        const {
+            assert!(GRID_MINOR_RADIUS < GRID_MID_RADIUS);
+            assert!(GRID_MID_RADIUS < GRID_MAJOR_RADIUS);
+            assert!(GRID_MINOR_ALPHA < GRID_MID_ALPHA);
+            assert!(GRID_MID_ALPHA < GRID_MAJOR_ALPHA);
+        }
+        // The brightest dot over the ground stays under 3:1 (decorative).
+        let ground = d::alpha_over(d::TERTIARY, d::GRAPH, GRID_MAJOR_ALPHA);
+        assert!(d::contrast_ratio(ground, d::GRAPH) < 3.0);
+    }
+
+    #[test]
+    fn wire_styles_are_flat_and_hierarchy_is_ordered() {
+        const {
+            assert!(theme::WIRE_REST_W < theme::WIRE_HOVER_W);
+            assert!(theme::WIRE_HOVER_W < theme::WIRE_SELECTED_W);
+            assert!(theme::WIRE_REST_CHEVRON < theme::WIRE_SELECTED_CHEVRON);
+            assert!(theme::WIRE_REST_ALPHA < 1.0);
+        }
+        // Rest wire colour on the graphite ground stays readable (3:1+).
+        for kind in [d::FUNCTION, d::SYSTEM, d::NOTE] {
+            let blended = d::alpha_over(kind, d::GRAPH, theme::WIRE_REST_ALPHA);
+            let ratio = d::contrast_ratio(blended, d::GRAPH);
+            assert!(
+                ratio >= 3.0,
+                "kind wire {kind:#08X} on ground is only {ratio:.2}:1"
+            );
+        }
     }
 }

@@ -11,20 +11,22 @@ use gpui::prelude::FluentBuilder as _;
 use gpui::*;
 use gpui_component::input::{InputEvent, InputState};
 
+use aero::canvases::GraphRevision;
+use aero::design as d;
+
 use crate::agent::{self, Access, Attachment};
 use crate::editor::EditorEvent;
 use crate::graph::{CompiledBrief, CompiledImage, Graph, ImageId, ImageMediaType};
-use crate::skin::{self, AQUA, INK, LIME, PAPER, Tone};
+use crate::icons::UiIcon;
+use crate::skin::Tone;
 use crate::store::{AgentContext, ContextLimits};
-use aero::canvases::GraphRevision;
 
 use super::canvas_ops::{
     GraphSaveOutcome, PendingGraphSave, needs_graph_flush, perform_graph_save,
 };
-use super::chrome::{AMBER, DANGER};
+use super::chrome::{self, AeroFont as _, with_focus};
 use super::persist::{self, CommitOutcome};
 use super::state::*;
-use super::ui::{self, AeroStyled as _};
 use super::{AeroApp, PreviewCompletionGate, preview_completion_gate};
 
 /// Limits enforced by `crate::agent` for one request.
@@ -606,13 +608,26 @@ fn save_status_text(app: &AeroApp) -> String {
 }
 
 impl AeroApp {
+    /// Retry a failed autosave or open the workspace picker from the doc bar.
+    fn activate_save_status(&mut self, cx: &mut Context<Self>) {
+        if self.graph_doc.error.is_some() {
+            self.retry_autosave(cx);
+        } else if self.workspace.is_none() {
+            self.workspace_menu_open = !self.workspace_menu_open;
+            cx.notify();
+        }
+    }
+
     // -- Rendering ---------------------------------------------------------
 
     pub(super) fn render_graph_tab(
         &self,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        let compact = window.viewport_size().width < px(d::COMPACT_WIDTH);
+        let gutter = if compact { 12. } else { 16. };
+        let doc_gap = if compact { 8. } else { 10. };
         let has_workspace = self.workspace.is_some();
         let running = self.is_running();
         let preparing_build = self.build_preview_pending;
@@ -622,22 +637,25 @@ impl AeroApp {
             && (self.graph_doc.title == "Local draft"
                 || self.local_draft_loaded
                 || !self.graph_doc.pristine);
-        let (save_color, save_text) = if let Some(error) = self.graph_doc.error.as_deref() {
+        let (save_dot, save_fg, save_text) = if let Some(error) = self.graph_doc.error.as_deref() {
             if error.starts_with("Autosave conflict:") || error.starts_with("Save conflict:") {
                 (
-                    DANGER,
+                    d::DANGER,
+                    d::DANGER,
                     "Save conflict — local edits kept · use Save As".to_string(),
                 )
             } else if error.starts_with("Autosaved with a durability warning")
                 || error.starts_with("Saved with a durability warning")
             {
                 (
-                    AMBER,
+                    d::WARNING,
+                    d::WARNING,
                     "Autosaved — durability warning · click to retry".to_string(),
                 )
             } else {
                 (
-                    DANGER,
+                    d::DANGER,
+                    d::DANGER,
                     if has_workspace {
                         "Autosave failed — click to retry".to_string()
                     } else {
@@ -647,7 +665,8 @@ impl AeroApp {
             }
         } else if self.graph_doc.write_seq.is_some() {
             (
-                AMBER,
+                d::WARNING,
+                d::SECONDARY,
                 if has_workspace {
                     "Saving…".to_string()
                 } else {
@@ -655,70 +674,72 @@ impl AeroApp {
                 },
             )
         } else if self.graph_doc.dirty {
-            (AMBER, "Saving shortly…".to_string())
+            (d::WARNING, d::SECONDARY, "Saving shortly…".to_string())
         } else if !has_workspace {
             if is_local_draft {
                 (
-                    LIME,
+                    d::SUCCESS,
+                    d::SECONDARY,
                     "Local draft saved — choose a workspace to build".to_string(),
                 )
             } else {
                 (
-                    AMBER,
+                    d::WARNING,
+                    d::SECONDARY,
                     "Starter preview — edits kept as a local draft".to_string(),
                 )
             }
         } else if self.graph_doc.last_saved.is_some() {
-            (LIME, save_status_text(self))
+            (d::SUCCESS, d::SECONDARY, save_status_text(self))
         } else if self.graph_doc.pristine {
             (
-                AQUA,
+                d::SUCCESS,
+                d::SECONDARY,
                 format!("{} · saved in workspace", self.graph_doc.title),
             )
         } else {
-            (AQUA, "Saved in workspace".to_string())
+            (d::SUCCESS, d::SECONDARY, "Saved in workspace".to_string())
         };
 
-        let save_chip = div()
+        // Save state: inline dot + mono text, no bordered chip; clickable to
+        // retry a failed autosave or open the workspace picker without one.
+        let save_actionable = self.graph_doc.error.is_some() || self.workspace.is_none();
+        let save_state = div()
             .id("graph-save-status")
+            .flex_1()
+            .min_w(px(0.))
+            .h(px(28.))
+            .pl(px(4.))
+            .pr(px(4.))
             .flex()
             .items_center()
             .gap(px(6.))
-            .flex_1()
-            .min_w(px(0.))
-            .max_w(px(320.))
-            .h(px(26.))
-            .px(px(8.))
             .rounded(px(4.))
-            .border_1()
-            .border_color(ui::color_a(INK, 0.16))
-            .bg(ui::color_a(PAPER, 0.28))
-            .cursor_pointer()
-            .hover(|style| style.bg(ui::color_a(PAPER, 0.55)))
+            .when(save_actionable, |this| {
+                this.cursor_pointer()
+                    .hover(|style| style.bg(chrome::col(d::HOVER)))
+            })
             .on_click(cx.listener(|this, _: &ClickEvent, _window, cx| {
-                if this.graph_doc.error.is_some() {
-                    this.retry_autosave(cx);
-                } else if this.workspace.is_none() {
-                    this.workspace_menu_open = !this.workspace_menu_open;
-                    cx.notify();
-                }
+                this.activate_save_status(cx);
             }))
-            .child(ui::dot(save_color, px(6.), true))
+            .child(chrome::dot(save_dot, 6.))
             .child(
                 div()
                     .flex_1()
                     .min_w(px(0.))
                     .truncate()
                     .mono(cx)
-                    .text_size(px(10.5))
+                    .text_size(px(11.))
+                    .line_height(px(16.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(if save_color == DANGER {
-                        ui::color(DANGER)
-                    } else {
-                        ui::color(INK).opacity(0.82)
-                    })
+                    .text_color(chrome::col(save_fg))
                     .child(save_text),
             );
+        let save_state = if save_actionable {
+            with_focus(save_state, &self.focus_doc_save_status)
+        } else {
+            save_state
+        };
 
         let title = self.graph_doc.title.clone();
         let export_note = self
@@ -728,138 +749,155 @@ impl AeroApp {
             .and_then(|path| path.file_name())
             .map(|name| name.to_string_lossy().to_string());
 
-        let toolbar = skin::panel()
+        let new_button = with_focus(
+            chrome::button("graph-new", "New", None, Tone::Secondary, true, 30.).on_click(
+                cx.listener(|this, _: &ClickEvent, window, cx| {
+                    if this.workspace.is_some() {
+                        this.new_graph_flow(window, cx);
+                    } else {
+                        this.choose_workspace_folder(window, cx);
+                    }
+                }),
+            ),
+            &self.focus_doc_new,
+        );
+        let open_button = with_focus(
+            chrome::button("graph-open", "Open", None, Tone::Secondary, true, 30.).on_click(
+                cx.listener(|this, _: &ClickEvent, window, cx| {
+                    if this.workspace.is_some() {
+                        this.open_graph_file(window, cx);
+                    } else {
+                        this.choose_workspace_folder(window, cx);
+                    }
+                }),
+            ),
+            &self.focus_doc_open,
+        );
+        let save_as_button = with_focus(
+            chrome::button("graph-save-as", "Save As", None, Tone::Secondary, true, 30.).on_click(
+                cx.listener(|this, _: &ClickEvent, window, cx| {
+                    this.save_graph_as(window, cx);
+                }),
+            ),
+            &self.focus_doc_save_as,
+        );
+
+        let dictate_ready = !running && !preparing_build && !self.is_action_busy();
+        let dictate_button = chrome::button(
+            "graph-dictate",
+            "Dictate",
+            None,
+            Tone::Secondary,
+            dictate_ready,
+            30.,
+        );
+        let dictate_button = if dictate_ready {
+            with_focus(dictate_button, &self.focus_doc_dictate).on_click(cx.listener(
+                |this, _: &ClickEvent, window, cx| {
+                    this.open_dictate(window, cx);
+                },
+            ))
+        } else {
+            dictate_button
+        };
+
+        let build_ready =
+            has_workspace && !running && model_ready && !preparing_build && !self.is_action_busy();
+        let build_button = chrome::button(
+            "graph-build",
+            if preparing_build {
+                "Preparing preview…"
+            } else {
+                "Build graph"
+            },
+            Some((UiIcon::ArrowRight, true)),
+            Tone::Primary,
+            build_ready,
+            30.,
+        );
+        let build_button = if build_ready {
+            with_focus(build_button, &self.focus_doc_build).on_click(cx.listener(
+                |this, _: &ClickEvent, window, cx| {
+                    this.open_build_dialog(window, cx);
+                },
+            ))
+        } else {
+            build_button
+        };
+
+        let doc_bar = div()
             .flex_none()
-            .h(px(46.))
-            .mb(px(6.))
-            .px(px(10.))
+            .h(px(44.))
+            .mb(px(doc_gap))
             .flex()
             .items_center()
             .gap(px(8.))
             .child(
                 div()
-                    .flex()
                     .flex_1()
                     .min_w(px(0.))
-                    .items_center()
-                    .gap(px(8.))
+                    .flex()
+                    .flex_col()
+                    .gap(px(1.))
+                    .child(
+                        div()
+                            .mono(cx)
+                            .text_size(px(11.))
+                            .line_height(px(14.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(chrome::col(d::TERTIARY))
+                            .truncate()
+                            .child("GRAPH DOCUMENT"),
+                    )
                     .child(
                         div()
                             .flex()
-                            .flex_col()
-                            .flex_none()
-                            .gap(px(1.))
+                            .items_center()
+                            .gap(px(8.))
+                            .min_w(px(0.))
                             .child(
                                 div()
-                                    .mono(cx)
-                                    .text_size(px(8.5))
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_color(ui::color(INK).opacity(0.78))
-                                    .child("GRAPH DOCUMENT"),
+                                    .flex_none()
+                                    .max_w(px(200.))
+                                    .truncate()
+                                    .ui_font(cx)
+                                    .text_size(px(13.5))
+                                    .line_height(px(19.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(chrome::col(d::TEXT))
+                                    .child(title),
                             )
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(6.))
-                                    .child(
-                                        div()
-                                            .ui_font(cx)
-                                            .text_size(px(13.))
-                                            .font_weight(FontWeight::BOLD)
-                                            .text_color(ui::color(INK))
-                                            .max_w(px(170.))
-                                            .truncate()
-                                            .child(title),
-                                    )
-                                    .when_some(export_note, |this, name| {
-                                        this.child(
-                                            div()
-                                                .max_w(px(110.))
-                                                .truncate()
-                                                .mono(cx)
-                                                .text_size(px(10.))
-                                                .text_color(ui::color(INK).opacity(0.78))
-                                                .child(format!("· {name}")),
-                                        )
-                                    }),
-                            ),
-                    )
-                    .child(ui::vrule())
-                    .child(save_chip),
+                            .when_some(export_note, |this, name| {
+                                this.child(
+                                    div()
+                                        .flex_none()
+                                        .max_w(px(110.))
+                                        .truncate()
+                                        .mono(cx)
+                                        .text_size(px(11.))
+                                        .line_height(px(16.))
+                                        .text_color(chrome::col(d::TERTIARY))
+                                        .child(format!("· {name}")),
+                                )
+                            })
+                            .child(save_state),
+                    ),
             )
-            .child(
-                skin::button("graph-new", "New", Tone::Silver)
-                    .when(has_workspace, |this| {
-                        this.on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                            this.new_graph_flow(window, cx);
-                        }))
-                    })
-                    .when(!has_workspace, |this| {
-                        this.on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                            this.choose_workspace_folder(window, cx);
-                        }))
-                    }),
-            )
-            .child(
-                skin::button("graph-open", "Open", Tone::Silver)
-                    .when(has_workspace, |this| {
-                        this.on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                            this.open_graph_file(window, cx);
-                        }))
-                    })
-                    .when(!has_workspace, |this| {
-                        this.on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                            this.choose_workspace_folder(window, cx);
-                        }))
-                    }),
-            )
-            .child(
-                skin::button("graph-save-as", "Save As", Tone::Silver).on_click(cx.listener(
-                    |this, _: &ClickEvent, window, cx| {
-                        this.save_graph_as(window, cx);
-                    },
-                )),
-            )
-            .child({
-                let dictate_ready = !running && !preparing_build && !self.is_action_busy();
-                skin::button("graph-dictate", "Dictate", Tone::Lime)
-                    .unavailable(!dictate_ready)
-                    .when(dictate_ready, |this| {
-                        this.on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                            this.open_dictate(window, cx);
-                        }))
-                    })
-            })
-            .child({
-                let build_ready = has_workspace
-                    && !running
-                    && model_ready
-                    && !preparing_build
-                    && !self.is_action_busy();
-                skin::button(
-                    "graph-build",
-                    if preparing_build {
-                        "Preparing preview…"
-                    } else {
-                        "Build graph ▸"
-                    },
-                    Tone::Aqua,
-                )
-                .unavailable(!build_ready)
-                .when(build_ready, |this| {
-                    this.on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                        this.open_build_dialog(window, cx);
-                    }))
-                })
-            });
+            .child(new_button)
+            .child(open_button)
+            .child(save_as_button)
+            .child(dictate_button)
+            .child(build_button);
 
         div()
             .size_full()
             .min_h(px(0.))
             .flex()
             .flex_col()
-            .child(toolbar)
+            .px(px(gutter))
+            .pt(px(12.))
+            .pb(px(8.))
+            .child(doc_bar)
             .child(
                 div()
                     .flex_1()
@@ -1469,6 +1507,7 @@ impl AeroApp {
             self.info("Choose a workspace folder before starting a new graph.", cx);
             return;
         }
+        self.close_workspace_menu_with_focus(window, cx);
         if self.graph_has_content(cx) {
             self.modal_sub = None;
             self.modal = Some(Modal::Confirm(ConfirmDialog {
@@ -1734,6 +1773,7 @@ impl AeroApp {
         if self.modal.is_some() {
             return;
         }
+        self.close_workspace_menu_with_focus(window, cx);
         if self.is_transition_busy() {
             self.info(
                 "A graph change is still in progress — try again in a moment.",
@@ -1997,6 +2037,7 @@ impl AeroApp {
         if self.modal.is_some() {
             return;
         }
+        self.close_workspace_menu_with_focus(window, cx);
         if self.is_dictating() {
             self.info("Close Dictate before saving a copy of the graph.", cx);
             return;
@@ -2254,7 +2295,7 @@ impl AeroApp {
             );
             return;
         }
-        self.workspace_menu_open = false;
+        self.close_workspace_menu_with_focus(window, cx);
         let Some(ws) = self.workspace.as_ref() else {
             self.info(
                 "Choose a trusted workspace folder before building the graph.",

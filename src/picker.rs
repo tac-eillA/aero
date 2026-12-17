@@ -13,10 +13,10 @@
 //! other inference.
 
 use gpui::{
-    AnyElement, App, AppContext as _, ClickEvent, Context, Div, ElementId, Entity, EventEmitter,
-    Focusable as _, FontWeight, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
-    Render, ScrollHandle, SharedString, Stateful, StatefulInteractiveElement as _, Styled as _,
-    Subscription, Task, Window, div, linear_color_stop, linear_gradient, point,
+    AnyElement, App, AppContext as _, BoxShadow, ClickEvent, Context, Div, ElementId, Entity,
+    EventEmitter, Focusable as _, FontWeight, Hsla, InteractiveElement as _, IntoElement,
+    ParentElement as _, Render, ScrollHandle, SharedString, Stateful,
+    StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window, div, point,
     prelude::FluentBuilder as _, px, rgb,
 };
 use gpui_component::{
@@ -26,17 +26,12 @@ use gpui_component::{
     v_flex,
 };
 
+use aero::design as d;
+
 use crate::agent::{self, LocalConfig, Model, Source};
+use crate::icons::{UiIcon, icon};
 use crate::skin::{self, Tone};
 
-/// Error ink on silver chrome.
-const ALERT: u32 = 0xA31F27;
-/// Error field rim, legible on both silver and dark petrol.
-const ALERT_BORDER: u32 = 0xD1483D;
-/// Red LED lens for fault / validation states.
-const ALERT_LED: u32 = 0xFF6A5A;
-/// Error / detail ink on dark LCD wells.
-const ALERT_ON_DARK: u32 = 0xFFB4AA;
 /// Mirrors `agent::validate_model`'s byte limit so the picker rejects the same
 /// overlong custom IDs before Apply.
 const MAX_MODEL_ID_BYTES: usize = 512;
@@ -206,6 +201,22 @@ fn model_label(model: &Model) -> &str {
 struct LocalCheck {
     base_url: Result<String, &'static str>,
     key_env: Result<String, &'static str>,
+}
+
+/// Per-frame picker data that drives the right-hand display, endpoint and
+/// browser sections.
+struct RightPane<'a> {
+    check: &'a LocalCheck,
+    target: Option<&'a Target>,
+    filtered: &'a [&'a Model],
+    query: &'a str,
+}
+
+/// Right-pane layout decisions derived from the current viewport width.
+#[derive(Clone, Copy)]
+struct PaneLayout {
+    compact: bool,
+    stack_endpoint: bool,
 }
 
 impl LocalCheck {
@@ -629,6 +640,7 @@ pub struct Picker {
     /// Owns cancellation of the active discovery probe/CLI child tree.
     discovery_cancel: Option<agent::CancellationHandle>,
     list_scroll: ScrollHandle,
+    source_scroll: ScrollHandle,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -690,6 +702,7 @@ impl Picker {
             _task: None,
             discovery_cancel: None,
             list_scroll: ScrollHandle::new(),
+            source_scroll: ScrollHandle::new(),
             _subscriptions: Vec::new(),
         };
 
@@ -961,113 +974,79 @@ impl Picker {
     // Rendering
     // -----------------------------------------------------------------------
 
-    fn render_header(&self, cx: &mut Context<Self>) -> Div {
+    fn render_header(&self, cx: &mut Context<Self>, compact: bool) -> Div {
         let mono = cx.theme().mono_font_family.clone();
-        let orb = div()
-            .relative()
-            .flex_shrink_0()
-            .size(px(30.))
-            .rounded_full()
-            .border_1()
-            .border_color(tint(skin::PAPER, 0.85))
-            .bg(linear_gradient(
-                145.,
-                linear_color_stop(solid(skin::AQUA), 0.0),
-                linear_color_stop(solid(skin::LIME), 1.0),
-            ))
-            .child(
-                div()
-                    .absolute()
-                    .top(px(3.))
-                    .left(px(5.))
-                    .w(px(11.))
-                    .h(px(7.))
-                    .rounded_full()
-                    .bg(tint(skin::PAPER, 0.72)),
-            );
-
-        let current_pill = h_flex()
-            .flex_shrink_0()
-            .h(px(32.))
-            .px(px(10.))
-            .gap(px(8.))
-            .rounded(px(6.))
-            .border_1()
-            .border_color(tint(skin::EDGE, 0.9))
-            .bg(solid(skin::DEEP))
-            .child(skin::led(if self.current.id.trim().is_empty() {
-                skin::STEEL
-            } else {
-                skin::LIME
-            }))
-            .child(
-                v_flex()
-                    .min_w_0()
-                    .max_w(px(226.))
-                    .gap(px(0.))
-                    .child(
-                        div()
-                            .font_family(mono.clone())
-                            .text_size(px(8.5))
-                            .line_height(px(10.))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(solid(skin::MUTED))
-                            .child("CURRENT"),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(11.5))
-                            .line_height(px(14.))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(solid(skin::PAPER))
-                            .truncate()
-                            .child(if self.current.id.trim().is_empty() {
-                                "No model selected".to_string()
-                            } else {
-                                model_label(&self.current).to_string()
-                            }),
-                    ),
-            );
+        let gutter = if compact { 12. } else { 16. };
+        let current_name = if self.current.id.trim().is_empty() {
+            "No model selected".to_string()
+        } else {
+            model_label(&self.current).to_string()
+        };
+        let current_dot = if self.current.id.trim().is_empty() {
+            d::TERTIARY
+        } else {
+            d::SUCCESS
+        };
 
         h_flex()
             .flex_shrink_0()
+            .h(px(48.))
+            .px(px(gutter))
             .justify_between()
             .items_center()
             .gap(px(12.))
+            .border_b_1()
+            .border_color(solid(d::LINE_SUBTLE))
             .child(
-                h_flex().flex_1().min_w_0().gap(px(10.)).child(orb).child(
-                    v_flex()
-                        .min_w_0()
-                        .gap(px(0.))
-                        .child(
-                            div()
-                                .font_family(mono.clone())
-                                .text_size(px(9.5))
-                                .line_height(px(12.))
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(tint(skin::INK, 0.68))
-                                .truncate()
-                                .child("AERO // MODEL DECK"),
-                        )
-                        .child(
-                            div()
-                                .text_size(px(20.))
-                                .line_height(px(24.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(solid(skin::INK))
-                                .truncate()
-                                .child("Choose a model"),
-                        ),
-                ),
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .gap(px(0.))
+                    .child(overline(&mono, "AERO // MODELS", solid(d::TERTIARY)))
+                    .child(
+                        div()
+                            .text_size(px(18.))
+                            .line_height(px(22.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(solid(d::TEXT))
+                            .truncate()
+                            .child("Choose a model"),
+                    ),
             )
             .child(
                 h_flex()
                     .flex_shrink_0()
+                    .items_center()
                     .gap(px(8.))
-                    .child(current_pill)
                     .child(
-                        skin::button("picker-close", "Close", Tone::Silver)
-                            .px(px(14.))
+                        h_flex()
+                            .h(px(30.))
+                            .min_w(px(0.))
+                            .max_w(px(if compact { 220. } else { 340. }))
+                            .px(px(10.))
+                            .gap(px(7.))
+                            .items_center()
+                            .rounded(px(d::RADIUS_CONTROL))
+                            .border_1()
+                            .border_color(solid(d::LINE))
+                            .bg(solid(d::PANEL))
+                            .child(skin::led(current_dot))
+                            .child(overline(&mono, "CURRENT", solid(d::TERTIARY)))
+                            .child(
+                                div()
+                                    .min_w(px(0.))
+                                    .text_size(px(12.))
+                                    .line_height(px(16.))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(solid(d::TEXT))
+                                    .truncate()
+                                    .child(current_name),
+                            ),
+                    )
+                    .child(
+                        action_button("picker-close", "Close", Tone::Secondary, true)
+                            .h(px(30.))
+                            .px(px(12.))
                             .on_click(cx.listener(|this, _: &ClickEvent, _window, cx| {
                                 this.emit_close(cx);
                             })),
@@ -1075,161 +1054,228 @@ impl Picker {
             )
     }
 
-    fn render_source_rail(&self, cx: &mut Context<Self>) -> Div {
+    fn render_source_rail(&self, cx: &mut Context<Self>, compact: bool) -> Div {
         let mono = cx.theme().mono_font_family.clone();
         let active_index = source_index(self.source);
         let active_info = info_for(self.source);
+        let nav_w = if compact { 204. } else { 224. };
 
         let cards = SOURCES.iter().enumerate().map(|(index, info)| {
             let source = info.source;
             let is_selected = source == self.source;
 
-            let base = if is_selected {
-                skin::well().border_color(solid(skin::AQUA))
-            } else {
-                skin::panel()
-            };
-            let kicker_color = if is_selected {
-                solid(skin::AQUA)
-            } else {
-                tint(skin::INK, 0.68)
-            };
-            let title_color = if is_selected {
-                solid(skin::PAPER)
-            } else {
-                solid(skin::INK)
-            };
-            let route_color = if is_selected {
-                solid(skin::MUTED)
-            } else {
-                tint(skin::INK, 0.64)
-            };
-
-            base.id(("picker-source", index))
+            let base = div()
+                .id(("picker-source", index))
+                .relative()
+                .w_full()
+                .h(px(56.))
                 .flex()
                 .flex_row()
                 .items_center()
-                .gap(px(9.))
-                .h(px(52.))
-                .px(px(10.))
-                .when(is_selected, |card| card.cursor_default())
-                .when(!is_selected, |card| {
-                    card.cursor_pointer()
-                        .hover(|style| style.border_color(solid(skin::AQUA)))
-                })
-                .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                    this.choose_source(source, window, cx);
-                }))
-                .child(skin::led(if is_selected { skin::LIME } else { skin::AQUA }))
-                .child(
-                    v_flex()
-                        .flex_1()
-                        .min_w_0()
-                        .gap(px(0.))
-                        .child(
-                            div()
-                                .font_family(mono.clone())
-                                .text_size(px(9.))
-                                .line_height(px(11.))
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(kicker_color)
-                                .truncate()
-                                .child(info.kicker),
-                        )
-                        .child(
-                            div()
-                                .text_size(px(13.))
-                                .line_height(px(17.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(title_color)
-                                .truncate()
-                                .child(info.title),
-                        )
-                        .child(
-                            div()
-                                .font_family(mono.clone())
-                                .text_size(px(9.5))
-                                .line_height(px(12.))
-                                .text_color(route_color)
-                                .truncate()
-                                .child(info.route),
-                        ),
-                )
-        });
+                .gap(px(10.))
+                .px(px(12.))
+                .rounded(px(d::RADIUS_CONTROL))
+                .border_1()
+                .overflow_hidden();
 
-        v_flex()
-            .w(px(232.))
-            .flex_shrink_0()
-            .min_h_0()
-            .gap(px(7.))
-            .child(
-                h_flex()
-                    .justify_between()
-                    .gap(px(8.))
-                    .px(px(2.))
-                    .child(skin::label("Signal source"))
+            let row = if is_selected {
+                base.bg(solid(d::SELECTED))
+                    .border_color(solid(d::ACCENT_BORDER))
+                    .cursor_default()
                     .child(
-                        skin::label(format!("{:02} / {:02}", active_index + 1, SOURCE_COUNT))
-                            .opacity(0.62),
+                        div()
+                            .absolute()
+                            .left(px(0.))
+                            .top(px(8.))
+                            .bottom(px(8.))
+                            .w(px(2.))
+                            .rounded_r(px(2.))
+                            .bg(solid(d::ACCENT)),
+                    )
+            } else {
+                base.bg(solid(d::PANEL))
+                    .border_color(solid(d::PANEL))
+                    .cursor_pointer()
+                    .hover(|style| style.bg(solid(d::HOVER)).border_color(solid(d::LINE)))
+            };
+
+            row.on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                this.choose_source(source, window, cx);
+            }))
+            .child(skin::led(if is_selected { d::ACCENT } else { d::TERTIARY }))
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .gap(px(1.))
+                    .child(
+                        div()
+                            .text_size(px(12.5))
+                            .line_height(px(17.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(solid(if is_selected { d::ACCENT_TEXT } else { d::TEXT }))
+                            .truncate()
+                            .child(info.title),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .line_height(px(15.))
+                            .text_color(solid(if is_selected {
+                                d::SECONDARY
+                            } else {
+                                d::TERTIARY
+                            }))
+                            .truncate()
+                            .child(info.route),
                     ),
             )
-            .child(v_flex().gap(px(6.)).children(cards))
+        });
+
+        skin::panel()
+            .relative()
+            .flex()
+            .flex_col()
+            .w(px(nav_w))
+            .flex_shrink_0()
+            .min_h_0()
+            .overflow_hidden()
             .child(
-                skin::well()
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_hidden()
-                    .p(px(10.))
+                div()
+                    .id("picker-source-scroll")
                     .flex()
                     .flex_col()
-                    .gap(px(4.))
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .overflow_y_scroll()
+                    .track_scroll(&self.source_scroll)
                     .child(
-                        h_flex()
-                            .justify_between()
-                            .gap(px(6.))
+                        v_flex()
+                            .w_full()
+                            .gap(px(4.))
+                            .p(px(8.))
                             .child(
                                 h_flex()
-                                    .min_w_0()
-                                    .gap(px(6.))
-                                    .child(skin::led(skin::AQUA))
+                                    .w_full()
+                                    .justify_between()
+                                    .items_center()
+                                    .gap(px(8.))
+                                    .px(px(6.))
+                                    .pt(px(4.))
+                                    .pb(px(4.))
+                                    .child(overline(&mono, "SOURCES", solid(d::TERTIARY)))
                                     .child(
                                         div()
                                             .font_family(mono.clone())
-                                            .text_size(px(9.5))
-                                            .line_height(px(12.))
-                                            .font_weight(FontWeight::BOLD)
-                                            .text_color(solid(skin::PAPER))
-                                            .child("ROUTING NOTES"),
+                                            .text_size(px(11.))
+                                            .line_height(px(15.))
+                                            .text_color(solid(d::TERTIARY))
+                                            .child(format!(
+                                                "{:02} / {:02}",
+                                                active_index + 1,
+                                                SOURCE_COUNT
+                                            )),
                                     ),
                             )
+                            .children(cards)
                             .child(
                                 div()
-                                    .flex_shrink_0()
-                                    .font_family(mono.clone())
-                                    .text_size(px(8.5))
-                                    .line_height(px(12.))
-                                    .text_color(tint(skin::MUTED, 0.9))
-                                    .child("LIST ONLY"),
+                                    .w_full()
+                                    .h(px(1.))
+                                    .my(px(6.))
+                                    .mx(px(4.))
+                                    .bg(solid(d::LINE_SUBTLE)),
+                            )
+                            .child(
+                                v_flex()
+                                    .w_full()
+                                    .gap(px(6.))
+                                    .px(px(6.))
+                                    .pb(px(6.))
+                                    .child(
+                                        h_flex()
+                                            .w_full()
+                                            .justify_between()
+                                            .items_center()
+                                            .gap(px(8.))
+                                            .child(overline(
+                                                &mono,
+                                                "ROUTING NOTES",
+                                                solid(d::TERTIARY),
+                                            ))
+                                            .child(
+                                                div()
+                                                    .flex_shrink_0()
+                                                    .font_family(mono.clone())
+                                                    .text_size(px(11.))
+                                                    .line_height(px(15.))
+                                                    .font_weight(FontWeight::SEMIBOLD)
+                                                    .text_color(solid(d::TERTIARY))
+                                                    .child("LIST ONLY"),
+                                            ),
+                                    )
+                                    .child(
+                                        div()
+                                            .w_full()
+                                            .text_size(px(12.5))
+                                            .line_height(px(17.))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(solid(d::TEXT))
+                                            .child(active_info.title),
+                                    )
+                                    .child(
+                                        div()
+                                            .w_full()
+                                            .text_size(px(11.5))
+                                            .line_height(px(17.))
+                                            .text_color(solid(d::SECONDARY))
+                                            .child(active_info.guidance),
+                                    ),
                             ),
-                    )
-                    .child(
-                        div()
-                            .pt(px(2.))
-                            .text_size(px(13.))
-                            .line_height(px(17.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(solid(skin::PAPER))
-                            .truncate()
-                            .child(active_info.title),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(11.5))
-                            .line_height(px(15.5))
-                            .text_color(solid(skin::MUTED))
-                            .child(active_info.guidance),
                     ),
             )
+            .child(div().absolute().inset_0().child(
+                Scrollbar::vertical(&self.source_scroll).scrollbar_show(ScrollbarShow::Always),
+            ))
+    }
+
+    fn render_right(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+        pane: &RightPane<'_>,
+        layout: PaneLayout,
+    ) -> Div {
+        skin::panel()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .overflow_hidden()
+            .child(self.render_display(
+                cx,
+                pane.check,
+                pane.target,
+                pane.filtered.len(),
+                layout.compact,
+            ))
+            .child(self.render_endpoint(
+                window,
+                cx,
+                pane.check,
+                layout.compact,
+                layout.stack_endpoint,
+            ))
+            .child(self.render_browser(
+                window,
+                cx,
+                pane.check,
+                pane.filtered,
+                pane.query,
+                layout.compact,
+            ))
     }
 
     fn render_display(
@@ -1238,12 +1284,14 @@ impl Picker {
         check: &LocalCheck,
         target: Option<&Target>,
         filtered_count: usize,
+        compact: bool,
     ) -> Div {
         let mono = cx.theme().mono_font_family.clone();
         let info = info_for(self.source);
         let status = self.status_view(check, filtered_count);
+        let gutter = if compact { 12. } else { 16. };
 
-        let (kicker, label, detail, target_led, label_color, detail_color) = match target {
+        let (kicker, name, route, name_color) = match target {
             Some(target) => (
                 if target.is_custom {
                     "TARGET // CUSTOM ID"
@@ -1256,107 +1304,85 @@ impl Picker {
                 } else {
                     format!("{} / {}", info.kicker, target.model.id)
                 },
-                skin::LIME,
-                solid(skin::PAPER),
-                solid(skin::LIME),
+                d::TEXT,
             ),
             None => (
                 "TARGET",
                 "No model selected".to_string(),
                 format!("Choose from {} or type an ID.", info.title),
-                skin::STEEL,
-                tint(skin::PAPER, 0.74),
-                tint(skin::MUTED, 0.95),
+                d::SECONDARY,
             ),
         };
-        let kicker_color = if target.is_some() {
-            solid(skin::AQUA)
-        } else {
-            tint(skin::MUTED, 0.92)
-        };
 
-        skin::well()
-            .h(px(64.))
+        h_flex()
+            .w_full()
             .flex_shrink_0()
-            .px(px(12.))
-            .flex()
-            .flex_row()
-            .items_center()
+            .h(px(56.))
+            .px(px(gutter))
             .justify_between()
+            .items_center()
             .gap(px(12.))
+            .border_b_1()
+            .border_color(solid(d::LINE_SUBTLE))
             .child(
                 v_flex()
                     .flex_1()
                     .min_w_0()
                     .gap(px(0.))
-                    .child(
-                        h_flex().gap(px(6.)).child(skin::led(target_led)).child(
-                            div()
-                                .font_family(mono.clone())
-                                .text_size(px(9.))
-                                .line_height(px(11.))
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(kicker_color)
-                                .truncate()
-                                .child(kicker),
-                        ),
-                    )
+                    .child(overline(
+                        &mono,
+                        kicker,
+                        if target.is_some() {
+                            solid(d::ACCENT)
+                        } else {
+                            solid(d::TERTIARY)
+                        },
+                    ))
                     .child(
                         div()
                             .text_size(px(18.))
-                            .line_height(px(23.))
+                            .line_height(px(21.))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(label_color)
+                            .text_color(solid(name_color))
                             .truncate()
-                            .child(label),
+                            .child(name),
                     )
                     .child(
                         div()
                             .font_family(mono.clone())
-                            .text_size(px(10.))
-                            .line_height(px(13.))
-                            .text_color(detail_color)
+                            .text_size(px(11.))
+                            .line_height(px(14.))
+                            .text_color(solid(d::TERTIARY))
                             .truncate()
-                            .child(detail),
+                            .child(route),
                     ),
             )
             .child(
                 v_flex()
                     .flex_shrink_0()
-                    .w(px(190.))
                     .items_end()
-                    .gap(px(1.))
+                    .gap(px(0.))
                     .child(
                         h_flex()
-                            .justify_end()
+                            .items_center()
                             .gap(px(6.))
-                            .child(skin::led(status.led))
+                            .child(skin::led(status.color))
                             .child(
                                 div()
                                     .font_family(mono.clone())
-                                    .text_size(px(10.))
-                                    .line_height(px(13.))
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_color(solid(skin::PAPER))
+                                    .text_size(px(11.))
+                                    .line_height(px(15.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(solid(status.color))
                                     .child(status.label),
                             ),
                     )
                     .child(
                         div()
-                            .font_family(mono.clone())
-                            .text_size(px(9.5))
-                            .line_height(px(12.))
-                            .text_color(tint(skin::MUTED, 0.95))
-                            .truncate()
+                            .text_size(px(11.))
+                            .line_height(px(15.))
+                            .text_color(solid(d::TERTIARY))
                             .child(status.detail),
-                    )
-                    .child(
-                        div()
-                            .font_family(mono.clone())
-                            .text_size(px(8.5))
-                            .line_height(px(11.))
-                            .text_color(tint(skin::MUTED, 0.86))
-                            .child("DISCOVERY ONLY · NO INFERENCE"),
                     ),
             )
     }
@@ -1364,7 +1390,7 @@ impl Picker {
     fn status_view(&self, check: &LocalCheck, filtered_count: usize) -> StatusView {
         match self.phase {
             Phase::Loading => StatusView {
-                led: skin::AQUA,
+                color: d::ACCENT,
                 label: "DISCOVERING",
                 detail: if self.models.is_empty() {
                     "asking provider…".to_string()
@@ -1375,13 +1401,13 @@ impl Picker {
             Phase::Ready => {
                 if self.models.is_empty() {
                     StatusView {
-                        led: skin::AQUA,
+                        color: d::WARNING,
                         label: "NO MODELS",
                         detail: "source returned none".to_string(),
                     }
                 } else {
                     StatusView {
-                        led: skin::LIME,
+                        color: d::SUCCESS,
                         label: "READY",
                         detail: if filtered_count == self.models.len() {
                             format!("{} listed", self.models.len())
@@ -1392,20 +1418,20 @@ impl Picker {
                 }
             }
             Phase::Failed => StatusView {
-                led: ALERT_LED,
+                color: d::DANGER,
                 label: "FAULT",
                 detail: "couldn't list models".to_string(),
             },
             Phase::Idle => {
                 if self.source != Source::Local || check.is_valid() {
                     StatusView {
-                        led: skin::STEEL,
+                        color: d::TERTIARY,
                         label: "STANDBY",
                         detail: "press Refresh".to_string(),
                     }
                 } else {
                     StatusView {
-                        led: ALERT_LED,
+                        color: d::DANGER,
                         label: "CONFIG",
                         detail: "check local endpoint".to_string(),
                     }
@@ -1414,8 +1440,16 @@ impl Picker {
         }
     }
 
-    fn render_endpoint(&self, window: &Window, cx: &mut Context<Self>, check: &LocalCheck) -> Div {
+    fn render_endpoint(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+        check: &LocalCheck,
+        compact: bool,
+        stack: bool,
+    ) -> Div {
         let mono = cx.theme().mono_font_family.clone();
+        let gutter = if compact { 12. } else { 16. };
         let base_focused = self.base_url_input.focus_handle(cx).is_focused(window);
         let key_focused = self.key_env_input.focus_handle(cx).is_focused(window);
         let base_error = check.base_url.as_ref().err().copied();
@@ -1424,122 +1458,99 @@ impl Picker {
             base_error.unwrap_or("OpenAI-compatible root, e.g. http://localhost:11434/v1");
         let key_msg = key_error.unwrap_or("NAME only, e.g. OPENAI_API_KEY");
 
-        skin::panel()
+        let dot = if check.is_valid() {
+            d::SUCCESS
+        } else if self.source == Source::Local {
+            d::DANGER
+        } else {
+            d::WARNING
+        };
+        let (note, note_color) = if self.source != Source::Local && !check.is_valid() {
+            ("LAST VALID KEPT", d::WARNING)
+        } else {
+            ("NO INFERENCE", d::TERTIARY)
+        };
+
+        let base_field = EndpointField {
+            label: "Base URL · include /v1",
+            hint: "HTTP(S)",
+            input: &self.base_url_input,
+            focused: base_focused,
+            error: base_error,
+            message: base_msg,
+        }
+        .render(&mono, cx);
+        let key_field = EndpointField {
+            label: "Key env name",
+            hint: "Optional",
+            input: &self.key_env_input,
+            focused: key_focused,
+            error: key_error,
+            message: key_msg,
+        }
+        .render(&mono, cx);
+        let fields: AnyElement = if stack {
+            v_flex()
+                .w_full()
+                .gap(px(10.))
+                .child(base_field)
+                .child(key_field)
+                .into_any_element()
+        } else {
+            h_flex()
+                .w_full()
+                .items_start()
+                .gap(px(12.))
+                .child(div().flex_1().min_w_0().child(base_field))
+                .child(div().flex_1().min_w_0().child(key_field))
+                .into_any_element()
+        };
+
+        v_flex()
+            .w_full()
             .flex_shrink_0()
-            .flex()
-            .flex_col()
-            .gap(px(5.))
-            .p(px(9.))
+            .gap(px(10.))
+            .px(px(gutter))
+            .py(px(12.))
+            .border_b_1()
+            .border_color(solid(d::LINE_SUBTLE))
             .child(
                 h_flex()
-                    .justify_between()
+                    .w_full()
+                    .items_center()
                     .gap(px(8.))
+                    .child(skin::led(dot))
                     .child(
-                        h_flex()
+                        div()
+                            .flex_shrink_0()
+                            .text_size(px(12.))
+                            .line_height(px(17.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(solid(d::TEXT))
+                            .child("Local endpoint"),
+                    )
+                    .child(
+                        div()
                             .flex_1()
                             .min_w_0()
-                            .gap(px(6.))
-                            .child(skin::led(if check.is_valid() {
-                                skin::LIME
-                            } else {
-                                ALERT_LED
-                            }))
-                            .child(skin::label("Local endpoint"))
-                            .child(
-                                div()
-                                    .min_w_0()
-                                    .font_family(mono.clone())
-                                    .text_size(px(9.))
-                                    .line_height(px(12.))
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_color(tint(skin::INK, 0.66))
-                                    .truncate()
-                                    .child("OPENAI-COMPATIBLE · ROUTED VIA PI"),
-                            ),
+                            .text_size(px(11.))
+                            .line_height(px(15.))
+                            .text_color(solid(d::TERTIARY))
+                            .truncate()
+                            .child("OpenAI-compatible · routed via Pi"),
                     )
                     .child(
                         div()
                             .flex_shrink_0()
                             .font_family(mono.clone())
-                            .text_size(px(8.5))
-                            .line_height(px(12.))
-                            .text_color(if self.source != Source::Local && !check.is_valid() {
-                                solid(ALERT)
-                            } else {
-                                tint(skin::INK, 0.58)
-                            })
-                            .child(if self.source != Source::Local && !check.is_valid() {
-                                "LAST VALID KEPT"
-                            } else {
-                                "NO INFERENCE"
-                            }),
+                            .text_size(px(11.))
+                            .line_height(px(15.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(solid(note_color))
+                            .child(note),
                     ),
             )
-            .child(
-                h_flex()
-                    .items_start()
-                    .gap(px(10.))
-                    .child(
-                        v_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .gap(px(3.))
-                            .child(
-                                h_flex()
-                                    .justify_between()
-                                    .items_center()
-                                    .gap(px(6.))
-                                    .child(skin::label("Base URL · include /v1"))
-                                    .child(
-                                        div()
-                                            .flex_shrink_0()
-                                            .font_family(mono.clone())
-                                            .text_size(px(8.5))
-                                            .line_height(px(11.))
-                                            .text_color(tint(skin::INK, 0.58))
-                                            .child("HTTP(S)"),
-                                    ),
-                            )
-                            .child(text_field(
-                                &self.base_url_input,
-                                base_focused,
-                                base_error.is_some(),
-                                None,
-                                cx,
-                            ))
-                            .child(field_message(base_msg, base_error.is_some(), &mono)),
-                    )
-                    .child(
-                        v_flex()
-                            .w(px(212.))
-                            .flex_shrink_0()
-                            .gap(px(3.))
-                            .child(
-                                h_flex()
-                                    .justify_between()
-                                    .items_center()
-                                    .gap(px(6.))
-                                    .child(skin::label("Key env name"))
-                                    .child(
-                                        div()
-                                            .flex_shrink_0()
-                                            .font_family(mono.clone())
-                                            .text_size(px(8.5))
-                                            .line_height(px(11.))
-                                            .text_color(tint(skin::INK, 0.58))
-                                            .child("OPTIONAL"),
-                                    ),
-                            )
-                            .child(text_field(
-                                &self.key_env_input,
-                                key_focused,
-                                key_error.is_some(),
-                                None,
-                                cx,
-                            ))
-                            .child(field_message(key_msg, key_error.is_some(), &mono)),
-                    ),
-            )
+            .child(fields)
     }
 
     fn render_browser(
@@ -1549,9 +1560,11 @@ impl Picker {
         check: &LocalCheck,
         filtered: &[&Model],
         query: &str,
+        compact: bool,
     ) -> Div {
         let mono = cx.theme().mono_font_family.clone();
         let info = info_for(self.source);
+        let gutter = if compact { 12. } else { 16. };
         let search_focused = self.search_input.focus_handle(cx).is_focused(window);
         let custom_focused = self.custom_input.focus_handle(cx).is_focused(window);
         let custom_state = self.custom_state(cx);
@@ -1561,40 +1574,64 @@ impl Picker {
             _ => None,
         };
 
-        let rule = || div().h(px(1.)).w_full().bg(tint(skin::AQUA, 0.22));
+        let rule = || {
+            div()
+                .h(px(1.))
+                .w_full()
+                .flex_none()
+                .bg(solid(d::LINE_SUBTLE))
+        };
 
         let toolbar = h_flex()
             .flex_shrink_0()
+            .items_center()
             .gap(px(8.))
-            .p(px(8.))
-            .child(
-                text_field(&self.search_input, search_focused, false, Some("FIND"), cx)
-                    .flex_1()
-                    .min_w_0(),
-            )
+            .px(px(gutter))
+            .py(px(10.))
+            .child(div().flex_1().min_w_0().child(text_field(
+                &self.search_input,
+                search_focused,
+                false,
+                Some(UiIcon::Search),
+                cx,
+            )))
             .child(
                 div()
                     .flex_shrink_0()
                     .font_family(mono.clone())
-                    .text_size(px(9.5))
-                    .line_height(px(12.))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(tint(skin::MUTED, 0.95))
+                    .text_size(px(11.))
+                    .line_height(px(15.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(solid(d::TERTIARY))
                     .child(format!("{:02}/{:02}", filtered.len(), self.models.len())),
             )
             .child(
-                skin::button("picker-refresh", "Refresh", Tone::Aqua)
-                    .px(px(16.))
+                action_button("picker-refresh", "", Tone::Secondary, true)
+                    .h(px(30.))
+                    .px(px(10.))
+                    .child(
+                        h_flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .child(icon(UiIcon::Refresh, 14., solid(d::TEXT)))
+                            .child(
+                                div()
+                                    .text_size(px(12.))
+                                    .line_height(px(16.))
+                                    .child("Refresh"),
+                            ),
+                    )
                     .on_click(cx.listener(|this, _: &ClickEvent, _window, cx| {
                         this.refresh(cx);
                     })),
             );
 
         let custom_active = has_custom;
+        let state_pad = if compact { 12. } else { 16. };
         let body: AnyElement = if self.models.is_empty() {
-            let (led, title, message, detail) = match self.phase {
+            let (tone, title, message, detail) = match self.phase {
                 Phase::Loading => (
-                    skin::AQUA,
+                    d::ACCENT,
                     format!("DISCOVERING {}", info.kicker),
                     format!(
                         "Asking {} for its model list in the background. The picker stays responsive, no inference is sent, and a custom model ID below works immediately.",
@@ -1603,7 +1640,7 @@ impl Picker {
                     None,
                 ),
                 Phase::Failed => (
-                    ALERT_LED,
+                    d::DANGER,
                     "COULD NOT LIST MODELS".to_string(),
                     info.failure.to_string(),
                     Some(
@@ -1616,7 +1653,7 @@ impl Picker {
                     ),
                 ),
                 Phase::Ready => (
-                    skin::AQUA,
+                    d::WARNING,
                     "NO MODELS RETURNED".to_string(),
                     info.empty.to_string(),
                     None,
@@ -1624,7 +1661,7 @@ impl Picker {
                 Phase::Idle => {
                     if self.source != Source::Local || check.is_valid() {
                         (
-                            skin::STEEL,
+                            d::ACCENT,
                             "READY TO DISCOVER".to_string(),
                             format!(
                                 "{} Press Refresh to scan, or type a custom model ID below.",
@@ -1634,7 +1671,7 @@ impl Picker {
                         )
                     } else {
                         (
-                            ALERT_LED,
+                            d::DANGER,
                             "ENDPOINT NEEDS ATTENTION".to_string(),
                             "Fix the local endpoint settings above, then press Refresh. Discovery is paused until the configuration is valid; a custom model ID below still works.".to_string(),
                             None,
@@ -1651,17 +1688,17 @@ impl Picker {
                 .child(
                     div()
                         .w_full()
-                        .p(px(14.))
-                        .child(state_block(led, title, message, detail, None, &mono)),
+                        .p(px(state_pad))
+                        .child(state_block(&mono, tone, title, message, detail, None)),
                 )
                 .into_any_element()
         } else if filtered.is_empty() {
-            let clear_button = skin::button("picker-clear-search", "Clear search", Tone::Aqua)
-                .px(px(16.))
-                .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                    this.clear_search(window, cx);
-                }))
-                .into_any_element();
+            let clear_button =
+                action_button("picker-clear-search", "Clear search", Tone::Secondary, true)
+                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                        this.clear_search(window, cx);
+                    }))
+                    .into_any_element();
             let shown_query = truncate_chars(query.trim(), 64);
             let plural = if self.models.len() == 1 { "" } else { "s" };
             div()
@@ -1671,8 +1708,9 @@ impl Picker {
                 .w_full()
                 .overflow_y_scroll()
                 .child(
-                    div().w_full().p(px(14.)).child(state_block(
-                        skin::VIOLET,
+                    div().w_full().p(px(state_pad)).child(state_block(
+                        &mono,
+                        d::ACCENT,
                         "NO MATCHES".to_string(),
                         format!(
                             "No {} model matches \"{}\". Clear the filter to see all {} result{}, or type a custom ID below.",
@@ -1683,14 +1721,13 @@ impl Picker {
                         ),
                         None,
                         Some(clear_button),
-                        &mono,
                     )),
                 )
                 .into_any_element()
         } else {
             let rows = filtered
                 .iter()
-                .map(|model| self.render_model_row(model, custom_active, cx));
+                .map(|model| self.render_model_row(model, custom_active, compact, cx));
             div()
                 .id("picker-model-scroll")
                 .relative()
@@ -1718,61 +1755,56 @@ impl Picker {
                 .into_any_element()
         };
 
+        let custom_dot = if custom_error.is_some() {
+            d::DANGER
+        } else if has_custom {
+            d::SUCCESS
+        } else {
+            d::TERTIARY
+        };
+        let (custom_hint, custom_hint_color) = if custom_error.is_some() {
+            ("fix ID to apply", d::DANGER)
+        } else if has_custom {
+            ("overrides list selection", d::SECONDARY)
+        } else {
+            ("works if discovery fails", d::TERTIARY)
+        };
+
         let custom_strip = h_flex()
             .flex_shrink_0()
-            .gap(px(8.))
-            .px(px(10.))
-            .py(px(7.))
-            .bg(tint(skin::DEEP, 0.55))
+            .w_full()
+            .items_start()
+            .gap(px(10.))
+            .px(px(gutter))
+            .py(px(10.))
+            .border_t_1()
+            .border_color(solid(d::LINE_SUBTLE))
             .child(
                 v_flex()
                     .flex_shrink_0()
-                    .w(px(154.))
-                    .gap(px(1.))
+                    .w(px(168.))
+                    .gap(px(2.))
                     .child(
                         h_flex()
+                            .items_center()
                             .gap(px(6.))
-                            .child(skin::led(if custom_error.is_some() {
-                                ALERT_LED
-                            } else if has_custom {
-                                skin::LIME
-                            } else {
-                                skin::STEEL
-                            }))
-                            .child(
-                                div()
-                                    .font_family(mono.clone())
-                                    .text_size(px(9.5))
-                                    .line_height(px(12.))
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_color(solid(skin::PAPER))
-                                    .child("CUSTOM MODEL ID"),
-                            ),
+                            .child(skin::led(custom_dot))
+                            .child(overline(&mono, "CUSTOM MODEL ID", solid(d::SECONDARY))),
                     )
                     .child(
                         div()
-                            .font_family(mono.clone())
-                            .text_size(px(8.5))
-                            .line_height(px(11.))
-                            .text_color(if custom_error.is_some() {
-                                solid(ALERT_ON_DARK)
-                            } else {
-                                tint(skin::MUTED, 0.85)
-                            })
-                            .child(if custom_error.is_some() {
-                                "fix ID to apply"
-                            } else if has_custom {
-                                "overrides list selection"
-                            } else {
-                                "works if discovery fails"
-                            }),
+                            .pl(px(12.))
+                            .text_size(px(11.))
+                            .line_height(px(15.))
+                            .text_color(solid(custom_hint_color))
+                            .child(custom_hint),
                     ),
             )
             .child(
                 v_flex()
                     .flex_1()
                     .min_w_0()
-                    .gap(px(3.))
+                    .gap(px(4.))
                     .child(text_field(
                         &self.custom_input,
                         custom_focused,
@@ -1781,25 +1813,16 @@ impl Picker {
                         cx,
                     ))
                     .when_some(custom_error, |column, error| {
-                        column.child(
-                            div()
-                                .font_family(mono.clone())
-                                .text_size(px(9.5))
-                                .line_height(px(12.5))
-                                .text_color(solid(ALERT_ON_DARK))
-                                .child(error),
-                        )
+                        column.child(field_message(error, true))
                     }),
             );
 
-        skin::well()
+        v_flex()
             .flex()
             .flex_col()
             .flex_1()
             .min_h_0()
             .min_w_0()
-            .p(px(0.))
-            .gap(px(0.))
             .overflow_hidden()
             .child(toolbar)
             .child(rule())
@@ -1812,6 +1835,7 @@ impl Picker {
         &self,
         model: &Model,
         custom_active: bool,
+        compact: bool,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let mono = cx.theme().mono_font_family.clone();
@@ -1821,49 +1845,9 @@ impl Picker {
                 .as_ref()
                 .is_some_and(|selected| same_model(selected, model));
         let is_current = same_model(&self.current, model);
+        let is_highlighted = is_selected || is_current;
         let label = model_label(model).to_string();
         let model_id = model.id.clone();
-        let row_bg = if is_selected {
-            tint(skin::AQUA, 0.24)
-        } else if is_current {
-            tint(skin::AQUA, 0.08)
-        } else {
-            tint(skin::PAPER, 0.035)
-        };
-        let border = if is_selected {
-            solid(skin::AQUA)
-        } else if is_current {
-            tint(skin::AQUA, 0.45)
-        } else {
-            tint(skin::PAPER, 0.07)
-        };
-        let hover_bg = if is_selected {
-            tint(skin::AQUA, 0.31)
-        } else {
-            tint(skin::AQUA, 0.14)
-        };
-        let hover_border = if is_selected {
-            solid(skin::AQUA)
-        } else {
-            tint(skin::AQUA, 0.62)
-        };
-        let label_color = if is_selected {
-            solid(skin::PAPER)
-        } else {
-            tint(skin::PAPER, 0.94)
-        };
-        let id_color = if is_selected {
-            solid(skin::AQUA)
-        } else {
-            solid(skin::MUTED)
-        };
-        let led_color = if is_selected {
-            skin::LIME
-        } else if is_current {
-            skin::AQUA
-        } else {
-            skin::STEEL
-        };
         let id = ElementId::Name(SharedString::from(format!(
             "picker-model:{}:{}",
             source_index(self.source),
@@ -1871,27 +1855,52 @@ impl Picker {
         )));
         let click_model = model.clone();
 
-        let row = div()
+        let row_base = div()
             .id(id)
             .w_full()
-            .h(px(44.))
+            .h(px(if compact { 44. } else { 48. }))
             .flex_shrink_0()
             .flex()
             .flex_row()
             .items_center()
-            .gap(px(9.))
-            .pl(px(10.))
-            .pr(px(9.))
-            .rounded(px(6.))
-            .border_1()
-            .border_color(border)
-            .bg(row_bg)
-            .cursor_pointer()
-            .hover(move |style| style.bg(hover_bg).border_color(hover_border))
+            .gap(px(8.))
+            .px(px(10.))
+            .rounded(px(d::RADIUS_CONTROL))
+            .border_1();
+
+        let row = if is_highlighted {
+            row_base
+                .bg(solid(d::SELECTED))
+                .border_color(solid(if is_selected {
+                    d::ACCENT_BORDER
+                } else {
+                    d::LINE
+                }))
+                .cursor_pointer()
+                .hover(|style| style.border_color(solid(d::ACCENT_BORDER)))
+        } else {
+            row_base
+                .bg(solid(d::PANEL))
+                .border_color(solid(d::PANEL))
+                .cursor_pointer()
+                .hover(|style| style.bg(solid(d::HOVER)).border_color(solid(d::LINE)))
+        };
+
+        let row = row
             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                 this.pick_model(click_model.clone(), window, cx);
             }))
-            .child(skin::led(led_color))
+            .child(
+                div()
+                    .flex_none()
+                    .w(px(14.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .when(is_selected, |slot| {
+                        slot.child(icon(UiIcon::Check, 14., solid(d::ACCENT_TEXT)))
+                    }),
+            )
             .child(
                 v_flex()
                     .flex_1()
@@ -1906,43 +1915,27 @@ impl Picker {
                             } else {
                                 FontWeight::MEDIUM
                             })
-                            .text_color(label_color)
+                            .text_color(solid(if is_selected { d::ACCENT_TEXT } else { d::TEXT }))
                             .truncate()
                             .child(label),
                     )
                     .child(
                         div()
                             .font_family(mono.clone())
-                            .text_size(px(10.))
-                            .line_height(px(13.))
-                            .text_color(id_color)
+                            .text_size(px(11.))
+                            .line_height(px(15.))
+                            .text_color(solid(if is_highlighted {
+                                d::SECONDARY
+                            } else {
+                                d::TERTIARY
+                            }))
                             .truncate()
                             .child(model_id),
                     ),
             );
 
         if is_current {
-            row.child(
-                div()
-                    .flex_shrink_0()
-                    .h(px(18.))
-                    .px(px(6.))
-                    .flex()
-                    .items_center()
-                    .rounded(px(4.))
-                    .border_1()
-                    .border_color(tint(skin::AQUA, 0.60))
-                    .bg(tint(skin::AQUA, 0.10))
-                    .child(
-                        div()
-                            .font_family(mono)
-                            .text_size(px(8.5))
-                            .line_height(px(10.))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(solid(skin::AQUA))
-                            .child("CURRENT"),
-                    ),
-            )
+            row.child(plain_tag(&mono, "CURRENT", d::ACCENT_TEXT, d::SUNKEN))
         } else {
             row
         }
@@ -1953,114 +1946,114 @@ impl Picker {
         cx: &mut Context<Self>,
         check: &LocalCheck,
         target: Option<&Target>,
+        compact: bool,
     ) -> Div {
-        let mono = cx.theme().mono_font_family.clone();
         let info = info_for(self.source);
         let custom_state = self.custom_state(cx);
         let local_valid = check.is_valid();
         let local_required = self.source == Source::Local;
         let can_apply = apply_is_enabled(self.source, local_valid, target.is_some());
+        let gutter = if compact { 12. } else { 16. };
 
-        let (note_led, note, note_color) = if local_required && !local_valid {
+        let (note_dot, note_color, note) = if local_required && !local_valid {
             (
-                ALERT_LED,
+                d::DANGER,
+                d::DANGER,
                 "Local endpoint settings need attention before applying.".to_string(),
-                solid(ALERT),
             )
         } else if let CustomIdState::Invalid(message) = custom_state {
-            (
-                ALERT_LED,
-                format!("Custom model ID: {message}"),
-                solid(ALERT),
-            )
+            (d::DANGER, d::DANGER, format!("Custom model ID: {message}"))
         } else if let Some(target) = target {
             if !local_valid {
                 (
-                    skin::LIME,
+                    d::WARNING,
+                    d::SECONDARY,
                     format!(
                         "Ready to apply {} · {}. Local edits not saved; last valid endpoint kept.",
                         model_label(&target.model),
                         info.title
                     ),
-                    tint(skin::INK, 0.80),
                 )
             } else if target.is_custom {
                 (
-                    skin::LIME,
+                    d::SUCCESS,
+                    d::SECONDARY,
                     format!("Custom ID ready for {} · no discovery needed.", info.title),
-                    tint(skin::INK, 0.80),
                 )
             } else {
                 (
-                    skin::LIME,
+                    d::SUCCESS,
+                    d::SECONDARY,
                     format!(
                         "Ready to apply {} · {}",
                         model_label(&target.model),
                         info.title
                     ),
-                    tint(skin::INK, 0.80),
                 )
             }
         } else if self.phase == Phase::Loading {
             (
-                skin::AQUA,
+                d::ACCENT,
+                d::SECONDARY,
                 format!(
                     "Discovering {}; pick a model or type a custom ID.",
                     info.title
                 ),
-                tint(skin::INK, 0.74),
             )
         } else {
             (
-                skin::STEEL,
+                d::TERTIARY,
+                d::SECONDARY,
                 "Pick a listed model or type a custom model ID to enable Apply.".to_string(),
-                tint(skin::INK, 0.74),
             )
         };
 
-        let cancel = skin::button("picker-cancel", "Cancel", Tone::Silver)
-            .px(px(18.))
+        let cancel = action_button("picker-cancel", "Cancel", Tone::Secondary, true)
+            .px(px(14.))
             .on_click(cx.listener(|this, _: &ClickEvent, _window, cx| {
                 this.emit_close(cx);
             }));
 
-        let apply = skin::button("picker-apply", "Apply", Tone::Lime).px(px(22.));
-        let apply = if can_apply {
-            apply
-                .cursor_pointer()
-                .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+        let apply = action_button("picker-apply", "Apply", Tone::Primary, can_apply)
+            .px(px(18.))
+            .when(can_apply, |button| {
+                button.on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                     this.apply(window, cx);
                 }))
-        } else {
-            apply.opacity(0.45).cursor_default()
-        };
+            });
 
         h_flex()
             .flex_shrink_0()
+            .min_h(px(44.))
+            .px(px(gutter))
+            .py(px(8.))
             .justify_between()
             .items_center()
-            .gap(px(10.))
+            .gap(px(12.))
+            .border_t_1()
+            .border_color(solid(d::LINE_SUBTLE))
             .child(
                 h_flex()
                     .flex_1()
                     .min_w_0()
-                    .gap(px(7.))
-                    .child(skin::led(note_led))
+                    .items_start()
+                    .gap(px(8.))
+                    .child(div().pt(px(5.)).child(skin::led(note_dot)))
                     .child(
                         div()
+                            .flex_1()
                             .min_w_0()
-                            .font_family(mono)
-                            .text_size(px(9.5))
-                            .line_height(px(13.))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(note_color)
-                            .truncate()
+                            .text_size(px(11.5))
+                            .line_height(px(16.))
+                            .text_color(solid(note_color))
+                            .whitespace_normal()
                             .child(note),
                     ),
             )
             .child(
                 h_flex()
                     .flex_shrink_0()
+                    .items_center()
                     .gap(px(8.))
                     .child(cancel)
                     .child(apply),
@@ -2074,20 +2067,34 @@ impl Render for Picker {
         let target = self.effective_target(cx);
         let query = self.search_input.read(cx).value().to_string();
         let filtered = matching_models(&self.models, &query);
+        let viewport = window.viewport_size();
+        let compact = viewport.width < px(d::COMPACT_WIDTH);
+        let gutter = if compact { 12. } else { 16. };
+        let nav_w = if compact { 204. } else { 224. };
+        let gap = if compact { 12. } else { 16. };
+        let stack_endpoint = viewport.width - px(2. * gutter + nav_w + gap) < px(700.);
+        let pane = RightPane {
+            check: &check,
+            target: target.as_ref(),
+            filtered: &filtered,
+            query: &query,
+        };
+        let pane_layout = PaneLayout {
+            compact,
+            stack_endpoint,
+        };
 
         skin::shell()
             .size_full()
             .overflow_hidden()
             .flex()
             .flex_col()
-            .gap(px(8.))
-            .p(px(12.))
             // `Input` propagates Escape when it has nothing to dismiss; catch
             // that here so Escape closes the picker from any text field.
             .on_action(cx.listener(|this, _: &InputEscape, _window, cx| {
                 this.emit_close(cx);
             }))
-            .child(self.render_header(cx))
+            .child(self.render_header(cx, compact))
             .child(
                 div()
                     .flex()
@@ -2095,25 +2102,18 @@ impl Render for Picker {
                     .flex_1()
                     .min_h_0()
                     .min_w_0()
-                    .gap(px(12.))
-                    .child(self.render_source_rail(cx))
-                    .child(
-                        v_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .min_h_0()
-                            .gap(px(8.))
-                            .child(self.render_display(cx, &check, target.as_ref(), filtered.len()))
-                            .child(self.render_endpoint(window, cx, &check))
-                            .child(self.render_browser(window, cx, &check, &filtered, &query)),
-                    ),
+                    .gap(px(gap))
+                    .px(px(gutter))
+                    .py(px(if compact { 10. } else { 12. }))
+                    .child(self.render_source_rail(cx, compact))
+                    .child(self.render_right(window, cx, &pane, pane_layout)),
             )
-            .child(self.render_footer(cx, &check, target.as_ref()))
+            .child(self.render_footer(cx, &check, target.as_ref(), compact))
     }
 }
 
 struct StatusView {
-    led: u32,
+    color: u32,
     label: &'static str,
     detail: String,
 }
@@ -2121,6 +2121,79 @@ struct StatusView {
 // ---------------------------------------------------------------------------
 // Small view helpers
 // ---------------------------------------------------------------------------
+
+fn action_button(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    tone: Tone,
+    enabled: bool,
+) -> Stateful<Div> {
+    if enabled {
+        return skin::button(id, label, tone);
+    }
+    // Disabled controls never borrow skin::button's live hover/active
+    // handlers; they keep their size and readable label with explicit
+    // disabled tokens and the default cursor.
+    div()
+        .id(id)
+        .flex()
+        .flex_row()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .h(px(d::BUTTON_HEIGHT))
+        .px(px(d::SPACE_3))
+        .rounded(px(d::RADIUS_CONTROL))
+        .border_1()
+        .border_color(solid(d::DISABLED_BORDER))
+        .bg(solid(d::DISABLED_FILL))
+        .text_color(solid(d::DISABLED))
+        .font_weight(FontWeight::MEDIUM)
+        .text_size(px(12.))
+        .line_height(px(16.))
+        .whitespace_nowrap()
+        .cursor_default()
+        .child(label.into())
+}
+
+fn overline(mono: &SharedString, text: impl Into<SharedString>, color: Hsla) -> Div {
+    div()
+        .font_family(mono.clone())
+        .text_size(px(11.))
+        .line_height(px(15.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(color)
+        .child(text.into())
+}
+
+fn plain_tag(mono: &SharedString, label: impl Into<SharedString>, color: u32, bg: u32) -> Div {
+    div()
+        .flex_none()
+        .h(px(18.))
+        .px(px(6.))
+        .flex()
+        .items_center()
+        .rounded(px(d::RADIUS_TAG))
+        .border_1()
+        .border_color(solid(d::ACCENT_BORDER))
+        .bg(solid(bg))
+        .font_family(mono.clone())
+        .text_size(px(11.))
+        .line_height(px(14.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(solid(color))
+        .whitespace_nowrap()
+        .child(label.into())
+}
+
+fn focus_ring(hex: u32, alpha: f32) -> Vec<BoxShadow> {
+    vec![BoxShadow {
+        color: tint(hex, alpha),
+        offset: point(px(0.), px(0.)),
+        blur_radius: px(0.),
+        spread_radius: px(2.),
+    }]
+}
 
 fn clear_input(input: &Entity<InputState>, window: &mut Window, cx: &mut Context<Picker>) {
     input.update(cx, |input, cx| {
@@ -2130,123 +2203,168 @@ fn clear_input(input: &Entity<InputState>, window: &mut Window, cx: &mut Context
     });
 }
 
-/// Dark recessed text field shell. The inner `Input` is borderless and
-/// transparent; the shell draws the idle / focused (aqua) / invalid (red) rim
-/// so it matches aero's chrome.
+/// Sunken text-field shell. The inner `Input` is borderless and transparent;
+/// the shell draws the rest / focused (iris + ring) / invalid (danger) rim.
 fn text_field(
     input: &Entity<InputState>,
     focused: bool,
     invalid: bool,
-    prefix: Option<&'static str>,
-    cx: &App,
+    prefix_icon: Option<UiIcon>,
+    _cx: &App,
 ) -> Div {
-    let mono = cx.theme().mono_font_family.clone();
     let border = if invalid {
-        solid(ALERT_BORDER)
+        solid(d::DANGER)
     } else if focused {
-        solid(skin::AQUA)
+        solid(d::ACCENT_FILL)
     } else {
-        tint(skin::EDGE, 0.95)
+        solid(d::LINE)
     };
 
     let mut editor = Input::new(input)
         .appearance(false)
+        .bordered(false)
         .focus_bordered(false)
         .h(px(30.))
-        .px(px(8.))
-        .text_size(px(12.5))
-        .font_family(mono.clone())
-        .text_color(solid(skin::PAPER));
-    if let Some(prefix) = prefix {
-        editor = editor.prefix(
-            div()
-                .font_family(mono)
-                .text_size(px(9.))
-                .font_weight(FontWeight::BOLD)
-                .text_color(solid(skin::AQUA))
-                .child(prefix),
-        );
+        .px(px(10.))
+        .text_size(px(13.))
+        .text_color(solid(d::TEXT));
+    if let Some(prefix_icon) = prefix_icon {
+        editor = editor.prefix(icon(
+            prefix_icon,
+            14.,
+            solid(if focused { d::ACCENT } else { d::TERTIARY }),
+        ));
     }
 
-    div()
-        .h(px(30.))
-        .min_w_0()
+    let mut shell = skin::well()
+        .h(px(32.))
+        .w_full()
+        .min_w(px(0.))
         .flex()
         .items_center()
-        .rounded(px(5.))
-        .border_1()
-        .border_color(border)
-        // aero's gpui-component theme keeps dark-surface colors in every OS
-        // appearance, so fields stay dark petrol with paper ink.
-        .bg(solid(skin::DEEP))
         .overflow_hidden()
-        .child(editor)
+        .border_color(border)
+        .child(editor);
+    if invalid && focused {
+        shell = shell.shadow(focus_ring(d::DANGER, 0.28));
+    } else if focused {
+        shell = shell.shadow(focus_ring(d::FOCUS, 0.28));
+    }
+    shell
 }
 
-fn field_message(text: &str, is_error: bool, mono: &SharedString) -> Div {
+/// Display state for one labeled endpoint text field.
+struct EndpointField<'a> {
+    label: &'static str,
+    hint: &'static str,
+    input: &'a Entity<InputState>,
+    focused: bool,
+    error: Option<&'static str>,
+    message: &'static str,
+}
+
+impl EndpointField<'_> {
+    fn render(&self, mono: &SharedString, cx: &App) -> Div {
+        let invalid = self.error.is_some();
+        v_flex()
+            .w_full()
+            .min_w(px(0.))
+            .gap(px(4.))
+            .child(
+                h_flex()
+                    .w_full()
+                    .justify_between()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .line_height(px(15.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(solid(d::SECONDARY))
+                            .child(self.label),
+                    )
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .font_family(mono.clone())
+                            .text_size(px(11.))
+                            .line_height(px(15.))
+                            .text_color(solid(d::TERTIARY))
+                            .child(self.hint),
+                    ),
+            )
+            .child(text_field(self.input, self.focused, invalid, None, cx))
+            .child(field_message(self.message, invalid))
+    }
+}
+
+fn field_message(text: &str, is_error: bool) -> Div {
     div()
-        .font_family(mono.clone())
-        .text_size(px(9.5))
-        .line_height(px(12.5))
-        .text_color(if is_error {
-            solid(ALERT)
-        } else {
-            tint(skin::INK, 0.66)
-        })
+        .text_size(px(if is_error { 11.5 } else { 11. }))
+        .line_height(px(if is_error { 17. } else { 16. }))
+        .text_color(solid(if is_error { d::DANGER } else { d::TERTIARY }))
+        .whitespace_normal()
         .child(text.to_string())
 }
 
 fn state_block(
-    led_color: u32,
+    mono: &SharedString,
+    tone: u32,
     title: String,
     message: String,
     detail: Option<String>,
     extra: Option<AnyElement>,
-    mono: &SharedString,
 ) -> Div {
     v_flex()
         .w_full()
-        .max_w(px(680.))
-        .gap(px(6.))
+        .max_w(px(620.))
+        .gap(px(8.))
         .child(
             h_flex()
                 .w_full()
                 .items_center()
-                .gap(px(7.))
-                .child(skin::led(led_color))
+                .gap(px(8.))
+                .child(skin::led(tone))
                 .child(
                     div()
                         .flex_1()
-                        .min_w_0()
+                        .min_w(px(0.))
                         .whitespace_nowrap()
                         .font_family(mono.clone())
-                        .text_size(px(10.))
-                        .line_height(px(13.))
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(solid(skin::PAPER))
+                        .text_size(px(11.))
+                        .line_height(px(15.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(solid(if tone == d::DANGER {
+                            d::DANGER
+                        } else {
+                            d::TEXT
+                        }))
                         .child(title),
                 ),
         )
         .child(
             div()
+                .w_full()
                 .text_size(px(12.5))
-                .line_height(px(17.5))
-                .text_color(solid(skin::MUTED))
+                .line_height(px(18.))
+                .text_color(solid(d::SECONDARY))
                 .child(message),
         )
         .when_some(detail, |this, detail| {
             this.child(
                 div()
                     .w_full()
-                    .p(px(8.))
-                    .rounded(px(5.))
+                    .p(px(10.))
+                    .rounded(px(d::RADIUS_CONTROL))
                     .border_1()
-                    .border_color(tint(ALERT_LED, 0.35))
-                    .bg(tint(skin::DEEP, 0.65))
+                    .border_color(solid(d::LINE))
+                    .bg(solid(d::SUNKEN))
                     .font_family(mono.clone())
-                    .text_size(px(10.))
-                    .line_height(px(14.5))
-                    .text_color(solid(ALERT_ON_DARK))
+                    .text_size(px(11.5))
+                    .line_height(px(17.))
+                    .text_color(solid(d::DANGER))
+                    .whitespace_normal()
                     .child(detail),
             )
         })

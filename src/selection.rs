@@ -26,18 +26,22 @@ use std::time::{Duration, Instant};
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::*;
-use gpui_component::ActiveTheme as _;
 use gpui_component::input::{Input, InputEvent, InputState};
+use gpui_component::{
+    ActiveTheme as _, h_flex,
+    scroll::{Scrollbar, ScrollbarShow},
+    v_flex,
+};
 
 use aero::agent::{self, Access, Attachment, LocalConfig, Model, Source};
+use aero::design as d;
 use aero::gesture::Region;
-use aero::graph::{Graph, Node, NodeId, NodeKind};
+use aero::graph::{Graph, Node, NodeId};
 use aero::proposal;
 
-use crate::skin::{self, AQUA, DEEP, EDGE, INK, LIME, MUTED, PAPER, Tone, VIOLET};
+use crate::icons::{UiIcon, icon};
+use crate::skin::{self, Tone};
 
-const ERROR_RED: u32 = 0xff6b5e;
-const AMBER: u32 = 0xffc451;
 const RUN_POLL_MS: u64 = 24;
 const MAX_FOLLOW_UP_CHARS: usize = 4_000;
 /// Streaming model-response cap, aligned with `proposal::parse_response`'s
@@ -1199,70 +1203,104 @@ impl Selection {
 
     // -- Rendering ----------------------------------------------------------
 
-    fn render_toolbar(&self, cx: &mut Context<Self>) -> Div {
+    fn render_toolbar(&self, cx: &mut Context<Self>, compact: bool) -> Div {
+        let mono = mono(cx);
+        let gutter = gutter(compact);
         let model_text = model_display_label(&self.model);
-        skin::panel()
-            .flex_none()
-            .h(px(46.))
-            .mb(px(6.))
-            .px(px(10.))
-            .flex()
+        let model_dot = match model_readiness(&self.model) {
+            ModelReadiness::Ready => d::SUCCESS,
+            ModelReadiness::NeedsVisionModel => d::WARNING,
+            ModelReadiness::Missing => d::TERTIARY,
+        };
+
+        h_flex()
+            .w_full()
+            .flex_shrink_0()
+            .h(px(48.))
+            .px(px(gutter))
+            .justify_between()
             .items_center()
-            .gap(px(8.))
-            .child(skin::led(AQUA))
+            .gap(px(12.))
+            .border_b_1()
+            .border_color(solid(d::LINE_SUBTLE))
             .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(1.))
+                v_flex()
+                    .flex_1()
                     .min_w(px(0.))
-                    .child(mono_text("SELECTION · INTERPRET SKETCH", 8.5, INK, cx).opacity(0.62))
-                    .child(
-                        ui_text("Send captured region to model", 13., INK, cx)
-                            .font_weight(FontWeight::BOLD),
-                    ),
-            )
-            .child(div().flex_1().min_w(px(8.)))
-            .child(
-                skin::well()
-                    .flex_none()
-                    .h(px(26.))
-                    .max_w(px(280.))
-                    .px(px(8.))
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .child(mono_text(source_badge(&self.model.source), 9.5, AQUA, cx))
+                    .gap(px(0.))
+                    .child(overline(
+                        &mono,
+                        "SELECTION · INTERPRET SKETCH",
+                        solid(d::TERTIARY),
+                    ))
                     .child(
                         div()
-                            .flex_1()
-                            .min_w(px(0.))
-                            .truncate()
-                            .font_family(cx.theme().font_family.clone())
-                            .text_size(px(11.5))
+                            .text_size(px(18.))
+                            .line_height(px(22.))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(col(PAPER))
-                            .child(model_text),
+                            .text_color(solid(d::TEXT))
+                            .truncate()
+                            .child("Send captured region to model"),
                     ),
             )
             .child(
-                skin::button("selection-toolbar-close", "Close", Tone::Silver).on_click(
-                    cx.listener(|this, _: &ClickEvent, _window, cx| {
-                        this.close(cx);
-                    }),
-                ),
+                h_flex()
+                    .flex_shrink_0()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(
+                        h_flex()
+                            .h(px(30.))
+                            .min_w(px(0.))
+                            .max_w(px(if compact { 240. } else { 380. }))
+                            .px(px(10.))
+                            .gap(px(7.))
+                            .items_center()
+                            .rounded(px(d::RADIUS_CONTROL))
+                            .border_1()
+                            .border_color(solid(d::LINE))
+                            .bg(solid(d::PANEL))
+                            .child(skin::led(model_dot))
+                            .child(overline(
+                                &mono,
+                                source_title(&self.model.source),
+                                solid(d::TERTIARY),
+                            ))
+                            .child(
+                                div()
+                                    .min_w(px(0.))
+                                    .text_size(px(12.))
+                                    .line_height(px(16.))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(solid(d::TEXT))
+                                    .truncate()
+                                    .child(model_text),
+                            ),
+                    )
+                    .child(
+                        action_button("selection-toolbar-close", "Close", Tone::Secondary, true)
+                            .h(px(30.))
+                            .px(px(12.))
+                            .on_click(cx.listener(|this, _: &ClickEvent, _window, cx| {
+                                this.close(cx);
+                            })),
+                    ),
             )
     }
 
-    fn render_preview(&self, cx: &mut Context<Self>) -> Div {
+    fn render_preview(&self, cx: &mut Context<Self>, compact: bool) -> Div {
+        let mono = mono(cx);
+        let inset = pad(compact);
+        let width = if compact { 252. } else { 300. };
         let mut frame = div()
             .flex_1()
-            .min_h(px(150.))
+            .min_h(px(110.))
             .w_full()
-            .rounded(px(4.))
+            .min_w(px(0.))
+            .rounded(px(d::RADIUS_NODE))
             .border_1()
-            .border_color(with_alpha(PAPER, 0.14))
-            .bg(col(DEEP))
+            .border_color(solid(d::LINE))
+            .bg(solid(d::SUNKEN))
             .overflow_hidden()
             .flex()
             .items_center()
@@ -1274,11 +1312,51 @@ impl Selection {
         {
             frame = frame.child(img(preview).size_full().object_fit(ObjectFit::Contain));
         } else if self.preparing {
-            frame = frame.child(mono_text("Rendering crop…", 10.5, AQUA, cx));
+            frame = frame.child(
+                h_flex()
+                    .items_center()
+                    .gap(px(7.))
+                    .child(icon(UiIcon::Image, 14., solid(d::ACCENT)))
+                    .child(
+                        div()
+                            .font_family(mono.clone())
+                            .text_size(px(11.))
+                            .line_height(px(15.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(solid(d::ACCENT))
+                            .child("Rendering crop…"),
+                    ),
+            );
         } else if self.prepare_error.is_some() {
-            frame = frame.child(ui_text("Crop unavailable", 11.5, ERROR_RED, cx));
+            frame = frame.child(
+                h_flex()
+                    .items_center()
+                    .gap(px(7.))
+                    .child(icon(UiIcon::Warning, 14., solid(d::DANGER)))
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .line_height(px(17.))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(solid(d::DANGER))
+                            .child("Crop unavailable"),
+                    ),
+            );
         } else {
-            frame = frame.child(mono_text("No crop", 10.5, MUTED, cx));
+            frame = frame.child(
+                h_flex()
+                    .items_center()
+                    .gap(px(7.))
+                    .child(icon(UiIcon::Image, 14., solid(d::TERTIARY)))
+                    .child(
+                        div()
+                            .font_family(mono.clone())
+                            .text_size(px(11.))
+                            .line_height(px(15.))
+                            .text_color(solid(d::TERTIARY))
+                            .child("No crop"),
+                    ),
+            );
         }
 
         let dimensions = self
@@ -1292,37 +1370,82 @@ impl Selection {
             )
         });
 
-        skin::well()
-            .w(px(286.))
+        let mut content = v_flex()
+            .w_full()
+            .flex_1()
+            .min_h(px(0.))
+            .min_w(px(0.))
+            .gap(px(10.))
+            .p(px(inset))
+            .child(frame);
+        if let Some(line) = size_line {
+            content = content.child(
+                div()
+                    .w_full()
+                    .flex_shrink_0()
+                    .font_family(mono.clone())
+                    .text_size(px(11.))
+                    .line_height(px(15.))
+                    .text_color(solid(d::TERTIARY))
+                    .whitespace_normal()
+                    .child(line),
+            );
+        }
+        content = content.child(
+            h_flex()
+                .w_full()
+                .flex_shrink_0()
+                .items_start()
+                .gap(px(7.))
+                .child(div().flex_none().pt(px(2.)).child(icon(
+                    UiIcon::Lock,
+                    13.,
+                    solid(d::TERTIARY),
+                )))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.))
+                        .text_size(px(11.))
+                        .line_height(px(16.))
+                        .text_color(solid(d::SECONDARY))
+                        .whitespace_normal()
+                        .child("Only this tight crop is attached as one image. No prior graph, chat, memory, marquee or folder paths are sent."),
+                ),
+        );
+
+        skin::panel()
+            .w(px(width))
             .flex_none()
             .min_h(px(0.))
             .flex()
             .flex_col()
-            .gap(px(6.))
-            .p(px(10.))
+            .overflow_hidden()
             .child(
-                div()
-                    .flex()
+                h_flex()
+                    .w_full()
+                    .flex_shrink_0()
+                    .h(px(36.))
+                    .px(px(12.))
+                    .justify_between()
                     .items_center()
-                    .gap(px(6.))
-                    .child(mono_text("SUBMITTED CROP", 9.5, AQUA, cx))
-                    .child(div().flex_1())
-                    .when_some(dimensions, |this, text| {
-                        this.child(mono_text(text, 9.5, MUTED, cx))
+                    .gap(px(8.))
+                    .border_b_1()
+                    .border_color(solid(d::LINE_SUBTLE))
+                    .child(overline(&mono, "SUBMITTED CROP", solid(d::SECONDARY)))
+                    .when_some(dimensions, |row, text| {
+                        row.child(
+                            div()
+                                .flex_shrink_0()
+                                .font_family(mono.clone())
+                                .text_size(px(11.))
+                                .line_height(px(15.))
+                                .text_color(solid(d::TERTIARY))
+                                .child(text),
+                        )
                     }),
             )
-            .child(frame)
-            .when_some(size_line, |this, line| {
-                this.child(mono_text(line, 9.5, MUTED, cx))
-            })
-            .child(
-                div()
-                    .font_family(cx.theme().font_family.clone())
-                    .text_size(px(10.5))
-                    .line_height(px(15.))
-                    .text_color(with_alpha(PAPER, 0.76))
-                    .child("Only this tight crop is attached as one image. No prior graph, chat, memory, marquee or folder paths are sent."),
-            )
+            .child(content)
     }
 
     fn render_summary(
@@ -1331,38 +1454,39 @@ impl Selection {
         readiness: ModelReadiness,
         cx: &mut Context<Self>,
     ) -> Div {
+        let mono = mono(cx);
         let (word, color, detail) = if self.preparing {
             (
                 "PREPARING",
-                AQUA,
+                d::ACCENT,
                 "Rendering the captured region into a private PNG…".to_string(),
             )
         } else if let Some(job) = self.job.as_ref() {
             (
                 "RUNNING",
-                LIME,
+                d::ACCENT,
                 format!("{} · {}s", job.live_activity(), job.elapsed_secs()),
             )
         } else if self.prepared.is_none() {
             if let Some(err) = self.prepare_error.as_ref() {
-                ("RENDER FAILED", ERROR_RED, err.clone())
+                ("RENDER FAILED", d::DANGER, err.clone())
             } else {
                 (
                     "NO CROP",
-                    AMBER,
+                    d::WARNING,
                     "No captured image is available.".to_string(),
                 )
             }
         } else if readiness == ModelReadiness::Missing {
             (
                 "NO MODEL",
-                VIOLET,
+                d::WARNING,
                 "Choose a model to send this captured region.".to_string(),
             )
         } else if readiness == ModelReadiness::NeedsVisionModel {
             (
                 "VISION MODEL NEEDED",
-                AMBER,
+                d::WARNING,
                 "Pi default cannot receive images. Choose an explicit vision model before sending this capture."
                     .to_string(),
             )
@@ -1377,7 +1501,7 @@ impl Selection {
                     let wires = proposed.edge_count();
                     (
                         "PROPOSAL READY",
-                        LIME,
+                        d::SUCCESS,
                         format!(
                             "{nodes} node{} and {wires} wire{} proposed. Nothing has been applied yet.",
                             if nodes == 1 { "" } else { "s" },
@@ -1388,31 +1512,31 @@ impl Selection {
                 Outcome::Proposal {
                     merge_error: Some(err),
                     ..
-                } => ("MERGE FAILED", ERROR_RED, err.clone()),
+                } => ("MERGE FAILED", d::DANGER, err.clone()),
                 Outcome::Proposal { .. } => (
                     "PROPOSAL READY",
-                    LIME,
+                    d::SUCCESS,
                     "A proposal is ready. Nothing has been applied yet.".to_string(),
                 ),
                 Outcome::Unparsed { error } if !result.errors.is_empty() => {
-                    ("MODEL ERROR", ERROR_RED, error.clone())
+                    ("MODEL ERROR", d::DANGER, error.clone())
                 }
                 Outcome::Unparsed { .. } => (
                     "SCHEMA FALLBACK",
-                    AMBER,
+                    d::WARNING,
                     "The response is shown as plain text below. Retry or add a follow-up to resend."
                         .to_string(),
                 ),
                 Outcome::Stopped => (
                     "STOPPED",
-                    AMBER,
+                    d::WARNING,
                     "Stopped before completion. Any partial response is shown below.".to_string(),
                 ),
             }
         } else {
             (
                 "READY",
-                AQUA,
+                d::ACCENT,
                 format!(
                     "Ready to send this crop to {}.",
                     model_display_label(&self.model)
@@ -1423,133 +1547,105 @@ impl Selection {
         let source = source_title(&display_model.source);
         let model_label = model_display_label(display_model);
 
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(6.))
-            .flex_none()
+        v_flex()
+            .w_full()
+            .min_w(px(0.))
+            .flex_shrink_0()
+            .gap(px(8.))
             .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
+                h_flex()
+                    .w_full()
                     .min_w(px(0.))
+                    .items_start()
+                    .gap(px(8.))
+                    .child(div().flex_none().pt(px(5.)).child(skin::led(color)))
                     .child(
                         div()
                             .flex_none()
-                            .h(px(20.))
-                            .px(px(7.))
-                            .flex()
-                            .items_center()
-                            .gap(px(5.))
-                            .rounded(px(3.))
-                            .border_1()
-                            .border_color(with_alpha(color, 0.55))
-                            .bg(with_alpha(color, 0.14))
-                            .child(div().w(px(6.)).h(px(6.)).rounded_full().bg(col(color)))
-                            .child(mono_text(word, 9.5, color, cx)),
+                            .font_family(mono.clone())
+                            .text_size(px(11.))
+                            .line_height(px(18.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(solid(color))
+                            .whitespace_nowrap()
+                            .child(word),
                     )
                     .child(
                         div()
                             .flex_1()
                             .min_w(px(0.))
-                            .font_family(cx.theme().font_family.clone())
-                            .text_size(px(11.))
-                            .line_height(px(15.))
-                            .text_color(with_alpha(PAPER, 0.90))
+                            .text_size(px(12.5))
+                            .line_height(px(18.))
+                            .text_color(solid(d::SECONDARY))
+                            .whitespace_normal()
                             .child(detail),
                     ),
             )
             .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
+                h_flex()
+                    .w_full()
                     .min_w(px(0.))
-                    .child(mono_text("MODEL", 9., MUTED, cx))
+                    .items_center()
+                    .gap(px(8.))
+                    .child(overline(&mono, "MODEL", solid(d::TERTIARY)))
                     .child(
-                        div()
-                            .flex_none()
-                            .h(px(20.))
-                            .px(px(6.))
-                            .flex()
+                        h_flex()
+                            .flex_1()
+                            .min_w(px(0.))
                             .items_center()
-                            .gap(px(5.))
-                            .rounded(px(3.))
-                            .bg(col(DEEP))
-                            .child(mono_text(source_badge(&display_model.source), 9., AQUA, cx))
+                            .gap(px(6.))
+                            .child(skin::led(color))
                             .child(
                                 div()
-                                    .max_w(px(240.))
+                                    .flex_1()
+                                    .min_w(px(0.))
                                     .truncate()
-                                    .font_family(cx.theme().font_family.clone())
-                                    .text_size(px(11.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(col(PAPER))
+                                    .text_size(px(12.))
+                                    .line_height(px(16.))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(solid(d::TEXT))
                                     .child(model_label),
+                            )
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .text_size(px(11.))
+                                    .line_height(px(15.))
+                                    .text_color(solid(d::TERTIARY))
+                                    .child(source),
                             ),
                     )
                     .child(
                         div()
-                            .flex_1()
-                            .min_w(px(0.))
-                            .truncate()
-                            .font_family(cx.theme().mono_font_family.clone())
-                            .text_size(px(9.))
-                            .text_color(with_alpha(MUTED, 0.95))
-                            .child(source),
-                    )
-                    .child(
-                        div()
                             .flex_none()
-                            .font_family(cx.theme().mono_font_family.clone())
-                            .text_size(px(8.5))
-                            .text_color(with_alpha(MUTED, 0.90))
+                            .font_family(mono.clone())
+                            .text_size(px(11.))
+                            .line_height(px(15.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(solid(d::TERTIARY))
+                            .whitespace_nowrap()
                             .child("ONE CROP PNG · ASK · NO TOOLS"),
                     ),
             )
     }
 
-    fn render_notice(&self, notice: &str, cx: &mut Context<Self>) -> Div {
-        div()
-            .flex()
-            .items_start()
-            .gap(px(7.))
-            .flex_none()
-            .rounded(px(4.))
-            .border_1()
-            .border_color(with_alpha(AMBER, 0.55))
-            .bg(with_alpha(AMBER, 0.08))
-            .px(px(9.))
-            .py(px(6.))
-            .child(mono_text("NOTICE", 9., AMBER, cx))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w(px(0.))
-                    .font_family(cx.theme().font_family.clone())
-                    .text_size(px(10.5))
-                    .line_height(px(15.))
-                    .text_color(col(PAPER))
-                    .child(notice.to_string()),
-            )
-    }
-
-    fn render_result_area(&self, cx: &mut Context<Self>) -> Stateful<Div> {
-        let mut content = div().flex().flex_col().gap(px(7.)).w_full().min_w(px(0.));
+    fn render_result_area(&self, cx: &mut Context<Self>, compact: bool) -> Stateful<Div> {
+        let mono = mono(cx);
+        let inset = pad(compact);
+        let mut content = v_flex().w_full().min_w(px(0.)).gap(px(8.));
 
         if self.preparing {
             content = content.child(info_box(
                 "Rendering the crop…",
                 "Inference starts automatically once the captured PNG is ready and a vision-capable model is selected.",
-                AQUA,
-                cx,
+                BandTone::Info,
+                &mono,
             ));
         } else if self.prepared.is_none() {
             if let Some(err) = self.prepare_error.as_ref() {
                 content = content.child(error_box(
                     &format!("Couldn't prepare the captured region: {err}"),
-                    cx,
+                    &mono,
                 ));
             }
         } else if let Some(result) = self.result.as_ref() {
@@ -1564,97 +1660,81 @@ impl Selection {
                             &format!(
                                 "The proposal parsed, but it couldn't be merged into the previous graph: {err}"
                             ),
-                            cx,
+                            &mono,
                         ));
                     }
-                    let color = if merged.is_some() { LIME } else { AMBER };
+                    let color = if merged.is_some() {
+                        d::SUCCESS
+                    } else {
+                        d::WARNING
+                    };
                     content = content.child(
-                        div()
-                            .flex()
+                        h_flex()
+                            .w_full()
                             .items_center()
-                            .gap(px(6.))
-                            .child(mono_text(
+                            .gap(px(8.))
+                            .child(overline(
+                                &mono,
                                 format!("PROPOSED NODES · {}", proposed.node_count()),
-                                9.5,
-                                color,
-                                cx,
+                                solid(color),
                             ))
                             .child(div().flex_1())
-                            .child(mono_text(
+                            .child(overline(
+                                &mono,
                                 format!(
                                     "{} WIRE{}",
                                     proposed.edge_count(),
                                     if proposed.edge_count() == 1 { "" } else { "S" }
                                 ),
-                                9.,
-                                MUTED,
-                                cx,
+                                solid(d::TERTIARY),
                             )),
                     );
-                    for node in proposed.nodes() {
-                        content = content.child(node_card(node, cx));
+                    for (index, node) in proposed.nodes().iter().enumerate() {
+                        content = content.child(node_card(node, index, &mono));
                     }
-                    content = content.child(mono_text("PROPOSED WIRES", 9.5, MUTED, cx));
+                    content = content.child(overline(&mono, "PROPOSED WIRES", solid(d::TERTIARY)));
                     if proposed.edges().is_empty() {
-                        content = content.child(ui_text("No wires proposed.", 10.5, MUTED, cx));
+                        content = content.child(
+                            div()
+                                .w_full()
+                                .text_size(px(12.))
+                                .line_height(px(17.))
+                                .text_color(solid(d::SECONDARY))
+                                .child("No wires proposed."),
+                        );
                     } else {
                         for edge in proposed.edges() {
                             let from = node_title(proposed, edge.from);
                             let to = node_title(proposed, edge.to);
-                            content = content.child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(7.))
-                                    .w_full()
-                                    .min_w(px(0.))
-                                    .rounded(px(4.))
-                                    .border_1()
-                                    .border_color(with_alpha(PAPER, 0.10))
-                                    .bg(with_alpha(DEEP, 0.45))
-                                    .px(px(8.))
-                                    .py(px(4.))
-                                    .child(mono_text("WIRE", 8.5, AQUA, cx))
-                                    .child(
-                                        div()
-                                            .flex_1()
-                                            .min_w(px(0.))
-                                            .font_family(cx.theme().font_family.clone())
-                                            .text_size(px(10.5))
-                                            .text_color(col(PAPER))
-                                            .child(format!("{from} → {to}")),
-                                    ),
-                            );
+                            content = content.child(wire_row(from, to));
                         }
                     }
                 }
                 Outcome::Unparsed { error } => {
-                    content = content.child(error_box(error, cx));
+                    content = content.child(error_box(error, &mono));
                     if !result.response.is_empty() {
-                        content = content.child(mono_text(
+                        content = content.child(overline(
+                            &mono,
                             "MODEL RESPONSE · SHOWN AS PLAIN TEXT",
-                            9.5,
-                            MUTED,
-                            cx,
+                            solid(d::TERTIARY),
                         ));
-                        content = content.child(plain_text_box(&result.response, cx));
+                        content = content.child(plain_text_box(&result.response));
                     }
                 }
                 Outcome::Stopped => {
                     content = content.child(info_box(
                         "Stopped",
                         "The request was cancelled before completion. Nothing was applied.",
-                        AMBER,
-                        cx,
+                        BandTone::Warning,
+                        &mono,
                     ));
                     if !result.response.is_empty() {
-                        content = content.child(mono_text(
+                        content = content.child(overline(
+                            &mono,
                             "PARTIAL RESPONSE · SHOWN AS PLAIN TEXT",
-                            9.5,
-                            MUTED,
-                            cx,
+                            solid(d::TERTIARY),
                         ));
-                        content = content.child(plain_text_box(&result.response, cx));
+                        content = content.child(plain_text_box(&result.response));
                     }
                 }
             }
@@ -1664,24 +1744,24 @@ impl Selection {
                     content = content.child(info_box(
                         "Choose a model",
                         "No model is selected. Use Choose model… to pick one; the captured crop is kept here.",
-                        VIOLET,
-                        cx,
+                        BandTone::Warning,
+                        &mono,
                     ));
                 }
                 ModelReadiness::NeedsVisionModel => {
                     content = content.child(info_box(
                         "Choose an explicit vision model",
                         "Pi default cannot receive images. Pick a specific vision-capable model; nothing has been sent yet.",
-                        AMBER,
-                        cx,
+                        BandTone::Warning,
+                        &mono,
                     ));
                 }
                 ModelReadiness::Ready => {
                     content = content.child(info_box(
                         "Captured region ready",
                         "The crop is ready. Press Send to interpret it as a workflow and return a graph proposal.",
-                        AQUA,
-                        cx,
+                        BandTone::Info,
+                        &mono,
                     ));
                 }
             }
@@ -1689,109 +1769,147 @@ impl Selection {
 
         div()
             .id("selection-result-scroll")
+            .relative()
             .flex_1()
             .min_h(px(84.))
             .min_w(px(0.))
+            .w_full()
             .overflow_y_scroll()
             .track_scroll(&self.scroll)
-            .pr(px(4.))
-            .child(content)
+            .child(div().w_full().px(px(inset)).pb(px(inset)).child(content))
+            .child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .child(Scrollbar::vertical(&self.scroll).scrollbar_show(ScrollbarShow::Always)),
+            )
     }
 
-    fn render_follow_up(&self, cx: &mut Context<Self>) -> Div {
-        div()
+    fn render_follow_up(&self, window: &Window, cx: &mut Context<Self>, compact: bool) -> Div {
+        let mono = mono(cx);
+        let inset = pad(compact);
+        let focused = self.follow_up.focus_handle(cx).is_focused(window);
+        let border = if focused {
+            solid(d::ACCENT_FILL)
+        } else {
+            solid(d::LINE)
+        };
+        let mut field = skin::well()
+            .min_h(px(36.))
+            .w_full()
+            .min_w(px(0.))
             .flex()
-            .flex_col()
-            .gap(px(5.))
-            .flex_none()
+            .items_center()
+            .overflow_hidden()
+            .border_color(border)
+            .child(
+                Input::new(&self.follow_up)
+                    .appearance(false)
+                    .bordered(false)
+                    .focus_bordered(false)
+                    .cleanable(false)
+                    .w_full()
+                    .min_w(px(0.))
+                    .px(px(10.))
+                    .py(px(7.))
+                    .text_size(px(13.))
+                    .line_height(px(20.))
+                    .text_color(solid(d::TEXT)),
+            );
+        if focused {
+            field = field.shadow(focus_ring(d::FOCUS, 0.28));
+        }
+        v_flex()
+            .w_full()
+            .flex_shrink_0()
+            .gap(px(6.))
+            .px(px(inset))
+            .py(px(10.))
+            .border_t_1()
+            .border_color(solid(d::LINE_SUBTLE))
+            .child(overline(
+                &mono,
+                "FOLLOW-UP INSTRUCTIONS (OPTIONAL)",
+                solid(d::TERTIARY),
+            ))
+            .child(field)
             .child(
                 div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .child(mono_text("FOLLOW-UP INSTRUCTIONS (OPTIONAL)", 9.5, MUTED, cx))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w(px(0.))
-                            .truncate()
-                            .font_family(cx.theme().font_family.clone())
-                            .text_size(px(10.))
-                            .text_color(with_alpha(MUTED, 0.92))
-                            .child("Resent with the same single crop only; no prior response, graph, chat or memory."),
-                    ),
-            )
-            .child(
-                div()
-                    .rounded(px(5.))
-                    .border_1()
-                    .border_color(col(EDGE))
-                    .bg(col(DEEP))
-                    .px(px(9.))
-                    .py(px(6.))
-                    .child(
-                        Input::new(&self.follow_up)
-                            .appearance(false)
-                            .bordered(false)
-                            .focus_bordered(false)
-                            .cleanable(false),
-                    ),
+                    .w_full()
+                    .text_size(px(11.))
+                    .line_height(px(16.))
+                    .text_color(solid(d::TERTIARY))
+                    .whitespace_normal()
+                    .child("Resent with the same single crop only; no prior response, graph, chat or memory."),
             )
     }
 
-    fn render_actions(&self, readiness: ModelReadiness, cx: &mut Context<Self>) -> Div {
+    fn render_actions(
+        &self,
+        readiness: ModelReadiness,
+        cx: &mut Context<Self>,
+        compact: bool,
+    ) -> Div {
         let follow_up = self.follow_up.read(cx).value().trim().to_string();
-        let mut buttons = div().flex().items_center().gap(px(8.)).flex_none();
+        let mut buttons = h_flex().items_center().gap(px(8.)).flex_none();
         let hint: String;
 
         if self.job.is_some() {
             hint = "Stop cancels the model run and keeps any partial response.".to_string();
             buttons = buttons.child(
-                skin::button("selection-stop", "Stop", Tone::Danger).on_click(cx.listener(
-                    |this, _: &ClickEvent, _window, cx| {
+                action_button("selection-stop", "Stop", Tone::Destructive, true)
+                    .px(px(14.))
+                    .on_click(cx.listener(|this, _: &ClickEvent, _window, cx| {
                         this.stop_job(cx);
-                    },
-                )),
+                    })),
             );
         } else if self.preparing {
             hint = "Stop cancels crop rendering; nothing has been sent.".to_string();
             buttons = buttons.child(
-                skin::button("selection-stop-render", "Stop", Tone::Danger).on_click(cx.listener(
-                    |this, _: &ClickEvent, _window, cx| {
+                action_button("selection-stop-render", "Stop", Tone::Destructive, true)
+                    .px(px(14.))
+                    .on_click(cx.listener(|this, _: &ClickEvent, _window, cx| {
                         this.cancel_active(cx);
-                    },
-                )),
+                    })),
             );
         } else if self.prepared.is_none() {
             hint =
                 "Retry renders the captured region again. Nothing is sent until a crop is ready."
                     .to_string();
             buttons = buttons.child(
-                skin::button("selection-retry-render", "Retry", Tone::Aqua).on_click(cx.listener(
-                    |this, _: &ClickEvent, _window, cx| {
+                action_button("selection-retry-render", "Retry", Tone::Primary, true)
+                    .px(px(14.))
+                    .on_click(cx.listener(|this, _: &ClickEvent, _window, cx| {
                         this.retry(cx);
-                    },
-                )),
+                    })),
             );
         } else {
             match readiness {
                 ModelReadiness::Missing => {
                     hint = "Choose a model; the captured region stays pending here.".to_string();
                     buttons = buttons.child(
-                        skin::button("selection-choose-model", "Choose model…", Tone::Aqua)
-                            .on_click(cx.listener(|this, _: &ClickEvent, _window, cx| {
+                        action_button(
+                            "selection-choose-model",
+                            "Choose model…",
+                            Tone::Primary,
+                            true,
+                        )
+                        .on_click(cx.listener(
+                            |this, _: &ClickEvent, _window, cx| {
                                 this.choose_model(cx);
-                            })),
+                            },
+                        )),
                     );
                 }
                 ModelReadiness::NeedsVisionModel => {
                     hint = "Pi default cannot receive images. Choose an explicit vision model; nothing has been sent yet."
                         .to_string();
                     buttons = buttons.child(
-                        skin::button(
+                        action_button(
                             "selection-choose-vision",
                             "Choose vision model…",
-                            Tone::Aqua,
+                            Tone::Primary,
+                            true,
                         )
                         .on_click(cx.listener(
                             |this, _: &ClickEvent, _window, cx| {
@@ -1809,24 +1927,29 @@ impl Selection {
                         } => {
                             hint = "Appending merges the proposed nodes and wires into the previous graph as one undoable edit; nothing is built."
                                 .to_string();
-                            let resend = skin::button("selection-resend", "Resend", Tone::Silver)
-                                .opacity(if follow_up.is_empty() { 0.42 } else { 1.0 });
-                            buttons = buttons.child(if follow_up.is_empty() {
-                                resend
-                            } else {
-                                resend.on_click(cx.listener(|this, _: &ClickEvent, _window, cx| {
+                            let resend_enabled = !follow_up.is_empty();
+                            let resend = action_button(
+                                "selection-resend",
+                                "Resend",
+                                Tone::Secondary,
+                                resend_enabled,
+                            )
+                            .when(resend_enabled, |button| {
+                                button.on_click(cx.listener(|this, _: &ClickEvent, _window, cx| {
                                     this.start_run(cx);
                                 }))
                             });
+                            buttons = buttons.child(resend);
                             let nodes = proposed.node_count();
                             buttons = buttons.child(
-                                skin::button(
+                                action_button(
                                     "selection-apply",
                                     format!(
                                         "Append {nodes} node{} to graph",
                                         if nodes == 1 { "" } else { "s" }
                                     ),
-                                    Tone::Lime,
+                                    Tone::Primary,
+                                    true,
                                 )
                                 .on_click(cx.listener(
                                     |this, _: &ClickEvent, _window, cx| {
@@ -1839,14 +1962,15 @@ impl Selection {
                             hint = "The proposal parsed but could not be merged. Retry, or close without changing the graph."
                                 .to_string();
                             buttons = buttons.child(
-                                skin::button(
+                                action_button(
                                     "selection-retry",
                                     if follow_up.is_empty() {
                                         "Retry".to_string()
                                     } else {
                                         "Retry with follow-up".to_string()
                                     },
-                                    Tone::Aqua,
+                                    Tone::Primary,
+                                    true,
                                 )
                                 .on_click(cx.listener(
                                     |this, _: &ClickEvent, _window, cx| {
@@ -1863,10 +1987,11 @@ impl Selection {
                                 hint = "Retry sends the same crop again, or choose a vision-capable model if this one rejected images or isn't suited to the capture."
                                     .to_string();
                                 buttons = buttons.child(
-                                    skin::button(
+                                    action_button(
                                         "selection-choose-model-error",
                                         "Choose model…",
-                                        Tone::Silver,
+                                        Tone::Secondary,
+                                        true,
                                     )
                                     .on_click(cx.listener(
                                         |this, _: &ClickEvent, _window, cx| {
@@ -1876,14 +2001,15 @@ impl Selection {
                                 );
                             }
                             buttons = buttons.child(
-                                skin::button(
+                                action_button(
                                     "selection-retry",
                                     if follow_up.is_empty() {
                                         "Retry".to_string()
                                     } else {
                                         "Retry with follow-up".to_string()
                                     },
-                                    Tone::Aqua,
+                                    Tone::Primary,
+                                    true,
                                 )
                                 .on_click(cx.listener(
                                     |this, _: &ClickEvent, _window, cx| {
@@ -1899,7 +2025,7 @@ impl Selection {
                             model_display_label(&self.model)
                         );
                         buttons = buttons.child(
-                            skin::button("selection-send", "Send", Tone::Aqua).on_click(
+                            action_button("selection-send", "Send", Tone::Primary, true).on_click(
                                 cx.listener(|this, _: &ClickEvent, _window, cx| {
                                     this.retry(cx);
                                 }),
@@ -1910,19 +2036,26 @@ impl Selection {
             }
         }
 
-        div()
-            .flex()
+        let gutter = gutter(compact);
+        h_flex()
+            .w_full()
+            .flex_shrink_0()
+            .min_h(px(44.))
+            .px(px(gutter))
+            .py(px(8.))
+            .justify_between()
             .items_center()
-            .gap(px(8.))
-            .flex_none()
+            .gap(px(12.))
+            .border_t_1()
+            .border_color(solid(d::LINE_SUBTLE))
             .child(
                 div()
                     .flex_1()
                     .min_w(px(0.))
-                    .truncate()
-                    .font_family(cx.theme().font_family.clone())
-                    .text_size(px(10.))
-                    .text_color(with_alpha(MUTED, 0.95))
+                    .text_size(px(11.5))
+                    .line_height(px(16.))
+                    .text_color(solid(d::SECONDARY))
+                    .whitespace_normal()
                     .child(hint),
             )
             .child(buttons)
@@ -1930,37 +2063,60 @@ impl Selection {
 }
 
 impl Render for Selection {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let display_model = self.display_model().clone();
         let readiness = model_readiness(&self.model);
         let running = self.job.is_some();
         let preparing = self.preparing;
+        let compact = window.viewport_size().width < px(d::COMPACT_WIDTH);
+        let gap = if compact { 10. } else { 14. };
+        let inset = pad(compact);
 
-        let mut right = skin::well()
+        let mut right = skin::panel()
             .flex_1()
             .min_w(px(0.))
             .min_h(px(0.))
             .flex()
             .flex_col()
-            .gap(px(8.))
-            .p(px(11.))
-            .child(self.render_summary(&display_model, readiness, cx))
-            .child(self.render_result_area(cx));
+            .overflow_hidden()
+            .child(
+                div()
+                    .w_full()
+                    .flex_shrink_0()
+                    .px(px(inset))
+                    .py(px(10.))
+                    .child(self.render_summary(&display_model, readiness, cx)),
+            )
+            .child(
+                div()
+                    .w_full()
+                    .h(px(1.))
+                    .flex_none()
+                    .bg(solid(d::LINE_SUBTLE)),
+            )
+            .child(self.render_result_area(cx, compact));
         if let Some(notice) = self.notice.as_ref() {
-            right = right.child(self.render_notice(notice, cx));
+            right = right.child(
+                div()
+                    .w_full()
+                    .flex_shrink_0()
+                    .px(px(inset))
+                    .pb(px(8.))
+                    .child(notice_band(notice, &mono(cx))),
+            );
         }
         if !running && !preparing && self.prepared.is_some() {
-            right = right.child(self.render_follow_up(cx));
+            right = right.child(self.render_follow_up(window, cx, compact));
         }
-        right = right.child(self.render_actions(readiness, cx));
 
-        div()
+        skin::shell()
             .id("selection-root")
             .relative()
             .size_full()
             .min_h(px(0.))
             .flex()
             .flex_col()
+            .overflow_hidden()
             .child(
                 div()
                     .track_focus(&self.focus_handle)
@@ -1971,23 +2127,102 @@ impl Render for Selection {
                     .h(px(1.))
                     .opacity(0.0),
             )
-            .child(self.render_toolbar(cx))
+            .child(self.render_toolbar(cx, compact))
             .child(
                 div()
+                    .flex()
+                    .flex_row()
                     .flex_1()
                     .min_h(px(0.))
                     .min_w(px(0.))
-                    .flex()
-                    .gap(px(8.))
-                    .child(self.render_preview(cx))
+                    .gap(px(gap))
+                    .px(px(gutter(compact)))
+                    .py(px(if compact { 10. } else { 12. }))
+                    .child(self.render_preview(cx, compact))
                     .child(right),
             )
+            .child(self.render_actions(readiness, cx, compact))
     }
 }
 
 // ---------------------------------------------------------------------------
 // Small presentation helpers
 // ---------------------------------------------------------------------------
+
+fn solid(hex: u32) -> Hsla {
+    Hsla::from(rgb(hex))
+}
+
+fn tint(hex: u32, alpha: f32) -> Hsla {
+    solid(hex).opacity(alpha)
+}
+
+fn mono(cx: &App) -> SharedString {
+    cx.theme().mono_font_family.clone()
+}
+
+fn pad(compact: bool) -> f32 {
+    if compact { 12. } else { 14. }
+}
+
+fn gutter(compact: bool) -> f32 {
+    if compact { 12. } else { 16. }
+}
+
+fn overline(mono: &SharedString, text: impl Into<SharedString>, color: Hsla) -> Div {
+    div()
+        .font_family(mono.clone())
+        .text_size(px(11.))
+        .line_height(px(15.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(color)
+        .child(text.into())
+}
+
+fn focus_ring(hex: u32, alpha: f32) -> Vec<BoxShadow> {
+    vec![BoxShadow {
+        color: tint(hex, alpha),
+        offset: point(px(0.), px(0.)),
+        blur_radius: px(0.),
+        spread_radius: px(2.),
+    }]
+}
+
+/// Shared Graphite Desk button with explicit disabled tokens (never an
+/// opacity wash, never a live hover handler while disabled).
+fn action_button(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    tone: Tone,
+    enabled: bool,
+) -> Stateful<Div> {
+    if enabled {
+        return skin::button(id, label, tone);
+    }
+    // Disabled controls never borrow skin::button's live hover/active
+    // handlers; they keep their size and readable label with explicit
+    // disabled tokens and the default cursor.
+    div()
+        .id(id)
+        .flex()
+        .flex_row()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .h(px(d::BUTTON_HEIGHT))
+        .px(px(d::SPACE_3))
+        .rounded(px(d::RADIUS_CONTROL))
+        .border_1()
+        .border_color(solid(d::DISABLED_BORDER))
+        .bg(solid(d::DISABLED_FILL))
+        .text_color(solid(d::DISABLED))
+        .font_weight(FontWeight::MEDIUM)
+        .text_size(px(12.))
+        .line_height(px(16.))
+        .whitespace_nowrap()
+        .cursor_default()
+        .child(label.into())
+}
 
 fn short_activity(text: &str) -> String {
     let line = text.lines().next().unwrap_or("").trim();
@@ -2015,48 +2250,12 @@ fn format_bytes(bytes: usize) -> String {
     }
 }
 
-fn col(hex: u32) -> Hsla {
-    rgb(hex).into()
-}
-
-fn with_alpha(hex: u32, alpha: f32) -> Hsla {
-    let mut color: Hsla = rgb(hex).into();
-    color.a = alpha.clamp(0.0, 1.0);
-    color
-}
-
-fn mono_text(text: impl Into<SharedString>, size: f32, hex: u32, cx: &App) -> Div {
-    div()
-        .font_family(cx.theme().mono_font_family.clone())
-        .text_size(px(size))
-        .font_weight(FontWeight::BOLD)
-        .text_color(col(hex))
-        .child(text.into())
-}
-
-fn ui_text(text: impl Into<SharedString>, size: f32, hex: u32, cx: &App) -> Div {
-    div()
-        .font_family(cx.theme().font_family.clone())
-        .text_size(px(size))
-        .text_color(col(hex))
-        .child(text.into())
-}
-
 fn source_title(source: &Source) -> &'static str {
     match source {
         Source::Local => "Local endpoint",
         Source::OpenCode => "OpenCode",
         Source::OpenAI => "OpenAI",
         Source::Pi => "Pi",
-    }
-}
-
-fn source_badge(source: &Source) -> &'static str {
-    match source {
-        Source::Local => "LO",
-        Source::OpenCode => "OC",
-        Source::OpenAI => "AI",
-        Source::Pi => "PI",
     }
 }
 
@@ -2071,14 +2270,6 @@ fn model_display_label(model: &Model) -> String {
     }
 }
 
-fn kind_color(kind: NodeKind) -> u32 {
-    match kind {
-        NodeKind::Function => AQUA,
-        NodeKind::System => VIOLET,
-        NodeKind::Note => AMBER,
-    }
-}
-
 fn node_title(graph: &Graph, id: NodeId) -> String {
     graph
         .node(id)
@@ -2087,124 +2278,316 @@ fn node_title(graph: &Graph, id: NodeId) -> String {
         .unwrap_or_else(|| "untitled node".to_string())
 }
 
-fn node_card(node: &Node, cx: &App) -> Div {
-    let color = kind_color(node.kind);
+fn notice_band(notice: &str, mono: &SharedString) -> Div {
     div()
+        .relative()
+        .w_full()
+        .min_w(px(0.))
+        .flex()
+        .flex_row()
+        .items_start()
+        .gap(px(8.))
+        .py(px(8.))
+        .pl(px(12.))
+        .pr(px(9.))
+        .rounded(px(d::RADIUS_CONTROL))
+        .bg(solid(d::WARNING_SOFT))
+        .overflow_hidden()
+        .child(
+            div()
+                .absolute()
+                .left(px(0.))
+                .top(px(0.))
+                .bottom(px(0.))
+                .w(px(3.))
+                .bg(solid(d::WARNING)),
+        )
+        .child(
+            div()
+                .flex_none()
+                .pt(px(1.))
+                .child(icon(UiIcon::Info, 14., solid(d::WARNING))),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w(px(0.))
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .child(
+                    div()
+                        .font_family(mono.clone())
+                        .text_size(px(11.))
+                        .line_height(px(15.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(solid(d::WARNING))
+                        .child("NOTICE"),
+                )
+                .child(
+                    div()
+                        .w_full()
+                        .text_size(px(12.))
+                        .line_height(px(17.))
+                        .text_color(solid(d::TEXT))
+                        .whitespace_normal()
+                        .child(notice.to_string()),
+                ),
+        )
+}
+
+fn mono_of() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "Menlo"
+    } else if cfg!(target_os = "windows") {
+        "Consolas"
+    } else {
+        "DejaVu Sans Mono"
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum BandTone {
+    Info,
+    Warning,
+}
+
+fn info_box(title: &str, body: &str, tone: BandTone, _mono: &SharedString) -> Div {
+    let (color, bg, text_color, icon_name) = match tone {
+        BandTone::Info => (d::ACCENT, d::RAISED, d::SECONDARY, UiIcon::Info),
+        BandTone::Warning => (d::WARNING, d::WARNING_SOFT, d::TEXT, UiIcon::Warning),
+    };
+    div()
+        .relative()
+        .w_full()
+        .min_w(px(0.))
         .flex()
         .flex_col()
         .gap(px(3.))
-        .w_full()
-        .min_w(px(0.))
-        .rounded(px(4.))
+        .py(px(9.))
+        .pl(px(12.))
+        .pr(px(10.))
+        .rounded(px(d::RADIUS_NODE))
         .border_1()
-        .border_color(with_alpha(PAPER, 0.12))
-        .bg(with_alpha(DEEP, 0.55))
-        .px(px(8.))
-        .py(px(6.))
+        .border_color(solid(d::LINE_SUBTLE))
+        .bg(solid(bg))
+        .overflow_hidden()
         .child(
             div()
-                .flex()
+                .absolute()
+                .left(px(0.))
+                .top(px(0.))
+                .bottom(px(0.))
+                .w(px(3.))
+                .bg(solid(color)),
+        )
+        .child(
+            h_flex()
+                .w_full()
                 .items_center()
                 .gap(px(7.))
-                .w_full()
-                .min_w(px(0.))
-                .child(
-                    div()
-                        .flex_none()
-                        .h(px(16.))
-                        .px(px(5.))
-                        .flex()
-                        .items_center()
-                        .rounded(px(3.))
-                        .border_1()
-                        .border_color(with_alpha(color, 0.50))
-                        .bg(with_alpha(color, 0.16))
-                        .child(mono_text(node.kind.label().to_uppercase(), 8.5, color, cx)),
-                )
+                .child(icon(icon_name, 14., solid(color)))
                 .child(
                     div()
                         .flex_1()
                         .min_w(px(0.))
-                        .font_family(cx.theme().font_family.clone())
-                        .text_size(px(11.5))
+                        .font_family(mono_of())
+                        .text_size(px(11.))
+                        .line_height(px(15.))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(col(PAPER))
-                        .child(node.title.clone()),
+                        .text_color(solid(color))
+                        .whitespace_normal()
+                        .child(title.to_uppercase()),
                 ),
         )
         .child(
             div()
                 .w_full()
-                .min_w(px(0.))
-                .font_family(cx.theme().font_family.clone())
-                .text_size(px(10.5))
-                .line_height(px(15.))
-                .text_color(with_alpha(PAPER, 0.82))
-                .child(node.body.clone()),
-        )
-}
-
-fn info_box(title: &str, body: &str, color: u32, cx: &App) -> Div {
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(4.))
-        .w_full()
-        .min_w(px(0.))
-        .rounded(px(4.))
-        .border_1()
-        .border_color(with_alpha(color, 0.38))
-        .bg(with_alpha(color, 0.07))
-        .px(px(9.))
-        .py(px(8.))
-        .child(mono_text(title.to_uppercase(), 9., color, cx))
-        .child(
-            div()
-                .font_family(cx.theme().font_family.clone())
-                .text_size(px(11.))
-                .line_height(px(16.))
-                .text_color(with_alpha(PAPER, 0.86))
+                .text_size(px(12.))
+                .line_height(px(18.))
+                .text_color(solid(text_color))
+                .whitespace_normal()
                 .child(body.to_string()),
         )
 }
 
-fn error_box(message: &str, cx: &App) -> Div {
+fn error_box(message: &str, _mono: &SharedString) -> Div {
     div()
+        .relative()
         .w_full()
         .min_w(px(0.))
-        .rounded(px(4.))
-        .border_1()
-        .border_color(with_alpha(ERROR_RED, 0.55))
-        .bg(with_alpha(ERROR_RED, 0.09))
-        .px(px(9.))
-        .py(px(7.))
-        .font_family(cx.theme().font_family.clone())
-        .text_size(px(11.))
-        .line_height(px(16.))
-        .text_color(col(PAPER))
-        .child(message.to_string())
+        .flex()
+        .flex_row()
+        .items_start()
+        .gap(px(8.))
+        .py(px(9.))
+        .pl(px(12.))
+        .pr(px(10.))
+        .rounded(px(d::RADIUS_NODE))
+        .bg(solid(d::DANGER_SOFT))
+        .overflow_hidden()
+        .child(
+            div()
+                .absolute()
+                .left(px(0.))
+                .top(px(0.))
+                .bottom(px(0.))
+                .w(px(3.))
+                .bg(solid(d::DANGER)),
+        )
+        .child(
+            div()
+                .flex_none()
+                .pt(px(1.))
+                .child(icon(UiIcon::Warning, 14., solid(d::DANGER))),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w(px(0.))
+                .text_size(px(12.))
+                .line_height(px(18.))
+                .text_color(solid(d::TEXT))
+                .whitespace_normal()
+                .child(message.to_string()),
+        )
 }
 
-fn plain_text_box(text: &str, cx: &App) -> Div {
+fn plain_text_box(text: &str) -> Div {
     div()
         .w_full()
         .min_w(px(0.))
         .overflow_hidden()
-        .rounded(px(4.))
+        .rounded(px(d::RADIUS_NODE))
         .border_1()
-        .border_color(with_alpha(PAPER, 0.12))
-        .bg(col(DEEP))
-        .px(px(9.))
-        .py(px(8.))
+        .border_color(solid(d::LINE))
+        .bg(solid(d::SUNKEN))
+        .p(px(10.))
         .child(
             div()
                 .w_full()
                 .min_w(px(0.))
-                .font_family(cx.theme().font_family.clone())
-                .text_size(px(11.5))
-                .line_height(px(17.))
-                .text_color(col(PAPER))
+                .font_family(mono_of())
+                .text_size(px(12.))
+                .line_height(px(19.))
+                .text_color(solid(d::TEXT))
+                .whitespace_normal()
                 .child(text.to_string()),
+        )
+}
+
+fn node_card(node: &Node, index: usize, mono: &SharedString) -> Div {
+    let color = d::kind_color(node.kind);
+    div()
+        .relative()
+        .w_full()
+        .min_w(px(0.))
+        .rounded(px(d::RADIUS_NODE))
+        .border_1()
+        .border_color(solid(d::LINE_SUBTLE))
+        .bg(solid(d::RAISED))
+        .overflow_hidden()
+        .child(
+            div()
+                .absolute()
+                .left(px(0.))
+                .top(px(0.))
+                .bottom(px(0.))
+                .w(px(3.))
+                .bg(solid(color)),
+        )
+        .child(
+            v_flex()
+                .w_full()
+                .min_w(px(0.))
+                .gap(px(3.))
+                .py(px(9.))
+                .pl(px(13.))
+                .pr(px(10.))
+                .child(
+                    h_flex()
+                        .w_full()
+                        .items_center()
+                        .gap(px(6.))
+                        .child(
+                            div()
+                                .flex_none()
+                                .font_family(mono.clone())
+                                .text_size(px(11.))
+                                .line_height(px(15.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(solid(color))
+                                .child(node.kind.label().to_uppercase()),
+                        )
+                        .child(
+                            div()
+                                .flex_none()
+                                .font_family(mono.clone())
+                                .text_size(px(11.))
+                                .line_height(px(15.))
+                                .text_color(solid(d::TERTIARY))
+                                .child(format!("#{:02}", index + 1)),
+                        ),
+                )
+                .child(
+                    div()
+                        .w_full()
+                        .text_size(px(12.5))
+                        .line_height(px(17.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(solid(d::TEXT))
+                        .whitespace_normal()
+                        .child(node.title.clone()),
+                )
+                .child(
+                    div()
+                        .w_full()
+                        .text_size(px(11.5))
+                        .line_height(px(17.))
+                        .text_color(solid(d::SECONDARY))
+                        .whitespace_normal()
+                        .child(node.body.clone()),
+                ),
+        )
+}
+
+fn wire_row(from: String, to: String) -> Div {
+    h_flex()
+        .w_full()
+        .min_w(px(0.))
+        .items_start()
+        .gap(px(8.))
+        .py(px(8.))
+        .border_b_1()
+        .border_color(solid(d::LINE_SUBTLE))
+        .child(div().pt(px(5.)).child(skin::led(d::ACCENT)))
+        .child(
+            h_flex()
+                .flex_1()
+                .min_w(px(0.))
+                .flex_wrap()
+                .items_center()
+                .gap_x(px(5.))
+                .gap_y(px(2.))
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .line_height(px(17.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(solid(d::TEXT))
+                        .whitespace_normal()
+                        .child(from),
+                )
+                .child(icon(UiIcon::ArrowRight, 13., solid(d::TERTIARY)))
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .line_height(px(17.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(solid(d::TEXT))
+                        .whitespace_normal()
+                        .child(to),
+                ),
         )
 }
 

@@ -9,7 +9,7 @@
 //! Interaction summary:
 //! * drag a card to move it · drag empty surface to pan · wheel to zoom
 //! * click an output jack (right side), then an input jack (left side) to wire
-//! * click a wire to select it, then `× Cut wire` or `Delete` to disconnect
+//! * click a wire to select it, then `Cut wire` or `Delete` to disconnect
 //! * `Draw` (or `B`/`E`/`R` while the canvas has focus) switches to stylus
 //!   drawing: pen on the primary pointer, eraser on the `E` tool or right
 //!   button / tablet eraser, precise `Capture` region drag on `R`, `Whole
@@ -36,20 +36,24 @@ mod region;
 mod theme;
 
 use std::cell::Cell;
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use aero::design as d;
 use gpui::prelude::{FluentBuilder as _, *};
 use gpui::{
-    AnyElement, App, Bounds, ClickEvent, Context, DispatchPhase, Entity, EventEmitter, FocusHandle,
-    KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Render,
-    ScrollDelta, ScrollHandle, ScrollWheelEvent, SharedString, Subscription, Window, canvas, div,
-    point, px, rgb,
+    AnyElement, AnyView, App, Bounds, BoxShadow, ClickEvent, Context, DispatchPhase, Div,
+    ElementId, Entity, EventEmitter, FocusHandle, Focusable as _, FontWeight, Hsla, KeyDownEvent,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Render, ScrollDelta,
+    ScrollHandle, ScrollWheelEvent, SharedString, Stateful, StyleRefinement, Subscription, Window,
+    canvas, div, point, px, rgb,
 };
 use gpui_component::ActiveTheme as _;
 use gpui_component::input::{InputEvent, InputState};
+use gpui_component::tooltip::Tooltip;
 
 use crate::app::EscapeShortcut;
 use crate::editor::geometry::{
@@ -57,13 +61,180 @@ use crate::editor::geometry::{
     point_at_fraction, port_hit_radius, wire_points,
 };
 use crate::editor::ink::{EraseMode, InkBaseCache, InkCacheKey, InkDraftCache};
+use crate::editor::inspector::InspectorControlsCache;
 use crate::editor::model::{NodeDisplayCache, ThumbnailCache, ThumbnailDiscovery};
 use crate::editor::region::{CapturedRegion, ContactEnd, ContactStart, RegionState};
 use crate::graph::{Edge, EdgeId, Graph, ImageId, InkPoint, NodeEdit, NodeId, NodeKind, Stroke};
+use crate::icons::{UiIcon, icon, inherited_icon};
 use crate::skin::{self, Tone};
 
-/// Fixed inspector width; the graph canvas takes all remaining width.
-pub(crate) const INSPECTOR_WIDTH: f32 = 238.0;
+/// Fixed docked inspector width; the graph stage takes all remaining width.
+/// At 1320 the workspace row leaves the stage 840px (184 rail + 248 inspector
+/// + two 8px gaps out of 1288).
+pub(crate) const INSPECTOR_WIDTH: f32 = 248.0;
+/// Width of the compact inspector sheet that floats over the workspace row.
+pub(crate) const COMPACT_INSPECTOR_WIDTH: f32 = 296.0;
+/// Height of the flat editor toolbar.
+pub(super) const TOOLBAR_HEIGHT: f32 = 40.0;
+/// Hairline gap between the toolbar and the stage (compact uses 6).
+pub(super) const TOOLBAR_GAP_WIDE: f32 = 8.0;
+pub(super) const TOOLBAR_GAP_COMPACT: f32 = 6.0;
+/// Scrim only over the stage beneath the compact inspector sheet.
+pub(super) const SHEET_SCRIM: u32 = 0x04060A;
+/// Top of the compact scrim/sheet relative to the editor root: directly below
+/// the 40px toolbar and its 6px gap, exactly aligned with the canvas top. The
+/// sheet never covers the toolbar or its inspector toggle.
+pub(super) const COMPACT_SHEET_TOP: f32 = TOOLBAR_HEIGHT + TOOLBAR_GAP_COMPACT;
+
+/// True below the shared 1120px compact breakpoint.
+pub(super) fn is_compact_window(window: &Window) -> bool {
+    f32::from(window.viewport_size().width) < d::COMPACT_WIDTH
+}
+
+/// `hex` at `alpha` (state-bearing borders/overlays only).
+pub(super) fn alpha(hex: u32, alpha: f32) -> Hsla {
+    Hsla::from(rgb(hex)).alpha(alpha)
+}
+
+/// Tooltip builder shared by every icon/icon+text control in the editor.
+pub(super) fn tip(
+    text: impl Into<SharedString>,
+) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+    let text: SharedString = text.into();
+    move |window, cx| Tooltip::new(text.clone()).build(window, cx)
+}
+
+/// Every interactive editor-owned control that can hold keyboard focus. A
+/// stable key maps to one persistent [`FocusHandle`] so tabbing/activation
+/// survives re-renders.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(super) enum ControlKey {
+    ToggleInspector,
+    SheetClose,
+    AddFunction,
+    AddSystem,
+    AddNote,
+    ToolSelect,
+    ToolDraw,
+    Undo,
+    Redo,
+    ZoomOut,
+    ZoomIn,
+    Fit,
+    MarqueeKeep,
+    MarqueeCancel,
+    WireCancel,
+    CutWire,
+    EmptyAddFunction,
+    EmptyAddSystem,
+    EmptyAddNote,
+    AttachImage,
+    DeleteNode,
+    DisconnectWire,
+    DetachImage(ImageId),
+    InkPen,
+    InkEraser,
+    InkCapture,
+    EraseWhole,
+    EraseSegment,
+    Swatch(usize),
+    Width(usize),
+    ClearInk,
+    InkDone,
+}
+
+/// 2px iris focus ring (zero blur, matching the shared skin).
+pub(super) fn focus_style(style: StyleRefinement) -> StyleRefinement {
+    style.border_color(rgb(d::FOCUS)).shadow(vec![BoxShadow {
+        color: Hsla::from(rgb(d::FOCUS)),
+        offset: point(px(0.), px(0.)),
+        blur_radius: px(0.),
+        spread_radius: px(2.),
+    }])
+}
+
+/// Foreground (text/icon) colour for a button role in its rest state.
+pub(super) fn tone_fg(tone: Tone, enabled: bool) -> u32 {
+    if !enabled {
+        return d::DISABLED;
+    }
+    match tone.canonical() {
+        Tone::Primary => d::ON_ACCENT,
+        Tone::Destructive => d::ON_DANGER,
+        Tone::Selected => d::ACCENT_TEXT,
+        Tone::DangerOutline => d::DANGER,
+        Tone::Secondary => d::TEXT,
+        _ => d::SECONDARY,
+    }
+}
+
+/// Shared flat button with an explicit disabled recipe. Enabled controls use
+/// [`skin::button`] directly (same rest/hover/pressed/selected/focus roles) and
+/// append composed children (icon + label or kind dot + label) after the
+/// empty label slot; disabled controls render a non-interactive element with
+/// disabled tokens and no cursor/hover/click handler.
+pub(super) fn flat_button(id: impl Into<ElementId>, tone: Tone, enabled: bool) -> Stateful<Div> {
+    if enabled {
+        return skin::button(id, "", tone);
+    }
+    div()
+        .id(id)
+        .flex()
+        .flex_row()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .h(px(d::BUTTON_HEIGHT))
+        .px(px(d::SPACE_3))
+        .rounded(px(d::RADIUS_CONTROL))
+        .border_1()
+        .border_color(rgb(d::DISABLED_BORDER))
+        .bg(rgb(d::DISABLED_FILL))
+        .text_color(rgb(d::DISABLED))
+        .font_weight(FontWeight::MEDIUM)
+        .text_size(px(12.))
+        .line_height(px(16.))
+        .whitespace_nowrap()
+}
+
+/// Icon + label row used inside buttons. Text inherits the button's tone
+/// colour/weight; the icon is tinted explicitly.
+pub(super) fn button_body(
+    _tone: Tone,
+    _enabled: bool,
+    glyph: Option<UiIcon>,
+    label: impl Into<SharedString>,
+) -> Div {
+    let mut row = div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .justify_center()
+        .gap(px(5.));
+    if let Some(glyph) = glyph {
+        // Inherit the button's text colour so hover/pressed roles tint the
+        // glyph with its label instead of pinning a stale rest colour.
+        row = row.child(inherited_icon(glyph, 14.));
+    }
+    row.child(
+        div()
+            .whitespace_nowrap()
+            .text_size(px(d::FONT_LABEL))
+            .line_height(px(16.0))
+            .child(label.into()),
+    )
+}
+
+/// A single label line at the design's minimum informative size, inheriting
+/// the parent's text colour and weight.
+pub(super) fn label_line(text: impl Into<SharedString>, size: f32, color: u32) -> Div {
+    div()
+        .whitespace_nowrap()
+        .text_size(px(size))
+        .line_height(px((size * 1.45).round()))
+        .text_color(rgb(color))
+        .child(text.into())
+}
 
 /// Multiplicative zoom step used by the toolbar `-` / `+` buttons and keys.
 const ZOOM_STEP: f32 = 1.2;
@@ -515,6 +686,18 @@ pub struct Editor {
     syncing_inputs: bool,
     inspector_scroll: ScrollHandle,
     inspector_scroll_overflow: bool,
+    /// Cached measured wrapping for the fixed overview controls guide,
+    /// keyed by width, theme fonts, scale and text system.
+    inspector_controls: InspectorControlsCache,
+
+    // -- Presentation state (never persisted) --------------------------------
+    /// Compact-only inspector sheet visibility. Docked wide panels ignore it.
+    compact_inspector_open: bool,
+    /// True when the compact sheet was opened by entering Draw (so leaving
+    /// Draw closes it again and returns focus to the toolbar toggle).
+    compact_inspector_ink_opened: bool,
+    /// Persistent focus handles for editor-owned toolbar/palette controls.
+    control_focus: HashMap<ControlKey, FocusHandle>,
 
     history: History,
     thumbnails: ThumbnailCache,
@@ -564,8 +747,8 @@ impl Editor {
         });
 
         let focus_handle = cx.focus_handle();
-        let blur_sub = cx.on_blur(&focus_handle, window, |this, _window, cx| {
-            this.on_editor_blur(cx);
+        let blur_sub = cx.on_blur(&focus_handle, window, |this, window, cx| {
+            this.on_editor_blur(window, cx);
         });
         let subscriptions = vec![
             cx.subscribe(&title_input, |this, _, event: &InputEvent, cx| {
@@ -603,6 +786,10 @@ impl Editor {
             syncing_inputs: false,
             inspector_scroll: ScrollHandle::new(),
             inspector_scroll_overflow: false,
+            inspector_controls: InspectorControlsCache::default(),
+            compact_inspector_open: false,
+            compact_inspector_ink_opened: false,
+            control_focus: HashMap::new(),
             history: History::new(),
             thumbnails: ThumbnailCache::default(),
             node_displays: NodeDisplayCache::default(),
@@ -636,6 +823,213 @@ impl Editor {
         self.viewport.zoom
     }
 
+    // ---------------------------------------------------------------------
+    // Control focus, keyboard activation and compact inspector sheet
+    // ---------------------------------------------------------------------
+
+    /// Persistent focus handle for one editor-owned control.
+    fn control_focus(&mut self, key: ControlKey, cx: &mut Context<Self>) -> FocusHandle {
+        self.control_focus
+            .entry(key)
+            .or_insert_with(|| cx.focus_handle().tab_stop(true))
+            .clone()
+    }
+
+    /// Drop dynamic focus handles that no longer name a control on screen.
+    /// Static controls keep their persistent handle; detached/removed images
+    /// do not accumulate in the focus map forever.
+    fn prune_control_focus(&mut self) {
+        let graph = &self.graph;
+        self.control_focus.retain(|key, _| match key {
+            ControlKey::DetachImage(image_id) => graph.image(*image_id).is_some(),
+            _ => true,
+        });
+    }
+
+    /// Make a toolbar/palette button focusable and activate it on click.
+    /// GPUI dispatches focused stateful-div clicks for Enter/Space key-up too,
+    /// so keyboard and pointer share the same click listener. Disabled controls
+    /// get no focus handle, cursor, hover, or click handler at all.
+    fn bind_control(
+        &mut self,
+        button: Stateful<Div>,
+        key: ControlKey,
+        enabled: bool,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        if !enabled {
+            return button;
+        }
+        let handle = self.control_focus(key, cx);
+        button.track_focus(&handle).on_click(cx.listener(
+            move |this, _: &ClickEvent, window, cx| {
+                this.control_action(key, window, cx);
+            },
+        ))
+    }
+
+    /// Single activation path for click and keyboard (Enter/Space) on every
+    /// editor-owned control. Behaviour mirrors the original click handlers.
+    fn control_action(&mut self, key: ControlKey, window: &mut Window, cx: &mut Context<Self>) {
+        match key {
+            ControlKey::ToggleInspector => self.toggle_compact_inspector(window, cx),
+            ControlKey::SheetClose => self.close_compact_inspector(window, cx),
+            ControlKey::AddFunction => {
+                window.focus(&self.focus_handle);
+                self.add_node(NodeKind::Function, window, cx);
+            }
+            ControlKey::AddSystem => {
+                window.focus(&self.focus_handle);
+                self.add_node(NodeKind::System, window, cx);
+            }
+            ControlKey::AddNote => {
+                window.focus(&self.focus_handle);
+                self.add_node(NodeKind::Note, window, cx);
+            }
+            ControlKey::ToolSelect => self.exit_draw(window, cx),
+            ControlKey::ToolDraw => self.enter_draw_mode(DrawTool::Pen, true, window, cx),
+            ControlKey::Undo => {
+                window.focus(&self.focus_handle);
+                self.undo(window, cx);
+            }
+            ControlKey::Redo => {
+                window.focus(&self.focus_handle);
+                self.redo(window, cx);
+            }
+            ControlKey::ZoomOut => {
+                window.focus(&self.focus_handle);
+                self.zoom_by(1.0 / ZOOM_STEP, cx);
+            }
+            ControlKey::ZoomIn => {
+                window.focus(&self.focus_handle);
+                self.zoom_by(ZOOM_STEP, cx);
+            }
+            ControlKey::Fit => {
+                window.focus(&self.focus_handle);
+                self.fit_view(cx);
+            }
+            ControlKey::MarqueeKeep => {
+                window.focus(&self.focus_handle);
+                self.keep_region_as_ink(cx);
+            }
+            ControlKey::MarqueeCancel => {
+                window.focus(&self.focus_handle);
+                self.cancel_region_marquee(cx);
+            }
+            ControlKey::WireCancel => {
+                window.focus(&self.focus_handle);
+                self.cancel_wiring(cx);
+            }
+            ControlKey::CutWire => {
+                if let Selection::Edge(edge_id) = self.selection {
+                    self.disconnect_edge(edge_id, window, cx);
+                }
+            }
+            ControlKey::EmptyAddFunction => self.add_node(NodeKind::Function, window, cx),
+            ControlKey::EmptyAddSystem => self.add_node(NodeKind::System, window, cx),
+            ControlKey::EmptyAddNote => self.add_node(NodeKind::Note, window, cx),
+            ControlKey::AttachImage => self.pick_and_attach_images(cx),
+            ControlKey::DeleteNode => {
+                if let Selection::Node(node_id) = self.selection {
+                    self.delete_node(node_id, window, cx);
+                }
+            }
+            ControlKey::DisconnectWire => {
+                if let Selection::Edge(edge_id) = self.selection {
+                    window.focus(&self.focus_handle);
+                    self.disconnect_edge(edge_id, window, cx);
+                }
+            }
+            ControlKey::DetachImage(image_id) => {
+                if let Selection::Node(node_id) = self.selection {
+                    self.detach_image(node_id, image_id, window, cx);
+                }
+            }
+            ControlKey::InkPen => self.select_palette_tool(DrawTool::Pen, window, cx),
+            ControlKey::InkEraser => self.select_palette_tool(DrawTool::Eraser, window, cx),
+            ControlKey::InkCapture => self.select_palette_tool(DrawTool::Capture, window, cx),
+            ControlKey::EraseWhole => self.set_eraser_mode(EraseMode::WholeStroke, window, cx),
+            ControlKey::EraseSegment => self.set_eraser_mode(EraseMode::Segment, window, cx),
+            ControlKey::Swatch(index) => {
+                if let Some((color, _)) = ink::SWATCHES.get(index) {
+                    self.set_pen_color(*color, window, cx);
+                }
+            }
+            ControlKey::Width(index) => {
+                if let Some((width, _)) = ink::WIDTHS.get(index) {
+                    self.set_pen_width(*width, window, cx);
+                }
+            }
+            ControlKey::ClearInk => self.clear_ink(window, cx),
+            ControlKey::InkDone => {
+                window.focus(&self.focus_handle);
+                self.exit_draw(window, cx);
+            }
+        }
+    }
+
+    /// True when keyboard focus is on the canvas handle or on one of the
+    /// editor-owned toolbar/palette controls (never on inspector text inputs).
+    fn editor_control_focused(&self, window: &Window) -> bool {
+        self.control_focus
+            .values()
+            .any(|handle| handle.is_focused(window))
+    }
+
+    /// Drop a pending marquee tap/press and any precise drag when the compact
+    /// overlay or its controls interrupt the stage. The armed marquee and its
+    /// ink survive so capture still requires two fresh deliberate taps.
+    fn reset_sheet_gesture_consent(&mut self) -> bool {
+        let pending = self.region_state.cancel_pending_tap();
+        let precise = self.region_state.cancel_precise_drag();
+        pending || precise
+    }
+
+    /// Toggle the compact inspector sheet from the trailing toolbar button.
+    fn toggle_compact_inspector(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.compact_inspector_open {
+            self.close_compact_inspector(window, cx);
+            return;
+        }
+        let _ = self.reset_sheet_gesture_consent();
+        self.compact_inspector_open = true;
+        self.compact_inspector_ink_opened = false;
+        self.inspector_scroll.set_offset(point(px(0.0), px(0.0)));
+        let toggle = self.control_focus(ControlKey::ToggleInspector, cx);
+        window.focus(&toggle);
+        cx.notify();
+    }
+
+    /// Close the compact inspector sheet and return focus to its toolbar
+    /// toggle. A no-op when the sheet is already closed.
+    fn close_compact_inspector(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.compact_inspector_open {
+            return;
+        }
+        let _ = self.reset_sheet_gesture_consent();
+        self.compact_inspector_open = false;
+        self.compact_inspector_ink_opened = false;
+        let toggle = self.control_focus(ControlKey::ToggleInspector, cx);
+        window.focus(&toggle);
+        cx.notify();
+    }
+
+    /// Dismiss the compact sheet after a scrim press, Escape, palette tool
+    /// gesture or Draw exit and hand keyboard focus back to the clear canvas so
+    /// direct drawing/capture shortcuts keep working without another click.
+    fn close_compact_inspector_to_canvas(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let gesture_changed = self.reset_sheet_gesture_consent();
+        let had_sheet = self.compact_inspector_open;
+        if had_sheet {
+            self.compact_inspector_open = false;
+            self.compact_inspector_ink_opened = false;
+        }
+        if had_sheet || gesture_changed {
+            cx.notify();
+        }
+        window.focus(&self.focus_handle);
+    }
+
     /// Replace the document with a proposed graph as ONE undoable action.
     ///
     /// Used when the user accepts a dictated graph proposal: the previous graph
@@ -649,8 +1043,7 @@ impl Editor {
         // `fit_view = true`: undoing/redoing this replacement re-fits the
         // viewport for whichever document becomes current.
         self.history.record_with_fit(snapshot, None, true);
-        self.graph = graph;
-        self.node_displays.retain_nodes(self.graph.nodes());
+        self.replace_graph(graph);
         self.prune_thumbnails();
         self.invalidate_thumbnail_discovery();
 
@@ -666,6 +1059,10 @@ impl Editor {
         self.region_state.cancel();
         self.tool = Tool::Select;
         self.draw_tool = DrawTool::Pen;
+        if self.compact_inspector_ink_opened {
+            self.compact_inspector_open = false;
+            self.compact_inspector_ink_opened = false;
+        }
         self.inspector_scroll.set_offset(point(px(0.0), px(0.0)));
         self.history.break_coalescing();
 
@@ -716,6 +1113,17 @@ impl Editor {
             && local.1 >= 0.0
             && local.0 <= self.canvas_size.0
             && local.1 <= self.canvas_size.1
+    }
+
+    /// True when `local` lies over the real interactive compact inspector
+    /// sheet (not the scrim). Mouse moves there must keep propagating so GPUI
+    /// can schedule control tooltips.
+    fn pointer_over_compact_sheet(&self, local: (f32, f32)) -> bool {
+        self.compact_inspector_open
+            && matches!(
+                compact_stage_hit(self.canvas_size, true, local),
+                CompactStageHit::Sheet
+            )
     }
 
     /// Topmost port under a canvas-local point (canvas-local screen pixels).
@@ -793,6 +1201,9 @@ impl Editor {
         if !changed {
             return false;
         }
+        // A resize changes stage/overlay geometry: never let a pre-resize
+        // press or first tap pair with a later one. The marquee/ink stay.
+        self.region_state.cancel_pending_tap();
         self.canvas_size = size;
         if self.needs_fit || self.auto_fit {
             self.viewport = Viewport::fit(&model::graph_bounds(&self.graph), size.0, size.1);
@@ -839,11 +1250,27 @@ impl Editor {
         self.ink_rev = self.ink_rev.wrapping_add(1);
         self.inspector_error = None;
         self.selection = self.valid_selection();
-        self.node_displays.retain_nodes(self.graph.nodes());
         self.prune_thumbnails();
         self.invalidate_thumbnail_discovery();
         self.sync_inputs(window, cx);
         cx.notify();
+    }
+
+    /// Replace the whole document and drop every cached card display.
+    ///
+    /// Whole-graph replacement can reuse node ids with different kind, title,
+    /// or body (undo/redo, proposal, or another document), so no entry from
+    /// the previous graph may survive.
+    fn replace_graph(&mut self, graph: Graph) {
+        self.node_displays.replace_graph(&mut self.graph, graph);
+    }
+
+    /// Apply one node edit and invalidate its cached card display when any
+    /// display-affecting field was supplied. Coordinate-only edits keep the
+    /// entry hot.
+    fn apply_node_edit(&mut self, node_id: NodeId, edit: NodeEdit) -> anyhow::Result<()> {
+        self.node_displays
+            .apply_node_edit(&mut self.graph, node_id, edit)
     }
 
     /// Tell the thumbnail discovery cache that the graph's image store or
@@ -942,7 +1369,7 @@ impl Editor {
             title: Some(value.to_string()),
             ..Default::default()
         };
-        match self.graph.edit_node(id, edit) {
+        match self.apply_node_edit(id, edit) {
             Ok(()) => {
                 self.history.record_optional(snapshot, coalesce);
                 self.inspector_error = None;
@@ -980,7 +1407,7 @@ impl Editor {
             body: Some(value.to_string()),
             ..Default::default()
         };
-        match self.graph.edit_node(id, edit) {
+        match self.apply_node_edit(id, edit) {
             Ok(()) => {
                 self.history.record_optional(snapshot, coalesce);
                 self.inspector_error = None;
@@ -1002,7 +1429,22 @@ impl Editor {
     // ---------------------------------------------------------------------
 
     /// Switch into Draw mode (idempotent) with the requested instrument.
+    /// Shortcuts and palette property changes never auto-open the compact
+    /// palette sheet, so the very first stroke starts on the clear stage.
     fn enter_draw(&mut self, draw_tool: DrawTool, window: &mut Window, cx: &mut Context<Self>) {
+        self.enter_draw_mode(draw_tool, false, window, cx);
+    }
+
+    /// Shared Draw entry. `open_palette` is true only for the toolbar Draw
+    /// control in compact layout; keyboard B/E/R and direct tool selection
+    /// keep the stage clear.
+    fn enter_draw_mode(
+        &mut self,
+        draw_tool: DrawTool,
+        open_palette: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         // Choosing a tool/mode is an explicit editor switch: drop any pending
         // marquee/tap/drag (a recognized rectangle stays as ordinary ink).
         self.region_state.cancel();
@@ -1022,14 +1464,25 @@ impl Editor {
             self.set_selection(Selection::None, window, cx);
         }
         self.draw_tool = draw_tool;
+        // Compact toolbar Draw opens the ink palette. A sheet already open
+        // while browsing a node/graph stays open and is not marked ink-opened,
+        // so leaving Draw keeps it.
+        if open_palette && is_compact_window(window) && !self.compact_inspector_open {
+            self.compact_inspector_open = true;
+            self.compact_inspector_ink_opened = true;
+            self.inspector_scroll.set_offset(point(px(0.0), px(0.0)));
+        }
         window.focus(&self.focus_handle);
         cx.notify();
     }
 
-    /// Leave Draw mode and restore normal Select/Move graph editing.
+    /// Leave Draw mode and restore normal Select/Move graph editing. In the
+    /// compact layout, leaving Draw closes the inspector sheet when Draw
+    /// opened it and returns focus to the canvas (never the toggle, so a
+    /// trailing Enter/Space cannot pop the sheet back open).
     fn exit_draw(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        window.focus(&self.focus_handle);
         if self.tool != Tool::Draw {
+            window.focus(&self.focus_handle);
             return;
         }
         self.region_state.cancel();
@@ -1043,6 +1496,11 @@ impl Editor {
         self.hovered_port = None;
         self.drag = None;
         self.inspector_scroll.set_offset(point(px(0.0), px(0.0)));
+        if self.compact_inspector_ink_opened {
+            self.compact_inspector_ink_opened = false;
+            self.compact_inspector_open = false;
+        }
+        window.focus(&self.focus_handle);
         cx.notify();
     }
 
@@ -1055,6 +1513,19 @@ impl Editor {
         self.region_state.cancel();
         self.draw_tool = draw_tool;
         cx.notify();
+    }
+
+    /// Explicit palette tool choice (Pen/Eraser/Capture): select the tool,
+    /// dismiss the compact sheet and put focus on the clear stage so the next
+    /// press starts the gesture instead of landing on the palette/scrim.
+    fn select_palette_tool(
+        &mut self,
+        draw_tool: DrawTool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.set_draw_tool(draw_tool, window, cx);
+        self.close_compact_inspector_to_canvas(window, cx);
     }
 
     fn set_eraser_mode(&mut self, mode: EraseMode, window: &mut Window, cx: &mut Context<Self>) {
@@ -1332,16 +1803,26 @@ impl Editor {
     }
 
     /// Canvas focus was lost: finish any active stroke instead of leaving a
-    /// stuck gesture (e.g. window deactivated while the pen was down), and
-    /// drop any pending marquee / first tap / precise drag.
-    fn on_editor_blur(&mut self, cx: &mut Context<Self>) {
+    /// stuck gesture (e.g. window deactivated while the pen was down). Moving
+    /// focus to an editor-owned toolbar/palette control or inspector input
+    /// keeps an armed marquee (only an in-progress precise drag is dropped);
+    /// real window focus loss cancels all pending capture state.
+    fn on_editor_blur(&mut self, window: &Window, cx: &mut Context<Self>) {
         if self.ink_gesture.is_some() {
             self.finish_ink_gesture(true, cx);
         }
         // A drag whose release was lost while focus was elsewhere must keep
         // its tracked position and commit once rather than stay half-open.
         self.commit_active_node_drag(cx);
-        if self.region_state.cancel() {
+        let internal_focus = window.is_window_active()
+            && (self.editor_control_focused(window)
+                || self.title_input.focus_handle(cx).is_focused(window)
+                || self.body_input.focus_handle(cx).is_focused(window));
+        if internal_focus {
+            if self.reset_sheet_gesture_consent() {
+                cx.notify();
+            }
+        } else if self.region_state.cancel() {
             cx.notify();
         }
     }
@@ -1520,6 +2001,7 @@ impl Editor {
         let snapshot = self.graph.clone();
         match self.graph.add_node(kind, "", "", x, y) {
             Ok(id) => {
+                self.node_displays.remove(id);
                 self.history.record(snapshot, None);
                 self.wiring = None;
                 self.hovered_port = None;
@@ -1653,7 +2135,7 @@ impl Editor {
             y: Some(ny),
             ..Default::default()
         };
-        match self.graph.edit_node(id, edit) {
+        match self.apply_node_edit(id, edit) {
             Ok(()) => {
                 self.history.record_optional(snapshot, coalesce);
                 cx.emit(EditorEvent::Changed);
@@ -1673,7 +2155,7 @@ impl Editor {
             cx.emit(EditorEvent::Message("Nothing to undo.".to_string()));
             return;
         };
-        self.graph = previous;
+        self.replace_graph(previous);
         self.history.break_coalescing();
         self.after_graph_replaced(window, cx);
         if fit {
@@ -1692,7 +2174,7 @@ impl Editor {
             cx.emit(EditorEvent::Message("Nothing to redo.".to_string()));
             return;
         };
-        self.graph = next;
+        self.replace_graph(next);
         self.history.break_coalescing();
         self.after_graph_replaced(window, cx);
         if fit {
@@ -1749,6 +2231,12 @@ impl Editor {
     ) {
         let (w, h) = self.canvas_size;
         if w <= 1.0 || h <= 1.0 {
+            return;
+        }
+        // While the compact sheet is open the stage is covered by the scrim:
+        // wheel over it is inert (the sheet body scrolls itself separately).
+        if self.compact_inspector_open {
+            cx.stop_propagation();
             return;
         }
         let local = self
@@ -1887,7 +2375,6 @@ impl Editor {
         let source = self.graph.node(wiring.from)?;
         let local = self.pointer_local.unwrap_or((0.0, 0.0));
         let start_world = model::node_rect(source).port(PortSide::Output);
-        let accent = model::kind_accent(source.kind);
         let pointer_world = self.viewport.screen_to_world(local.0, local.1);
 
         let (state, end_world) = match self.hovered_port {
@@ -1909,7 +2396,6 @@ impl Editor {
         };
         Some(canvas::PendingWire {
             points: wire_points(start_world, end_world, &self.viewport),
-            accent,
             state,
         })
     }
@@ -2213,7 +2699,7 @@ impl Editor {
             self.hovered_edge = Some(edge_id);
             self.set_selection(Selection::Edge(edge_id), window, cx);
             cx.emit(EditorEvent::Message(
-                "Wire selected — click × Cut wire or press Delete to disconnect it.".to_string(),
+                "Wire selected — click Cut wire or press Delete to disconnect it.".to_string(),
             ));
             cx.notify();
             return;
@@ -2443,7 +2929,10 @@ impl Editor {
             if inside || changed {
                 cx.notify();
             }
-            if inside {
+            // Let hover moves over the real compact sheet bubble so GPUI can
+            // dispatch Close/Pen/swatch tooltips. The scrim and clear stage
+            // still consume moves so no canvas hover leaks through the overlay.
+            if inside && !self.pointer_over_compact_sheet(local) {
                 cx.stop_propagation();
             }
             return;
@@ -2563,6 +3052,26 @@ impl Editor {
         // A fresh press while a node drag is still active means its release
         // was lost: commit the tracked position before handling the new press.
         self.commit_active_node_drag(cx);
+        // Compact overlay owns every stage press while open, in both Select
+        // and Draw mode. True sheet controls/fields (including the Input)
+        // receive the event normally; a scrim press dismisses the sheet and is
+        // fully consumed so it can never draw ink, erase, select, pan, start a
+        // marquee or count as a marquee tap. This window capture path also
+        // covers native Wayland/X11 tablet events dispatched as GPUI mouse
+        // input.
+        if self.compact_inspector_open
+            && let Some(local) = self.to_local(event.position)
+        {
+            match compact_stage_hit(self.canvas_size, true, local) {
+                CompactStageHit::Sheet => return,
+                CompactStageHit::Scrim => {
+                    cx.stop_propagation();
+                    self.close_compact_inspector_to_canvas(window, cx);
+                    return;
+                }
+                CompactStageHit::None => {}
+            }
+        }
         if self.tool == Tool::Draw {
             let Some(local) = self.to_local(event.position) else {
                 return;
@@ -2730,6 +3239,11 @@ impl Editor {
             self.cancel_region_marquee(cx);
         } else if self.wiring.is_some() {
             self.cancel_wiring(cx);
+        } else if self.compact_inspector_open {
+            // The compact sheet is the topmost overlay: after cancelling any
+            // active stroke/drag/marquee/wire above, Esc closes the sheet
+            // first and hands focus safely to the clear canvas.
+            self.close_compact_inspector_to_canvas(window, cx);
         } else if self.tool == Tool::Draw {
             self.exit_draw(window, cx);
         } else if self.selection != Selection::None {
@@ -2747,7 +3261,16 @@ impl Editor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.focus_handle.is_focused(window) {
+        let canvas_focused = self.focus_handle.is_focused(window);
+        let inspector_input_focused = self.title_input.focus_handle(cx).is_focused(window)
+            || self.body_input.focus_handle(cx).is_focused(window);
+        // Inspector text inputs keep their own Esc behaviour in the wide dock;
+        // while the compact sheet is open Esc closes it first. Editor-owned
+        // toolbar/sheet buttons count as editor focus too.
+        if !canvas_focused
+            && !self.editor_control_focused(window)
+            && !(self.compact_inspector_open && inspector_input_focused)
+        {
             cx.propagate();
             return;
         }
@@ -2756,9 +3279,9 @@ impl Editor {
     }
 
     fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        // Only act when the canvas owns keyboard focus; typing in the
-        // inspector inputs must never trigger canvas shortcuts.
-        if !self.focus_handle.is_focused(window) {
+        // Act when the canvas or an editor-owned control owns keyboard focus;
+        // typing in the inspector inputs must never trigger canvas shortcuts.
+        if !self.focus_handle.is_focused(window) && !self.editor_control_focused(window) {
             return;
         }
         let key = event.keystroke.key.as_str();
@@ -2778,16 +3301,19 @@ impl Editor {
         } else if secondary {
             // Leave other Ctrl/Cmd chords for the parent application.
         } else if !modifiers.alt && key.eq_ignore_ascii_case("b") {
-            // Brush → enter Draw with the Pen.
+            // Brush → clear compact overlay (if any) and draw immediately.
             cx.stop_propagation();
-            self.enter_draw(DrawTool::Pen, window, cx);
+            self.close_compact_inspector_to_canvas(window, cx);
+            self.set_draw_tool(DrawTool::Pen, window, cx);
         } else if !modifiers.alt && key.eq_ignore_ascii_case("e") {
-            // Eraser → enter Draw with the Eraser.
+            // Eraser → clear compact overlay (if any) and erase immediately.
             cx.stop_propagation();
+            self.close_compact_inspector_to_canvas(window, cx);
             self.set_draw_tool(DrawTool::Eraser, window, cx);
         } else if !modifiers.alt && key.eq_ignore_ascii_case("r") {
-            // Region → enter Draw with the precise Capture drag tool.
+            // Region → clear compact overlay (if any) and drag a capture now.
             cx.stop_propagation();
+            self.close_compact_inspector_to_canvas(window, cx);
             self.set_draw_tool(DrawTool::Capture, window, cx);
         } else if !modifiers.alt && key.eq_ignore_ascii_case("v") {
             // Select/Move → leave Draw mode.
@@ -2824,31 +3350,51 @@ impl Editor {
     // Toolbar
     // ---------------------------------------------------------------------
 
-    fn render_toolbar(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+    fn toolbar_divider() -> Div {
+        div()
+            .flex_none()
+            .w(px(1.0))
+            .h(px(20.0))
+            .bg(rgb(d::LINE_SUBTLE))
+    }
+
+    fn toolbar_toggle_label(&self) -> String {
+        if self.tool == Tool::Draw {
+            return "Ink".to_string();
+        }
+        match self.selection {
+            Selection::Node(id) => {
+                let index = self
+                    .graph
+                    .nodes()
+                    .iter()
+                    .position(|node| node.id == id)
+                    .map(|index| index + 1)
+                    .unwrap_or(1);
+                format!("Node #{index:02}")
+            }
+            Selection::Edge(_) => "Wire".to_string(),
+            Selection::None => "Inspector".to_string(),
+        }
+    }
+
+    fn render_toolbar(
+        &mut self,
+        compact_viewport: bool,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let zoom_pct = (self.viewport.zoom * 100.0).round() as i32;
         let can_undo = !self.history.undo.is_empty();
         let can_redo = !self.history.redo.is_empty();
         let in_draw = self.tool == Tool::Draw;
+        let mono_family = cx.theme().mono_font_family.clone();
 
-        let separator = || {
-            div()
-                .flex_none()
-                .w(px(1.0))
-                .h(px(20.0))
-                .mx(px(1.0))
-                .bg(theme::alpha(skin::EDGE, 0.45))
-        };
-
-        // Adapt the toolbar to the width the editor actually gets (the rail
-        // and inspector change it at the same window size): keep the roomy
-        // 1320 design when the full row plus hint fits, otherwise tighten
-        // padding/gaps and drop the ancillary hint as a whole before any
-        // control can clip. The hidden/show state is a pure function of the
-        // measured width and the worst-case hint width, so switching modes
-        // never makes the toolbar jump.
-        // Cache the shaped widths for the active font stack and window scale;
-        // pointer moves, hovers and drawing reuse them until a font/theme or
-        // scale change actually invalidates the key.
+        // Shape the fixed label set once per font stack + window scale; the
+        // widths drive both the measured roomy/dense compaction and whether
+        // the contextual hint (or the compact inspector toggle) fits. The
+        // decision is a pure function of the measured toolbar width, so
+        // switching modes never makes the toolbar jump.
         let theme = cx.theme();
         let metrics_key = ToolbarMetricsKey {
             font_family: theme.font_family.clone(),
@@ -2860,255 +3406,311 @@ impl Editor {
             .widths(metrics_key, |text, size, weight, mono| {
                 toolbar_text_width(window, cx, text, size, weight, mono)
             });
-        let button_text_width = widths.button_text;
-        let hint_text_width = widths.hint_text;
 
-        // Measured-intrinsic-width budget for the 14 base children (10 buttons,
-        // 3 separators, the 52px zoom readout and 13 gaps) plus the panel
-        // border/padding, then the optional spacer + hint chip.
-        let separators = 3.0 * 3.0;
-        let zoom_well = 52.0;
-        let roomy_base = button_text_width
-            + 10.0 * (24.0 + 2.0)
-            + separators
-            + zoom_well
-            + 13.0 * 6.0
-            + 16.0
-            + 2.0;
-        let hint_chip = hint_text_width + 2.0 + 16.0 + 8.0 + 5.0;
-        let roomy_with_hint = roomy_base + 12.0 + hint_chip;
-        let compact_base = button_text_width
-            + 10.0 * (16.0 + 2.0)
-            + separators
-            + zoom_well
-            + 13.0 * 4.0
-            + 12.0
-            + 2.0;
-        let compact_with_hint = compact_base + 8.0 + hint_chip;
+        let add_button_w = |pad: f32, text: f32| 2.0 * pad + 2.0 + 6.0 + 5.0 + text;
+        let add_group_w = |pad: f32, gap: f32| {
+            add_button_w(pad, widths.add_labels[0])
+                + add_button_w(pad, widths.add_labels[1])
+                + add_button_w(pad, widths.add_labels[2])
+                + 2.0 * gap
+        };
+        // Segmented track: 2px padding each side + two bordered 24px buttons
+        // separated by the 3px inner gap (no border on the sunken track).
+        let seg_w = |pad: f32, gap: f32| {
+            4.0 + (2.0 + 2.0 * pad + widths.mode_labels[0])
+                + gap
+                + (2.0 + 2.0 * pad + widths.mode_labels[1])
+        };
+        let undo_group_w = 28.0 + 2.0 + 28.0;
+        // Zoom group: minus 28 + gap 2 + readout 52 + gap 2 + plus 28 + gap 2
+        // + Fit icon button 28.
+        let zoom_group_w = 28.0 + 2.0 + 52.0 + 2.0 + 28.0 + 2.0 + 28.0;
+        // Groups row has 9 direct children (3 add buttons, divider, mode
+        // segment, divider, history group, divider, zoom group): 8 gaps.
+        let base_w = |pad: f32, outer_gap: f32, seg_gap: f32, seg_pad: f32| {
+            2.0 + 2.0 * pad
+                + add_group_w(pad, outer_gap)
+                + 1.0
+                + seg_w(seg_pad, seg_gap)
+                + 1.0
+                + undo_group_w
+                + 1.0
+                + zoom_group_w
+                + 8.0 * outer_gap
+        };
+        let roomy_base = base_w(8.0, 6.0, 3.0, 8.0);
+        let dense_base = base_w(6.0, 4.0, 3.0, 6.0);
+        // Toolbar has: groups + flex spacer + trailing item, i.e. two outer
+        // gaps and the spacer's minimum width.
+        let hint_w = 6.0 + 6.0 + widths.hint_text;
+        let toggle_w = 2.0 + 16.0 + 14.0 + 6.0 + widths.toggle_text;
+        let (trailing_roomy, trailing_dense) = if compact_viewport {
+            (2.0 * 6.0 + 4.0 + toggle_w, 2.0 * 4.0 + 4.0 + toggle_w)
+        } else {
+            (2.0 * 6.0 + 6.0 + hint_w, 2.0 * 4.0 + 6.0 + hint_w)
+        };
         let measured = self.toolbar_width;
-        let safety = 12.0;
-        let (compact, show_hint) = if measured <= 0.0 || measured + safety >= roomy_with_hint {
-            (false, true)
-        } else if measured + safety >= compact_with_hint {
-            (true, true)
-        } else {
-            (true, false)
-        };
-        let button_pad = if compact { 8.0 } else { 12.0 };
-        let compact_button = |button: gpui::Stateful<gpui::Div>| button.px(px(button_pad));
+        let safety = 6.0;
+        let (mut dense, show_hint) =
+            if measured <= 0.0 || measured + safety >= roomy_base + trailing_roomy {
+                (false, !compact_viewport)
+            } else if measured + safety >= dense_base + trailing_dense {
+                (true, !compact_viewport)
+            } else {
+                (true, false)
+            };
+        // Compact layouts always use the dense rhythm so the toolbar groups
+        // end clear of the 296px inspector sheet that overlays the right side
+        // of the workspace row (at 980: groups end ~x=576, sheet starts 606).
+        if compact_viewport {
+            dense = true;
+        }
+        let outer_pad = if dense { 6.0 } else { 8.0 };
+        let outer_gap = if dense { 4.0 } else { 6.0 };
+        let add_pad = if dense { 6.0 } else { 8.0 };
+        let seg_pad = if dense { 6.0 } else { 8.0 };
 
-        // The old node/wire/image counter pills were redundant with the
-        // document toolbar above and the inspector overview; that space now
-        // holds the Select/Draw mode toggle and one contextual mode hint.
-        let (hint_color, hint_text) = if in_draw {
-            match self.draw_tool {
-                DrawTool::Pen => (skin::VIOLET, "Draw · pen on canvas".to_string()),
-                DrawTool::Eraser => (skin::VIOLET, "Draw · eraser on canvas".to_string()),
-                DrawTool::Capture => (skin::AQUA, "Draw · capture region".to_string()),
-            }
-        } else {
-            (skin::AQUA, "Select · drag cards or pan".to_string())
-        };
+        // ---- Group 1: add Function / System / Note ------------------------
+        let mut add_fn = flat_button("aero-add-function", Tone::Secondary, true)
+            .px(px(add_pad))
+            .h(px(28.0))
+            .gap(px(5.0))
+            .tooltip(tip("Add a Function node"))
+            .child(
+                div()
+                    .flex_none()
+                    .size(px(6.0))
+                    .rounded_full()
+                    .bg(rgb(d::FUNCTION)),
+            )
+            .child(label_line("+ Function", d::FONT_LABEL, d::TEXT));
+        add_fn = self.bind_control(add_fn, ControlKey::AddFunction, true, cx);
+        let mut add_system = flat_button("aero-add-system", Tone::Secondary, true)
+            .px(px(add_pad))
+            .h(px(28.0))
+            .gap(px(5.0))
+            .tooltip(tip("Add a System node"))
+            .child(
+                div()
+                    .flex_none()
+                    .size(px(6.0))
+                    .rounded_full()
+                    .bg(rgb(d::SYSTEM)),
+            )
+            .child(label_line("+ System", d::FONT_LABEL, d::TEXT));
+        add_system = self.bind_control(add_system, ControlKey::AddSystem, true, cx);
+        let mut add_note = flat_button("aero-add-note", Tone::Secondary, true)
+            .px(px(add_pad))
+            .h(px(28.0))
+            .gap(px(5.0))
+            .tooltip(tip("Add a Note node"))
+            .child(
+                div()
+                    .flex_none()
+                    .size(px(6.0))
+                    .rounded_full()
+                    .bg(rgb(d::NOTE)),
+            )
+            .child(label_line("+ Note", d::FONT_LABEL, d::TEXT));
+        add_note = self.bind_control(add_note, ControlKey::AddNote, true, cx);
 
-        let mut panel = skin::panel()
+        // ---- Group 2: Select / Draw segmented control ---------------------
+        let select_tone = if in_draw { Tone::Quiet } else { Tone::Selected };
+        let draw_tone = if in_draw { Tone::Selected } else { Tone::Quiet };
+        let mut select_btn = flat_button("aero-tool-select", select_tone, true)
+            .h(px(24.0))
+            .px(px(seg_pad))
+            .rounded(px(5.0))
+            .tooltip(tip("Select · drag cards or pan (V)"))
+            .child(label_line(
+                "Select",
+                d::FONT_LABEL,
+                tone_fg(select_tone, true),
+            ));
+        select_btn = self.bind_control(select_btn, ControlKey::ToolSelect, true, cx);
+        let mut draw_btn = flat_button("aero-tool-draw", draw_tone, true)
+            .h(px(24.0))
+            .px(px(seg_pad))
+            .rounded(px(5.0))
+            .tooltip(tip("Draw · sketch with pen (B)"))
+            .child(label_line("Draw", d::FONT_LABEL, tone_fg(draw_tone, true)));
+        draw_btn = self.bind_control(draw_btn, ControlKey::ToolDraw, true, cx);
+        let mode_segment = div()
             .flex_none()
-            .mx(px(8.0))
-            .mt(px(8.0))
-            .px(px(if compact { 6.0 } else { 8.0 }))
-            .py(px(6.0))
+            .h(px(28.0))
             .flex()
             .flex_row()
             .items_center()
-            .gap(px(if compact { 4.0 } else { 6.0 }))
-            .child(compact_button(
-                skin::button("aero-add-function", "+ Function", Tone::Aqua).on_click(cx.listener(
-                    |this, _: &ClickEvent, window, cx| {
-                        this.add_node(NodeKind::Function, window, cx);
-                    },
-                )),
-            ))
-            .child(compact_button(
-                skin::button("aero-add-system", "+ System", Tone::Lime).on_click(cx.listener(
-                    |this, _: &ClickEvent, window, cx| {
-                        this.add_node(NodeKind::System, window, cx);
-                    },
-                )),
-            ))
-            .child(compact_button(
-                skin::button("aero-add-note", "+ Note", Tone::Active).on_click(cx.listener(
-                    |this, _: &ClickEvent, window, cx| {
-                        this.add_node(NodeKind::Note, window, cx);
-                    },
-                )),
-            ))
-            .child(separator())
-            // Tool toggle: the latched (indigo, glowing) button is the active
-            // mode, the silver one switches back.
-            .child(compact_button(
-                skin::button(
-                    "aero-tool-select",
-                    "Select",
-                    if in_draw { Tone::Silver } else { Tone::Active },
-                )
-                .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                    window.focus(&this.focus_handle);
-                    this.exit_draw(window, cx);
-                })),
-            ))
-            .child(compact_button(
-                skin::button(
-                    "aero-tool-draw",
-                    "Draw",
-                    if in_draw { Tone::Active } else { Tone::Silver },
-                )
-                .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                    window.focus(&this.focus_handle);
-                    this.enter_draw(DrawTool::Pen, window, cx);
-                })),
-            ))
-            .child(separator())
-            .child(compact_button(
-                skin::button("aero-undo", "Undo", Tone::Silver)
-                    .opacity(if can_undo { 1.0 } else { 0.55 })
-                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                        window.focus(&this.focus_handle);
-                        this.undo(window, cx);
-                    })),
-            ))
-            .child(compact_button(
-                skin::button("aero-redo", "Redo", Tone::Silver)
-                    .opacity(if can_redo { 1.0 } else { 0.55 })
-                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                        window.focus(&this.focus_handle);
-                        this.redo(window, cx);
-                    })),
-            ))
-            .child(separator())
-            .child(compact_button(
-                skin::button("aero-zoom-out", "-", Tone::Silver).on_click(cx.listener(
-                    |this, _: &ClickEvent, window, cx| {
-                        window.focus(&this.focus_handle);
-                        this.zoom_by(1.0 / ZOOM_STEP, cx);
-                    },
-                )),
-            ))
-            .child(
-                skin::well()
+            .gap(px(3.0))
+            .p(px(2.0))
+            .rounded(px(7.0))
+            .bg(rgb(d::SUNKEN))
+            .child(select_btn)
+            .child(draw_btn);
+
+        // ---- Group 3: Undo / Redo ----------------------------------------
+        let mut undo_btn = skin::icon_button("aero-undo", UiIcon::Undo, Tone::Quiet, can_undo);
+        if can_undo {
+            undo_btn = undo_btn.tooltip(tip("Undo (Ctrl+Z)"));
+        }
+        let undo_btn = self.bind_control(undo_btn, ControlKey::Undo, can_undo, cx);
+        let mut redo_btn = skin::icon_button("aero-redo", UiIcon::Redo, Tone::Quiet, can_redo);
+        if can_redo {
+            redo_btn = redo_btn.tooltip(tip("Redo (Ctrl+Shift+Z)"));
+        }
+        let redo_btn = self.bind_control(redo_btn, ControlKey::Redo, can_redo, cx);
+        let history_group = div()
+            .flex_none()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(2.0))
+            .child(undo_btn)
+            .child(redo_btn);
+
+        // ---- Group 4: Zoom out · readout · zoom in · Fit -------------------
+        let mut zoom_out = skin::icon_button("aero-zoom-out", UiIcon::Minus, Tone::Quiet, true)
+            .tooltip(tip("Zoom out (-)"));
+        zoom_out = self.bind_control(zoom_out, ControlKey::ZoomOut, true, cx);
+        let zoom_readout = div()
+            .flex_none()
+            .w(px(52.0))
+            .h(px(28.0))
+            .flex()
+            .items_center()
+            .justify_center()
+            .font_family(mono_family)
+            .text_size(px(d::FONT_LABEL))
+            .line_height(px(16.0))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(rgb(d::SECONDARY))
+            .child(format!("{zoom_pct}%"));
+        let mut zoom_in = skin::icon_button("aero-zoom-in", UiIcon::Plus, Tone::Quiet, true)
+            .tooltip(tip("Zoom in (+)"));
+        zoom_in = self.bind_control(zoom_in, ControlKey::ZoomIn, true, cx);
+        let mut fit_btn = skin::icon_button("aero-fit-view", UiIcon::Fit, Tone::Quiet, true)
+            .tooltip(tip("Fit view (F)"));
+        fit_btn = self.bind_control(fit_btn, ControlKey::Fit, true, cx);
+        let zoom_group = div()
+            .flex_none()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(2.0))
+            .child(zoom_out)
+            .child(zoom_readout)
+            .child(zoom_in)
+            .child(fit_btn);
+
+        let groups = div()
+            .flex_none()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(outer_gap))
+            .child(add_fn)
+            .child(add_system)
+            .child(add_note)
+            .child(Self::toolbar_divider())
+            .child(mode_segment)
+            .child(Self::toolbar_divider())
+            .child(history_group)
+            .child(Self::toolbar_divider())
+            .child(zoom_group);
+
+        let mut bar = div()
+            .id("aero-toolbar")
+            .flex_none()
+            .h(px(TOOLBAR_HEIGHT))
+            .w_full()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(outer_gap))
+            .px(px(outer_pad))
+            .rounded(px(10.0))
+            .border_1()
+            .border_color(rgb(d::LINE_SUBTLE))
+            .bg(rgb(d::PANEL))
+            .text_color(rgb(d::TEXT))
+            .child(groups);
+
+        if compact_viewport {
+            // Compact layout: the trailing inspector toggle is always
+            // available (28px high, PanelRight icon + current context).
+            let toggle_tone = if self.compact_inspector_open {
+                Tone::Selected
+            } else {
+                Tone::Secondary
+            };
+            let toggle_label = self.toolbar_toggle_label();
+            let mut toggle = flat_button("aero-inspector-toggle", toggle_tone, true)
+                .h(px(28.0))
+                .px(px(8.0))
+                .gap(px(6.0))
+                .tooltip(tip("Toggle inspector"))
+                .child(button_body(
+                    toggle_tone,
+                    true,
+                    Some(UiIcon::PanelRight),
+                    toggle_label,
+                ));
+            toggle = self.bind_control(toggle, ControlKey::ToggleInspector, true, cx);
+            bar = bar.child(div().flex_1().min_w(px(4.0))).child(toggle);
+        } else if show_hint {
+            let (hint_dot, hint_text) = if in_draw {
+                let text = match self.draw_tool {
+                    DrawTool::Pen => "Draw · pen on canvas",
+                    DrawTool::Eraser => "Draw · eraser on canvas",
+                    DrawTool::Capture => "Draw · capture region",
+                };
+                (d::ACCENT, text)
+            } else {
+                (d::TERTIARY, "Select · drag cards or pan")
+            };
+            bar = bar.child(div().flex_1().min_w(px(6.0))).child(
+                div()
                     .flex_none()
-                    .h(px(28.0))
-                    .w(px(52.0))
                     .flex()
+                    .flex_row()
                     .items_center()
-                    .justify_center()
+                    .gap(px(6.0))
                     .child(
                         div()
-                            .text_size(px(12.5))
-                            .font_weight(gpui::FontWeight::BOLD)
-                            .text_color(rgb(theme::lcd_text()))
-                            .child(format!("{zoom_pct}%")),
+                            .flex_none()
+                            .size(px(6.0))
+                            .rounded_full()
+                            .bg(rgb(hint_dot)),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(d::FONT_LABEL))
+                            .line_height(px(16.0))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(rgb(d::SECONDARY))
+                            .whitespace_nowrap()
+                            .child(hint_text),
                     ),
-            )
-            .child(compact_button(
-                skin::button("aero-zoom-in", "+", Tone::Silver).on_click(cx.listener(
-                    |this, _: &ClickEvent, window, cx| {
-                        window.focus(&this.focus_handle);
-                        this.zoom_by(ZOOM_STEP, cx);
-                    },
-                )),
-            ))
-            .child(compact_button(
-                skin::button("aero-fit-view", "Fit", Tone::Silver).on_click(cx.listener(
-                    |this, _: &ClickEvent, window, cx| {
-                        window.focus(&this.focus_handle);
-                        this.fit_view(cx);
-                    },
-                )),
-            ));
-        if show_hint {
-            panel = panel
-                .child(div().flex_1())
-                .child(status_chip(hint_color, hint_text));
+            );
         }
-        panel.into_any_element()
+        bar.into_any_element()
     }
 
     // ---------------------------------------------------------------------
     // Canvas
     // ---------------------------------------------------------------------
 
-    fn render_legend(&self) -> AnyElement {
-        let swatch = |color: u32, text: &'static str| {
-            div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap(px(4.0))
-                .child(
-                    div()
-                        .size(px(7.0))
-                        .rounded_full()
-                        .bg(rgb(color))
-                        .shadow(vec![gpui::BoxShadow {
-                            color: theme::alpha(color, 0.65),
-                            offset: point(px(0.0), px(0.0)),
-                            blur_radius: px(5.0),
-                            spread_radius: px(0.5),
-                        }]),
-                )
-                .child(
-                    div()
-                        .text_size(px(10.5))
-                        .font_weight(gpui::FontWeight::MEDIUM)
-                        .text_color(theme::alpha(skin::MUTED, 0.95))
-                        .child(text),
-                )
-        };
-        div()
-            .absolute()
-            .left(px(10.0))
-            .bottom(px(10.0))
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap(px(9.0))
-            .px(px(9.0))
-            .py(px(5.0))
-            .rounded(px(7.0))
-            .bg(theme::alpha(theme::shade(skin::LCD, 0.2), 0.82))
-            .border_1()
-            .border_color(theme::alpha(skin::PAPER, 0.10))
-            .child(swatch(skin::AQUA, "Function"))
-            .child(swatch(skin::LIME, "System"))
-            .child(swatch(skin::VIOLET, "Note"))
-            .child(
-                div()
-                    .w(px(1.0))
-                    .h(px(11.0))
-                    .bg(theme::alpha(skin::PAPER, 0.16)),
-            )
-            .child(
-                div()
-                    .text_size(px(10.5))
-                    .text_color(theme::alpha(skin::MUTED, 0.82))
-                    .whitespace_nowrap()
-                    .child(if self.tool == Tool::Draw {
-                        "Wheel zoom · middle-drag pan · right-drag erases"
-                    } else {
-                        "Wheel zoom · drag to pan"
-                    }),
-            )
-            .into_any_element()
-    }
-
-    fn render_wiring_banner(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    /// Floating pending-wire strip: bottom-center overlay banner with a
+    /// source-kind left rule, icon, exact explanation and a 28px Cancel.
+    fn render_wiring_banner(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let wiring = self.wiring?;
-        let source = self.graph.node(wiring.from)?;
-        let accent = model::kind_accent(source.kind);
+        let source = self.graph.node(wiring.from)?.clone();
+        let accent = d::kind_color(source.kind);
         // Keep the banner to one predictable width: long titles or long
         // cycle explanations are shortened with an ellipsis.
-        let source_name = model::ellipsize(&model::display_title(source), 34);
+        let source_name = model::ellipsize(&model::display_title(&source), 34);
 
-        let (detail, detail_color) = match self.hovered_port {
+        let (detail, detail_color, detail_icon) = match self.hovered_port {
             Some((target, PortSide::Input)) => {
                 match model::connection_precheck(&self.graph, wiring.from, target) {
                     Ok(()) => (
@@ -3116,72 +3718,110 @@ impl Editor {
                             "Click to connect to “{}”.",
                             model::node_name(&self.graph, target)
                         ),
-                        theme::OK,
+                        d::SUCCESS,
+                        UiIcon::Link,
                     ),
-                    Err(reason) => (format!("Can't connect: {reason}."), theme::DANGER),
+                    Err(reason) => (
+                        format!("Can't connect: {reason}."),
+                        d::DANGER,
+                        UiIcon::Warning,
+                    ),
                 }
             }
             _ => (
                 "Click an input jack on another node. Esc or empty canvas cancels.".to_string(),
-                skin::INK,
+                d::SECONDARY,
+                UiIcon::Info,
             ),
         };
-
         let detail = model::ellipsize(&detail, 96);
 
-        let banner = skin::panel()
-            .flex_none()
+        let overlay_open = self.compact_inspector_open;
+        let mut cancel = flat_button("aero-cancel-wire", Tone::Secondary, !overlay_open)
+            .h(px(28.0))
+            .px(px(8.0))
+            .when(!overlay_open, |button| {
+                button.child(button_body(Tone::Secondary, true, None, "Cancel"))
+            })
+            .when(overlay_open, |button| {
+                button.child(button_body(Tone::Secondary, false, None, "Cancel"))
+            });
+        cancel = self.bind_control(cancel, ControlKey::WireCancel, !overlay_open, cx);
+
+        let banner = div()
+            .w_full()
+            .max_w(px(720.0))
             .flex()
             .flex_row()
-            .items_center()
-            .gap(px(8.0))
-            .px(px(10.0))
-            .py(px(6.0))
-            .shadow(vec![gpui::BoxShadow {
-                color: theme::alpha(0x000000, 0.55),
-                offset: point(px(0.0), px(5.0)),
-                blur_radius: px(18.0),
+            .rounded(px(8.0))
+            .overflow_hidden()
+            .bg(rgb(d::OVERLAY))
+            .border_1()
+            .border_color(rgb(d::LINE))
+            .shadow(vec![BoxShadow {
+                color: alpha(0x000000, 0.38),
+                offset: point(px(0.0), px(8.0)),
+                blur_radius: px(24.0),
                 spread_radius: px(0.0),
             }])
-            .child(skin::led(accent))
+            .child(div().flex_none().w(px(3.0)).bg(rgb(accent)))
             .child(
                 div()
+                    .flex_1()
+                    .min_w_0()
                     .flex()
-                    .flex_col()
-                    .gap(px(1.0))
+                    .flex_row()
+                    .items_center()
+                    .gap(px(8.0))
+                    .px(px(12.0))
+                    .py(px(8.0))
+                    .child(icon(
+                        detail_icon,
+                        14.0,
+                        rgb(if detail_color == d::DANGER {
+                            d::DANGER
+                        } else {
+                            d::ACCENT
+                        }),
+                    ))
                     .child(
                         div()
-                            .text_size(px(12.0))
-                            .font_weight(gpui::FontWeight::BOLD)
-                            .text_color(rgb(skin::INK))
-                            .whitespace_nowrap()
-                            .child(format!("Wiring from “{source_name}”")),
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .gap(px(1.0))
+                            .child(
+                                div()
+                                    .text_size(px(12.0))
+                                    .line_height(px(17.0))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(d::TEXT))
+                                    .whitespace_nowrap()
+                                    .child(format!("Wiring from “{source_name}”")),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(d::FONT_LABEL))
+                                    .line_height(px(16.0))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(rgb(detail_color))
+                                    .whitespace_nowrap()
+                                    .child(detail),
+                            ),
                     )
-                    .child(
-                        div()
-                            .text_size(px(10.8))
-                            .font_weight(gpui::FontWeight::MEDIUM)
-                            .text_color(rgb(theme::mix(skin::INK, detail_color, 0.55)))
-                            .whitespace_nowrap()
-                            .child(detail),
-                    ),
-            )
-            .child(
-                skin::button("aero-cancel-wire", "Cancel", Tone::Dark).on_click(cx.listener(
-                    |this, _: &ClickEvent, window, cx| {
-                        window.focus(&this.focus_handle);
-                        this.cancel_wiring(cx);
-                    },
-                )),
+                    .child(cancel),
             );
 
         Some(
             div()
                 .absolute()
-                .top(px(10.0))
+                .bottom(px(12.0))
                 .left(px(0.0))
                 .right(px(0.0))
+                .px(px(12.0))
                 .flex()
+                .flex_row()
                 .justify_center()
                 .child(banner)
                 .into_any_element(),
@@ -3189,13 +3829,13 @@ impl Editor {
     }
 
     /// Floating instruction bar shown while a transient marquee is armed.
-    /// Uses the shared dark LCD well + aqua/dark controls; its bounds are
-    /// excluded from Draw-mode pointer capture so the buttons click normally.
+    /// Geometry (`marquee_bar_rect`) is shared with the Draw-mode capture
+    /// exemption so its 28px buttons click normally without starting ink.
     fn render_marquee_bar(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let marquee = self.region_state.marquee()?;
         let (left, top, width, height) = marquee_bar_rect(self.canvas_size);
         let keep_as_ink = marquee.stroke_index.is_some();
-        let mut bar = skin::well()
+        let mut bar = div()
             .w_full()
             .h(px(height))
             .px(px(10.0))
@@ -3203,53 +3843,53 @@ impl Editor {
             .flex_row()
             .items_center()
             .gap(px(8.0))
+            .rounded(px(6.0))
+            .bg(rgb(d::OVERLAY))
             .border_1()
-            .border_color(theme::alpha(skin::AQUA, 0.62))
-            .shadow(vec![
-                gpui::BoxShadow {
-                    color: theme::alpha(skin::AQUA, 0.18),
-                    offset: point(px(0.0), px(0.0)),
-                    blur_radius: px(14.0),
-                    spread_radius: px(0.5),
-                },
-                gpui::BoxShadow {
-                    color: theme::alpha(0x000000, 0.5),
-                    offset: point(px(0.0), px(4.0)),
-                    blur_radius: px(14.0),
-                    spread_radius: px(0.0),
-                },
-            ])
-            .child(skin::led(skin::AQUA))
+            .border_color(rgb(d::ACCENT_BORDER))
+            .shadow(vec![BoxShadow {
+                color: alpha(0x000000, 0.34),
+                offset: point(px(0.0), px(6.0)),
+                blur_radius: px(18.0),
+                spread_radius: px(0.0),
+            }])
+            .child(icon(UiIcon::Capture, 14.0, rgb(d::ACCENT)))
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
-                    .text_size(px(11.0))
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .text_color(rgb(skin::PAPER))
+                    .text_size(px(d::FONT_LABEL))
+                    .line_height(px(16.0))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(rgb(d::TEXT))
                     .whitespace_nowrap()
                     .child(region::MARQUEE_INSTRUCTION),
             );
+        let overlay_open = self.compact_inspector_open;
         if keep_as_ink {
-            bar = bar.child(
-                skin::button("aero-marquee-keep", "Keep as ink", Tone::Aqua)
-                    .h(px(28.0))
-                    .px(px(8.0))
-                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                        window.focus(&this.focus_handle);
-                        this.keep_region_as_ink(cx);
-                    })),
-            );
-        }
-        bar = bar.child(
-            skin::button("aero-marquee-cancel", "Cancel", Tone::Dark)
+            let mut keep = flat_button("aero-marquee-keep", Tone::Selected, !overlay_open)
                 .h(px(28.0))
                 .px(px(8.0))
-                .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                    window.focus(&this.focus_handle);
-                    this.cancel_region_marquee(cx);
-                })),
-        );
+                .child(button_body(
+                    Tone::Selected,
+                    !overlay_open,
+                    None,
+                    "Keep as ink",
+                ));
+            keep = self.bind_control(keep, ControlKey::MarqueeKeep, !overlay_open, cx);
+            bar = bar.child(keep);
+        }
+        let mut cancel = flat_button("aero-marquee-cancel", Tone::Secondary, !overlay_open)
+            .h(px(28.0))
+            .px(px(8.0))
+            .when(!overlay_open, |button| {
+                button.child(button_body(Tone::Secondary, true, None, "Cancel"))
+            })
+            .when(overlay_open, |button| {
+                button.child(button_body(Tone::Secondary, false, None, "Cancel"))
+            });
+        cancel = self.bind_control(cancel, ControlKey::MarqueeCancel, !overlay_open, cx);
+        bar = bar.child(cancel);
         Some(
             div()
                 .absolute()
@@ -3271,13 +3911,69 @@ impl Editor {
         local.0 >= left && local.0 <= left + width && local.1 >= top && local.1 <= top + height
     }
 
-    fn render_empty_state(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn render_empty_state(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
         // The onboarding card would sit on top of the ink and its buttons
         // would be accidental click targets in Draw mode, so it only appears
         // for a truly blank graph in Select mode.
         if !self.graph.is_empty() || self.tool == Tool::Draw || !self.graph.strokes().is_empty() {
             return None;
         }
+        let overlay_open = self.compact_inspector_open;
+        let mut add_fn = flat_button("aero-empty-add-fn", Tone::Secondary, !overlay_open)
+            .h(px(32.0))
+            .px(px(10.0))
+            .gap(px(5.0))
+            .child(
+                div()
+                    .flex_none()
+                    .size(px(6.0))
+                    .rounded_full()
+                    .bg(rgb(if overlay_open {
+                        d::DISABLED
+                    } else {
+                        d::FUNCTION
+                    })),
+            )
+            .child(label_line(
+                "+ Function",
+                d::FONT_LABEL,
+                if overlay_open { d::DISABLED } else { d::TEXT },
+            ));
+        add_fn = self.bind_control(add_fn, ControlKey::EmptyAddFunction, !overlay_open, cx);
+        let mut add_system = flat_button("aero-empty-add-system", Tone::Secondary, !overlay_open)
+            .h(px(32.0))
+            .px(px(10.0))
+            .gap(px(5.0))
+            .child(
+                div()
+                    .flex_none()
+                    .size(px(6.0))
+                    .rounded_full()
+                    .bg(rgb(if overlay_open { d::DISABLED } else { d::SYSTEM })),
+            )
+            .child(label_line(
+                "+ System",
+                d::FONT_LABEL,
+                if overlay_open { d::DISABLED } else { d::TEXT },
+            ));
+        add_system = self.bind_control(add_system, ControlKey::EmptyAddSystem, !overlay_open, cx);
+        let mut add_note = flat_button("aero-empty-add-note", Tone::Secondary, !overlay_open)
+            .h(px(32.0))
+            .px(px(10.0))
+            .gap(px(5.0))
+            .child(
+                div()
+                    .flex_none()
+                    .size(px(6.0))
+                    .rounded_full()
+                    .bg(rgb(if overlay_open { d::DISABLED } else { d::NOTE })),
+            )
+            .child(label_line(
+                "+ Note",
+                d::FONT_LABEL,
+                if overlay_open { d::DISABLED } else { d::TEXT },
+            ));
+        add_note = self.bind_control(add_note, ControlKey::EmptyAddNote, !overlay_open, cx);
         Some(
             div()
                 .absolute()
@@ -3285,29 +3981,51 @@ impl Editor {
                 .flex()
                 .items_center()
                 .justify_center()
+                .px(px(12.0))
                 .child(
                     div()
-                        .w(px(330.0))
+                        .w(px(340.0))
                         .flex()
                         .flex_col()
                         .items_center()
-                        .gap(px(8.0))
-                        .p(px(16.0))
-                        .rounded(px(12.0))
-                        .bg(theme::alpha(theme::shade(skin::LCD, 0.15), 0.86))
+                        .gap(px(10.0))
+                        .p(px(20.0))
+                        .rounded(px(d::RADIUS_MODAL))
+                        .bg(rgb(d::OVERLAY))
                         .border_1()
-                        .border_color(theme::alpha(skin::AQUA, 0.28))
+                        .border_color(rgb(d::LINE))
+                        .shadow(vec![BoxShadow {
+                            color: alpha(0x000000, 0.36),
+                            offset: point(px(0.0), px(10.0)),
+                            blur_radius: px(28.0),
+                            spread_radius: px(0.0),
+                        }])
                         .child(
                             div()
-                                .text_size(px(15.0))
-                                .font_weight(gpui::FontWeight::BOLD)
-                                .text_color(rgb(skin::PAPER))
+                                .flex_none()
+                                .size(px(32.0))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .rounded(px(d::RADIUS_NODE))
+                                .border_1()
+                                .border_color(rgb(d::LINE_SUBTLE))
+                                .bg(rgb(d::RAISED))
+                                .child(icon(UiIcon::Graph, 16.0, rgb(d::ACCENT))),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(18.0))
+                                .line_height(px(24.0))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(d::TEXT))
                                 .child("Blank canvas"),
                         )
                         .child(
                             div()
-                                .text_size(px(11.5))
-                                .text_color(theme::alpha(skin::MUTED, 0.95))
+                                .text_size(px(12.5))
+                                .line_height(px(19.0))
+                                .text_color(rgb(d::SECONDARY))
                                 .text_center()
                                 .child(
                                     "Add a Function, System or Note — then drag from an output jack to an input jack to describe how they depend on each other.",
@@ -3317,30 +4035,18 @@ impl Editor {
                             div()
                                 .flex()
                                 .flex_row()
-                                .gap(px(6.0))
-                                .child(
-                                    skin::button("aero-empty-add-fn", "+ Function", Tone::Aqua)
-                                        .on_click(cx.listener(
-                                            |this, _: &ClickEvent, window, cx| {
-                                                this.add_node(NodeKind::Function, window, cx);
-                                            },
-                                        )),
-                                )
-                                .child(
-                                    skin::button("aero-empty-add-system", "+ System", Tone::Lime)
-                                        .on_click(cx.listener(
-                                            |this, _: &ClickEvent, window, cx| {
-                                                this.add_node(NodeKind::System, window, cx);
-                                            },
-                                        )),
-                                ),
+                                .items_center()
+                                .gap(px(8.0))
+                                .child(add_fn)
+                                .child(add_system)
+                                .child(add_note),
                         ),
                 )
                 .into_any_element(),
         )
     }
 
-    fn render_canvas(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    fn render_canvas(&mut self, canvas_focused: bool, cx: &mut Context<Self>) -> AnyElement {
         // If the canvas was measured before this render, fit eagerly so the
         // very first painted frame already shows the whole graph.
         if self.needs_fit && self.canvas_size.0 > 1.0 {
@@ -3568,7 +4274,7 @@ impl Editor {
                             local,
                             radius: ink::ERASER_RADIUS_PX,
                             eraser: true,
-                            color: skin::PAPER,
+                            color: d::TEXT,
                         }
                     } else {
                         canvas::InkCursor {
@@ -3602,32 +4308,30 @@ impl Editor {
         let mut cut_badge: Option<AnyElement> = None;
         if let Some(edge_id) = selected_edge
             && let Some(edge) = self.graph.edge(edge_id).cloned()
+            && let Some(points) = self.wire_points_for(&edge)
         {
-            let edge_index = self
-                .graph
-                .edges()
-                .iter()
-                .position(|e| e.id == edge_id)
-                .unwrap_or(0);
-            if let Some(points) = self.wire_points_for(&edge) {
-                let mid = point_at_fraction(&points, 0.5);
-                let left = (mid.0 - 52.0).clamp(8.0, (canvas_size.0 - 116.0).max(8.0));
-                let top = (mid.1 - 46.0).clamp(8.0, (canvas_size.1 - 44.0).max(8.0));
-                cut_badge = Some(
-                    div()
-                        .absolute()
-                        .left(px(left))
-                        .top(px(top))
-                        .child(
-                            skin::button(("aero-cut-edge", edge_index), "× Cut wire", Tone::Danger)
-                                .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                                    window.focus(&this.focus_handle);
-                                    this.disconnect_edge(edge_id, window, cx);
-                                })),
-                        )
-                        .into_any_element(),
-                );
-            }
+            let mid = point_at_fraction(&points, 0.5);
+            let left = (mid.0 - 52.0).clamp(8.0, (canvas_size.0 - 116.0).max(8.0));
+            let top = (mid.1 - 46.0).clamp(8.0, (canvas_size.1 - 44.0).max(8.0));
+            let overlay_open = self.compact_inspector_open;
+            let mut cut = flat_button("aero-cut-edge", Tone::DangerOutline, !overlay_open)
+                .h(px(28.0))
+                .px(px(8.0))
+                .child(button_body(
+                    Tone::DangerOutline,
+                    !overlay_open,
+                    Some(UiIcon::Unlink),
+                    "Cut wire",
+                ));
+            cut = self.bind_control(cut, ControlKey::CutWire, !overlay_open, cx);
+            cut_badge = Some(
+                div()
+                    .absolute()
+                    .left(px(left))
+                    .top(px(top))
+                    .child(cut)
+                    .into_any_element(),
+            );
         }
 
         // Painter closure: paints the surface and registers the per-frame
@@ -3689,18 +4393,11 @@ impl Editor {
             .flex_1()
             .min_w_0()
             .min_h_0()
-            .h_full()
             .overflow_hidden()
-            .rounded(px(10.0))
+            .rounded(px(d::RADIUS_PANE))
             .border_1()
-            .border_color(theme::alpha(skin::EDGE, 0.9))
-            .bg(rgb(theme::surface_bottom()))
-            .shadow(vec![gpui::BoxShadow {
-                color: theme::alpha(theme::shade(skin::DEEP, 0.5), 0.55),
-                offset: point(px(0.0), px(2.0)),
-                blur_radius: px(8.0),
-                spread_radius: px(0.0),
-            }])
+            .border_color(rgb(d::LINE))
+            .bg(rgb(d::GRAPH))
             .on_scroll_wheel(cx.listener(Self::on_scroll))
             .child(surface)
             .children(layer_elements)
@@ -3708,8 +4405,18 @@ impl Editor {
             .children(self.render_marquee_bar(cx))
             .children(cut_badge)
             .children(self.render_wiring_banner(cx))
-            .child(self.render_legend())
-            .children(self.render_empty_state(cx));
+            .children(self.render_empty_state(cx))
+            .when(canvas_focused, |canvas| {
+                // 2px inset iris focus edge: painted, never a hit target.
+                canvas.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .rounded(px(d::RADIUS_PANE))
+                        .border_2()
+                        .border_color(rgb(d::ACCENT)),
+                )
+            });
 
         container.into_any_element()
     }
@@ -3717,68 +4424,134 @@ impl Editor {
 
 impl Render for Editor {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let toolbar = self.render_toolbar(window, cx);
-        let canvas = self.render_canvas(cx);
-        let inspector = self.render_inspector(cx);
+        let compact_viewport = is_compact_window(window);
+        // A sheet left open across a resize into the wide layout has no
+        // overlay to close; drop the compact presentation state so Esc and
+        // the docked panel never reference an unrendered toggle.
+        if !compact_viewport && (self.compact_inspector_open || self.compact_inspector_ink_opened) {
+            self.compact_inspector_open = false;
+            self.compact_inspector_ink_opened = false;
+            self.region_state.cancel_pending_tap();
+        }
+        let toolbar = self.render_toolbar(compact_viewport, window, cx);
+        let canvas_focused = self.focus_handle.is_focused(window);
+        let canvas = self.render_canvas(canvas_focused, cx);
         let measure_entity = cx.entity();
+        let toolbar_slot = div()
+            .flex_none()
+            .w_full()
+            .flex()
+            .flex_col()
+            .on_children_prepainted(move |bounds, window, cx| {
+                if let Some(first) = bounds.first().copied() {
+                    let width = f32::from(first.size.width);
+                    let changed = measure_entity.update(cx, |this, cx| {
+                        if (this.toolbar_width - width).abs() > 0.5 {
+                            this.toolbar_width = width;
+                            cx.notify();
+                            true
+                        } else {
+                            false
+                        }
+                    });
+                    if changed {
+                        // Measurements arrive during prepaint; refresh after
+                        // this frame so compaction is painted without waiting
+                        // for another input event.
+                        window.defer(cx, |window, cx| {
+                            window.refresh();
+                            cx.refresh_windows();
+                        });
+                    }
+                }
+            })
+            .child(toolbar);
 
-        div()
+        let mut root = div()
             .id("aero-editor-root")
             .key_context("AeroEditor")
             .track_focus(&self.focus_handle)
             .on_action(cx.listener(Self::on_escape_action))
             .on_key_down(cx.listener(Self::on_key_down))
+            .relative()
             .size_full()
             .min_h_0()
+            .min_w_0()
             .flex()
-            .flex_col()
-            .bg(rgb(theme::shade(skin::DEEP, 0.35)))
-            .text_color(rgb(skin::PAPER))
-            .child(
-                div()
-                    .flex_none()
-                    .w_full()
-                    .flex()
-                    .flex_col()
-                    .on_children_prepainted(move |bounds, window, cx| {
-                        if let Some(first) = bounds.first().copied() {
-                            let width = f32::from(first.size.width);
-                            let changed = measure_entity.update(cx, |this, cx| {
-                                if (this.toolbar_width - width).abs() > 0.5 {
-                                    this.toolbar_width = width;
-                                    cx.notify();
-                                    true
-                                } else {
-                                    false
-                                }
-                            });
-                            if changed {
-                                // Measurements arrive during prepaint; refresh
-                                // after this frame so compaction is painted
-                                // without waiting for another input event.
-                                window.defer(cx, |window, cx| {
-                                    window.refresh();
-                                    cx.refresh_windows();
-                                });
-                            }
-                        }
-                    })
-                    .child(toolbar),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .w_full()
-                    .flex()
-                    .flex_row()
-                    .gap(px(8.0))
-                    .px(px(8.0))
-                    .pt(px(8.0))
-                    .pb(px(8.0))
-                    .child(canvas)
-                    .child(inspector),
-            )
+            .bg(rgb(d::SHELL))
+            .text_color(rgb(d::TEXT));
+
+        if compact_viewport {
+            // Compact: the stage takes the full editor column; the inspector
+            // is a 296px overlay sheet over the right of the workspace row,
+            // with a scrim only over the stage below the toolbar.
+            root = root
+                .flex_col()
+                .gap(px(TOOLBAR_GAP_COMPACT))
+                .child(toolbar_slot)
+                .child(
+                    div()
+                        .flex_1()
+                        .min_h_0()
+                        .min_w_0()
+                        .flex()
+                        .flex_row()
+                        .child(canvas),
+                );
+            if self.compact_inspector_open {
+                let scrim = div()
+                    .id("aero-inspector-scrim")
+                    .occlude()
+                    .absolute()
+                    .top(px(COMPACT_SHEET_TOP))
+                    .left(px(0.0))
+                    .right(px(0.0))
+                    .bottom(px(0.0))
+                    .bg(alpha(SHEET_SCRIM, 0.45))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _: &MouseDownEvent, window, cx| {
+                            this.close_compact_inspector_to_canvas(window, cx);
+                        }),
+                    )
+                    .on_mouse_down(MouseButton::Middle, |_, _, cx| cx.stop_propagation())
+                    .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+                    .on_scroll_wheel(|_, _, cx| cx.stop_propagation());
+                let sheet = div()
+                    .id("aero-inspector-sheet")
+                    .occlude()
+                    .absolute()
+                    .top(px(COMPACT_SHEET_TOP))
+                    .right(px(0.0))
+                    .bottom(px(0.0))
+                    .w(px(COMPACT_INSPECTOR_WIDTH))
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .on_mouse_down(MouseButton::Middle, |_, _, cx| cx.stop_propagation())
+                    .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+                    .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
+                    .child(self.render_inspector(COMPACT_INSPECTOR_WIDTH, true, window, cx));
+                root = root.child(scrim).child(sheet);
+            }
+            root
+        } else {
+            // Wide: toolbar + stage column on the left, inspector docked at
+            // 248px with an 8px gap on the right (840px stage at 1320).
+            let inspector = self.render_inspector(INSPECTOR_WIDTH, false, window, cx);
+            root.flex_row()
+                .gap(px(8.0))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .h_full()
+                        .flex()
+                        .flex_col()
+                        .gap(px(TOOLBAR_GAP_WIDE))
+                        .child(toolbar_slot)
+                        .child(canvas),
+                )
+                .child(inspector)
+        }
     }
 }
 
@@ -3790,6 +4563,65 @@ const MARQUEE_BAR_TOP: f32 = 10.0;
 const MARQUEE_BAR_HEIGHT: f32 = 42.0;
 const MARQUEE_BAR_WIDTH: f32 = 380.0;
 
+/// Canvas-local x where the 296px compact inspector sheet begins. The sheet
+/// floats over the right edge of the stage below the toolbar (its top is
+/// `COMPACT_SHEET_TOP`, aligned with canvas-local y=0) and covers down to the
+/// stage bottom.
+fn compact_sheet_left(canvas_width: f32) -> f32 {
+    (canvas_width - COMPACT_INSPECTOR_WIDTH).max(0.0)
+}
+
+/// Region of the compact stage covered by the open overlay, in canvas-local
+/// coordinates. `Sheet` is the interactive inspector surface; `Scrim` is the
+/// dimmed canvas that dismisses the sheet and consumes the press.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CompactStageHit {
+    None,
+    Scrim,
+    Sheet,
+}
+
+fn compact_stage_hit(
+    canvas_size: (f32, f32),
+    sheet_open: bool,
+    local: (f32, f32),
+) -> CompactStageHit {
+    if !sheet_open
+        || canvas_size.0 <= 1.0
+        || canvas_size.1 <= 1.0
+        || local.0 < 0.0
+        || local.1 < 0.0
+        || local.0 > canvas_size.0
+        || local.1 > canvas_size.1
+    {
+        return CompactStageHit::None;
+    }
+    if local.0 >= compact_sheet_left(canvas_size.0) {
+        CompactStageHit::Sheet
+    } else {
+        CompactStageHit::Scrim
+    }
+}
+
+/// True when a press at canvas-local `local` lands over the real compact
+/// inspector sheet (controls/fields interact normally).
+#[cfg(test)]
+fn press_over_compact_sheet(canvas_size: (f32, f32), sheet_open: bool, local: (f32, f32)) -> bool {
+    matches!(
+        compact_stage_hit(canvas_size, sheet_open, local),
+        CompactStageHit::Sheet
+    )
+}
+
+/// True when a press at canvas-local `local` lands on the dimmed stage scrim.
+#[cfg(test)]
+fn press_over_compact_scrim(canvas_size: (f32, f32), sheet_open: bool, local: (f32, f32)) -> bool {
+    matches!(
+        compact_stage_hit(canvas_size, sheet_open, local),
+        CompactStageHit::Scrim
+    )
+}
+
 /// Canvas-local bounds of the floating marquee instruction bar. Shared by the
 /// renderer and the capture-phase click exemption so buttons stay clickable
 /// without letting the press start ink/capture.
@@ -3799,18 +4631,9 @@ fn marquee_bar_rect(canvas_size: (f32, f32)) -> (f32, f32, f32, f32) {
     (left, MARQUEE_BAR_TOP, width, MARQUEE_BAR_HEIGHT)
 }
 
-const TOOLBAR_BUTTON_LABELS: [&str; 10] = [
-    "+ Function",
-    "+ System",
-    "+ Note",
-    "Select",
-    "Draw",
-    "Undo",
-    "Redo",
-    "-",
-    "+",
-    "Fit",
-];
+const TOOLBAR_ADD_LABELS: [&str; 3] = ["+ Function", "+ System", "+ Note"];
+const TOOLBAR_MODE_LABELS: [&str; 2] = ["Select", "Draw"];
+const TOOLBAR_TOGGLE_LABELS: [&str; 4] = ["Inspector", "Node #01", "Wire", "Ink"];
 const TOOLBAR_HINT_LABELS: [&str; 4] = [
     "Select · drag cards or pan",
     "Draw · pen on canvas",
@@ -3830,9 +4653,14 @@ struct ToolbarMetricsKey {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct ToolbarWidths {
-    /// Sum of the ten bold mono button labels.
-    button_text: f32,
-    /// Widest of the four regular hint labels.
+    /// Widths of the three `+ Function` / `+ System` / `+ Note` labels.
+    add_labels: [f32; 3],
+    /// Widths of the `Select` / `Draw` segmented-control labels.
+    mode_labels: [f32; 2],
+    /// Widest compact inspector toggle context (`Inspector`, `Node #01`,
+    /// `Wire`, `Ink`).
+    toggle_text: f32,
+    /// Widest of the four contextual mode hints.
     hint_text: f32,
 }
 
@@ -3850,17 +4678,53 @@ impl ToolbarMetricsCache {
         F: FnMut(&str, f32, gpui::FontWeight, bool) -> f32,
     {
         if self.key.as_ref() != Some(&key) {
-            let button_text = TOOLBAR_BUTTON_LABELS
+            let add_labels = [
+                measure(
+                    TOOLBAR_ADD_LABELS[0],
+                    d::FONT_LABEL,
+                    gpui::FontWeight::MEDIUM,
+                    false,
+                ),
+                measure(
+                    TOOLBAR_ADD_LABELS[1],
+                    d::FONT_LABEL,
+                    gpui::FontWeight::MEDIUM,
+                    false,
+                ),
+                measure(
+                    TOOLBAR_ADD_LABELS[2],
+                    d::FONT_LABEL,
+                    gpui::FontWeight::MEDIUM,
+                    false,
+                ),
+            ];
+            let mode_labels = [
+                measure(
+                    TOOLBAR_MODE_LABELS[0],
+                    d::FONT_LABEL,
+                    gpui::FontWeight::SEMIBOLD,
+                    false,
+                ),
+                measure(
+                    TOOLBAR_MODE_LABELS[1],
+                    d::FONT_LABEL,
+                    gpui::FontWeight::SEMIBOLD,
+                    false,
+                ),
+            ];
+            let toggle_text = TOOLBAR_TOGGLE_LABELS
                 .iter()
-                .map(|label| measure(label, 12.0, gpui::FontWeight::BOLD, true))
-                .sum();
+                .map(|text| measure(text, d::FONT_LABEL, gpui::FontWeight::MEDIUM, false))
+                .fold(0.0_f32, f32::max);
             let hint_text = TOOLBAR_HINT_LABELS
                 .iter()
-                .map(|text| measure(text, 11.5, gpui::FontWeight::MEDIUM, false))
+                .map(|text| measure(text, d::FONT_LABEL, gpui::FontWeight::MEDIUM, false))
                 .fold(0.0_f32, f32::max);
             self.key = Some(key);
             self.widths = ToolbarWidths {
-                button_text,
+                add_labels,
+                mode_labels,
+                toggle_text,
                 hint_text,
             };
             #[cfg(test)]
@@ -3909,30 +4773,6 @@ fn toolbar_text_width(
             .layout_line(text, px(font_size), &[run], None)
             .width,
     )
-}
-
-/// Compact LED + label pill shown on the right of the toolbar (contextual
-/// Select / Draw mode hint; document counts live in the doc toolbar and the
-/// inspector overview).
-fn status_chip(color: u32, text: String) -> AnyElement {
-    skin::well()
-        .flex_none()
-        .h(px(26.0))
-        .px(px(8.0))
-        .flex()
-        .flex_row()
-        .items_center()
-        .gap(px(5.0))
-        .child(skin::led(color))
-        .child(
-            div()
-                .text_size(px(11.5))
-                .font_weight(gpui::FontWeight::MEDIUM)
-                .text_color(theme::alpha(skin::PAPER, 0.94))
-                .whitespace_nowrap()
-                .child(text),
-        )
-        .into_any_element()
 }
 
 /// Register window-wide mouse listeners for the next frame. GPUI's
@@ -4183,14 +5023,24 @@ mod tests {
             mono_font_family: SharedString::from(mono.to_string()),
             scale_bits: scale.to_bits(),
         };
-        let measure = |calls: &mut usize, text: &str, size: f32, _weight, mono: bool| {
+        let measure = |calls: &mut usize, text: &str, size: f32, weight, mono: bool| {
             *calls += 1;
-            text.chars().count() as f32 * size + if mono { 0.5 } else { 0.0 }
+            assert!(!mono, "toolbar labels use the platform UI font");
+            let weight_bonus = if weight >= gpui::FontWeight::SEMIBOLD {
+                0.25
+            } else {
+                0.0
+            };
+            text.chars().count() as f32 * size + weight_bonus
         };
-        let expected_button: f32 = TOOLBAR_BUTTON_LABELS
+        let expected_add: [f32; 3] =
+            std::array::from_fn(|i| TOOLBAR_ADD_LABELS[i].chars().count() as f32 * 11.5);
+        let expected_mode: [f32; 2] =
+            std::array::from_fn(|i| TOOLBAR_MODE_LABELS[i].chars().count() as f32 * 11.5 + 0.25);
+        let expected_toggle = TOOLBAR_TOGGLE_LABELS
             .iter()
-            .map(|label| label.chars().count() as f32 * 12.0 + 0.5)
-            .sum();
+            .map(|text| text.chars().count() as f32 * 11.5)
+            .fold(0.0_f32, f32::max);
         let expected_hint = TOOLBAR_HINT_LABELS
             .iter()
             .map(|text| text.chars().count() as f32 * 11.5)
@@ -4201,9 +5051,11 @@ mod tests {
         let first = cache.widths(key("Inter", "Mono", 1.0), |text, size, weight, mono| {
             measure(&mut calls, text, size, weight, mono)
         });
-        assert_eq!(calls, 14);
+        assert_eq!(calls, 13);
         assert_eq!(cache.rebuild_count(), 1);
-        assert_eq!(first.button_text, expected_button);
+        assert_eq!(first.add_labels, expected_add);
+        assert_eq!(first.mode_labels, expected_mode);
+        assert_eq!(first.toggle_text, expected_toggle);
         assert_eq!(first.hint_text, expected_hint);
 
         // Pointer-only drawing/hover keeps the same font + scale: no shaping.
@@ -4213,29 +5065,93 @@ mod tests {
             });
             assert_eq!(again, first);
         }
-        assert_eq!(calls, 14);
+        assert_eq!(calls, 13);
         assert_eq!(cache.rebuild_count(), 1);
 
-        // A theme/font change invalidates and reshapes all 14 labels once.
+        // A theme/font change invalidates and reshapes all 13 labels once.
         let _ = cache.widths(key("Other", "Mono", 1.0), |text, size, weight, mono| {
             measure(&mut calls, text, size, weight, mono)
         });
-        assert_eq!(calls, 28);
+        assert_eq!(calls, 26);
         assert_eq!(cache.rebuild_count(), 2);
 
-        // A mono-font change also invalidates (button labels are mono).
+        // A mono-font change also invalidates (the mono stack is part of the
+        // shaping key even when the current label set uses the UI stack).
         let _changed_mono = cache.widths(key("Other", "Mono2", 1.0), |text, size, weight, mono| {
             measure(&mut calls, text, size, weight, mono)
         });
-        assert_eq!(calls, 42);
+        assert_eq!(calls, 39);
         assert_eq!(cache.rebuild_count(), 3);
 
         // Window scale changes are part of the key as well.
         let _ = cache.widths(key("Other", "Mono2", 1.5), |text, size, weight, mono| {
             measure(&mut calls, text, size, weight, mono)
         });
-        assert_eq!(calls, 56);
+        assert_eq!(calls, 52);
         assert_eq!(cache.rebuild_count(), 4);
+    }
+
+    #[test]
+    fn compact_sheet_geometry_matches_draw_press_exclusion() {
+        let canvas = (902.0, 424.0);
+        assert_eq!(compact_sheet_left(canvas.0), 606.0);
+        // The sheet/scrim start below the 40px toolbar + 6px gap.
+        assert_eq!(COMPACT_SHEET_TOP, 46.0);
+        assert_eq!(COMPACT_SHEET_TOP, TOOLBAR_HEIGHT + TOOLBAR_GAP_COMPACT);
+        // Inside the 296px sheet -> true sheet controls handle the press.
+        assert!(press_over_compact_sheet(canvas, true, (606.0, 0.0)));
+        assert!(press_over_compact_sheet(canvas, true, (901.9, 423.0)));
+        assert!(!press_over_compact_scrim(canvas, true, (700.0, 100.0)));
+        // Left of the sheet over the stage -> scrim dismisses and consumes.
+        assert!(press_over_compact_scrim(canvas, true, (605.9, 100.0)));
+        assert!(press_over_compact_scrim(canvas, true, (0.0, 0.0)));
+        assert!(!press_over_compact_sheet(canvas, true, (605.9, 100.0)));
+        // Outside the stage (toolbar / beyond canvas) belongs to neither.
+        assert_eq!(
+            compact_stage_hit((902.0, 424.0), true, (700.0, -1.0)),
+            CompactStageHit::None
+        );
+        assert_eq!(
+            compact_stage_hit((902.0, 424.0), true, (700.0, 424.5)),
+            CompactStageHit::None
+        );
+        // A closed sheet never classifies stage presses as overlay hits.
+        assert!(!press_over_compact_sheet(canvas, false, (700.0, 100.0)));
+        assert!(!press_over_compact_scrim(canvas, false, (300.0, 100.0)));
+        // Narrow canvases clamp the sheet edge to x=0 (whole stage excluded
+        // from drawing; taps left of the clamp still belong to the sheet).
+        assert_eq!(compact_sheet_left(240.0), 0.0);
+        assert!(press_over_compact_sheet((240.0, 300.0), true, (0.5, 10.0)));
+        // An unmeasured canvas never captures a press.
+        assert!(!press_over_compact_sheet((0.0, 0.0), true, (0.0, 0.0)));
+        assert!(!press_over_compact_scrim((0.0, 0.0), true, (0.0, 0.0)));
+    }
+
+    #[test]
+    fn compact_sheet_fits_rail_expanded_and_short_widths() {
+        // 980px window with the 184px rail expanded leaves ~761px for the
+        // editor: the 296px sheet still starts inside the stage and the
+        // toolbar above stays uncovered (sheet top == canvas top).
+        let canvas = (761.0, 400.0);
+        assert_eq!(compact_sheet_left(canvas.0), 465.0);
+        assert!(press_over_compact_sheet(canvas, true, (465.0, 0.0)));
+        assert!(press_over_compact_scrim(canvas, true, (464.9, 0.0)));
+        assert_eq!(COMPACT_INSPECTOR_WIDTH, 296.0);
+    }
+
+    #[test]
+    fn ink_palette_uses_graphite_swatches_for_new_strokes_only() {
+        assert_eq!(crate::editor::ink::SWATCHES, d::INK_SWATCHES);
+        assert_eq!(crate::editor::ink::DEFAULT_COLOR, d::INK_IRIS);
+        let labels: Vec<&str> = crate::editor::ink::SWATCHES
+            .iter()
+            .map(|(_, name)| *name)
+            .collect();
+        assert_eq!(labels, ["Iris", "Jade", "Porcelain", "Amber", "Rose"]);
+        // Every swatch is the bright ink colour of the Graphite Desk palette,
+        // distinct from the old glossy palette defaults.
+        assert_eq!(d::INK_SWATCHES[0], (0xA99BFF, "Iris"));
+        assert_eq!(d::INK_SWATCHES[4], (0xFF8D9D, "Rose"));
     }
 
     #[test]

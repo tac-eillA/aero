@@ -2,7 +2,7 @@
 
 Project name is **`aero`** (lowercase) in code, UI, state paths and identifiers.
 Paths below are relative to the repository root, and the repo can be moved freely.
-Related reading: [README.md](README.md) is the product guide, the offline visual handbook is [docs/design.html](docs/design.html) with [docs/design.pdf](docs/design.pdf), [docs/verification.md](docs/verification.md) is the acceptance and test guide, [docs/security-performance.md](docs/security-performance.md) describes guardrails and measured evidence, and [docs/rustsec-audit.md](docs/rustsec-audit.md) records the RustSec advisory baseline.
+Related reading: [README.md](README.md) is the product guide, the offline visual handbook is [docs/design.html](docs/design.html) with [docs/design.pdf](docs/design.pdf), [docs/verification.md](docs/verification.md) is the acceptance and test guide, [docs/security-performance.md](docs/security-performance.md) describes guardrails and measured evidence, and [docs/rustsec-audit.md](docs/rustsec-audit.md) records the RustSec advisory baseline. The 14 screenshots in `docs/screens/` keep their existing filenames.
 
 ## Requirements
 
@@ -90,13 +90,21 @@ cargo test --locked
 scripts/install-desktop.sh
 ```
 
-The desktop installer copies `target/release/aero` to `~/.local/bin/aero` and
-installs the `.desktop` launcher and icons with no `sudo` required. Keep
+The desktop installer copies `target/release/aero` to `~/.local/bin/aero`,
+installs the `.desktop` launcher from `packaging/aero.desktop`, installs the
+app icons from `assets/aero.svg` and `assets/aero.png`, and installs
+`packaging/THIRD_PARTY_NOTICES.txt` at
+`$PREFIX/share/doc/aero/THIRD_PARTY_NOTICES.txt`. With the default
+`PREFIX=$HOME/.local`, the notices file installs at
+`~/.local/share/doc/aero/THIRD_PARTY_NOTICES.txt`. No `sudo` is required. Keep
 `~/.local/bin` on `PATH`. Details and staging variables are in
-[`packaging/README.md`](packaging/README.md). Location variables reject parent
-(`..`) components, and staged `DESTDIR` installs/uninstalls reject symlink
-escapes before writing or removing anything. Run the disposable Linux packaging
-checks after building with:
+[`packaging/README.md`](packaging/README.md). The notices file includes the
+linked gpui, GPUI-component and vendored xattr notices and license texts, the
+Lucide and Feather notices covering bundled and local `assets/icons/aero-*.svg`
+icon geometry, and the optional whisper.cpp MIT license. Location variables
+reject parent (`..`) components, and staged `DESTDIR` installs/uninstalls reject
+symlink escapes before writing or removing anything. Run the disposable Linux
+packaging checks after building with:
 
 ```sh
 scripts/check-linux-packaging.sh
@@ -134,13 +142,13 @@ scripts/package-macos.sh
 `scripts/package-macos.sh` creates `dist/aero.app` with `Info.plist` (bundle
 id `dev.aero.app`, executable `aero`, microphone usage description, app
 category and `NSPrincipalClass`), an `aero.icns` generated from
-`assets/aero.png`, and an ad hoc code signature with the hardened runtime and
-the `com.apple.security.device.audio-input` entitlement from
-`packaging/macos/aero.entitlements` (required for microphone capture under
-the hardened runtime). Set `CODESIGN_IDENTITY` to use a local signing identity.
-The script does not notarize. The bundle layout, environment variables and
-optional Whisper bundling are documented in
-[`packaging/README.md`](packaging/README.md).
+`assets/aero.png`, an ad hoc code signature with the hardened runtime and the
+`com.apple.security.device.audio-input` entitlement from
+`packaging/macos/aero.entitlements` (required for microphone capture under the
+hardened runtime), and `Contents/Resources/THIRD_PARTY_NOTICES.txt`. Set
+`CODESIGN_IDENTITY` to use a local signing identity. The script does not
+notarize. The bundle layout, environment variables and optional Whisper
+bundling are documented in [`packaging/README.md`](packaging/README.md).
 
 ### Windows (MSVC)
 
@@ -312,7 +320,7 @@ Direct dependencies:
 |---|---|---|
 | `gpui` | `0.2.2` | UI runtime (default features: `font-kit`, `wayland`, `x11`, `windows-manifest`) |
 | `gpui-component` | `0.5.1` | Widgets including `InputState`. Version 0.5.x is the line compatible with crates.io `gpui 0.2.2` |
-| `gpui-component-assets` | `0.5.1` | `Assets` source (SVG icons for `IconName`) |
+| `gpui-component-assets` | `0.5.1` | Bundled component SVG assets served alongside Aero's local icon set |
 | `serde` | `1` + `derive` | Serialization for agent/state models |
 | `serde_json` | `1` | JSON persistence and Pi RPC/API payloads |
 | `anyhow` | `1` | Error handling |
@@ -386,8 +394,13 @@ fn main() {
 
 - `cx.open_window(...)` returns `anyhow::Result`. Call `cx.quit()` to leave the
   platform loop.
-- gpui-component 0.5.1 ships no bundled icons by default. Attach
-  `gpui_component_assets::Assets` via `Application::new().with_assets(Assets)`.
+- gpui-component 0.5.1 ships no bundled icons by default. `aero` registers
+  `icons::AeroAssets` through `Application::new().with_assets(...)`.
+  `AeroAssets` serves the local `assets/icons/aero-*.svg` glyphs alongside
+  every bundled `gpui_component_assets::Assets` icon without path collisions.
+  See [Icon attribution and notices](packaging/README.md#icon-attribution-and-notices)
+  and `packaging/THIRD_PARTY_NOTICES.txt` for the Lucide and Feather
+  attribution covering bundled and local icon geometry.
 - `rfd 0.18` uses XDG Desktop Portal on Linux by default (`gtk3`/`gtk4` are
   opt-in and not enabled).
 - Platform build requirements come from GPUI 0.2.2's `build.rs` and its
@@ -449,8 +462,9 @@ After the release build and tests, each native job runs a disposable smoke gate
 in a temporary output directory and removes it afterwards:
 
 - **Linux:** `scripts/check-linux-packaging.sh target/release/aero` verifies
-  staged install/uninstall, unrelated-file preservation, parent-component
-  rejection and symlink containment in `DESTDIR`.
+  staged install/uninstall, notices placement and contents, unrelated-file
+  preservation, parent-component rejection and symlink containment in
+  `DESTDIR`.
 - **macOS:** `AERO_BUNDLE_WHISPER=0 DIST_DIR=<temp> scripts/package-macos.sh
   target/release/aero` builds the bundle, checks its expected files and runs
   `codesign --verify --deep --strict` on the ad hoc signed `.app`.
@@ -499,7 +513,10 @@ See [`packaging/README.md`](packaging/README.md) for full details, layouts and
 variables. In short:
 
 - **Linux:** `cargo build --release --locked && scripts/install-desktop.sh`
-  installs `~/.local/bin/aero`, the `.desktop` launcher and icons. Speech
+  installs `~/.local/bin/aero`, the `.desktop` launcher, icons from
+  `assets/aero.svg` and `assets/aero.png`, and
+  `$PREFIX/share/doc/aero/THIRD_PARTY_NOTICES.txt` (default
+  `~/.local/share/doc/aero/THIRD_PARTY_NOTICES.txt`). Speech
   runtime discovery uses `whisper-cli` from `PATH`/`AERO_WHISPER_CLI` plus
   `pw-record`/`parec`/`arecord` for the microphone.
 - **macOS:** `AERO_BUNDLE_WHISPER=auto scripts/package-macos.sh` builds
@@ -517,13 +534,22 @@ variables. In short:
   Target PCs need the Microsoft Visual C++ 2015–2022 Redistributable (x64)
   ([official installer](https://aka.ms/vs/17/release/vc_redist.x64.exe)). MSVC
   runtime DLLs are not copied into the package.
-- Both macOS and Windows packagers copy `packaging/THIRD_PARTY_NOTICES.txt`
-  (including the linked gpui, GPUI-component and vendored xattr notices and
-  license texts, plus the whisper.cpp MIT license). The macOS packager also
-  appends `packaging/macos/GGML_LICENSE.txt` when it bundles Whisper with ggml.
-  They can optionally bundle the pinned Whisper model with `AERO_BUNDLE_MODEL` /
+- All three packagers distribute `packaging/THIRD_PARTY_NOTICES.txt`. The Linux
+  installer places it at `$PREFIX/share/doc/aero/THIRD_PARTY_NOTICES.txt`. The
+  macOS packager places it at
+  `dist/aero.app/Contents/Resources/THIRD_PARTY_NOTICES.txt` and appends
+  `packaging/macos/GGML_LICENSE.txt` when it bundles Whisper with ggml. The
+  Windows packager places it at the package root as `THIRD_PARTY_NOTICES.txt`.
+  The notices cover the linked gpui, GPUI-component and vendored xattr
+  components, bundled and local Lucide and Feather icon geometry and the
+  optional whisper.cpp MIT license. The macOS and Windows packagers can
+  optionally bundle the pinned Whisper model with `AERO_BUNDLE_MODEL` /
   `-WhisperModel` after checking its exact size and SHA-256. They never
   download the CLI or model.
+- App icon sources are `assets/aero.svg` (master vector) and `assets/aero.png`
+  (256x256 RGBA rendered from the master, used by the Linux installer and
+  macOS `.icns` generation). The local UI glyphs under `assets/icons/aero-*.svg`
+  are compiled into the binary and never installed as launcher icons.
 
 ## Agent CLI prerequisites: Pi, OpenCode, Codex
 
@@ -737,8 +763,9 @@ Install or provide it in whatever way fits the platform:
   [Windows runtime](#runtime-on-macos-and-windows)).
 
 whisper.cpp is MIT licensed. `packaging/THIRD_PARTY_NOTICES.txt` carries its
-license (along with the linked third-party notices) and is copied into the
-macOS and Windows packages by the scripts.
+license along with the linked third-party and icon notices. It is installed by
+`scripts/install-desktop.sh` at `$PREFIX/share/doc/aero/THIRD_PARTY_NOTICES.txt`
+and copied into the macOS and Windows packages by their packagers.
 
 ### Whisper model
 

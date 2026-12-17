@@ -575,8 +575,6 @@ pub fn append_warning(existing: &Graph, proposed: &Graph) -> String {
 /// Accent colors shared with the preview cards.
 pub(super) const ALERT_LED: u32 = 0xFF6A5A;
 pub(super) const AMBER_LED: u32 = 0xF2B24B;
-pub(super) const ALERT_BORDER: u32 = 0xD1483D;
-pub(super) const ALERT_ON_DARK: u32 = 0xFFB4AA;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ProposalStats {

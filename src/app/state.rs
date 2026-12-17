@@ -113,6 +113,8 @@ pub const GRAPH_BUILD_ACTIVE_LABEL: &str = "ACTIVE · BUILD ACCESS AUTHORIZED";
 /// Header label for a persisted graph build once the composer is back in Ask.
 pub const GRAPH_BUILD_HISTORICAL_LABEL: &str = "HISTORICAL · RAN WITH BUILD ACCESS";
 /// Short note that keeps a completed build distinct from the next message's mode.
+/// Retained for the Chat test assertions that pin this historical copy.
+#[cfg(test)]
 pub const GRAPH_BUILD_HISTORICAL_NOTE: &str = "Historical request: this build already ran with workspace edit access; the current Ask mode applies only to new messages.";
 
 /// Badge shown beside a graph-build chat name in the toolbar.
@@ -276,16 +278,6 @@ pub fn source_title(source: &agent::Source) -> &'static str {
         agent::Source::OpenCode => "OpenCode",
         agent::Source::OpenAI => "OpenAI",
         agent::Source::Pi => "Pi",
-    }
-}
-
-/// Two-letter badge for the source.
-pub fn source_badge(source: &agent::Source) -> &'static str {
-    match source {
-        agent::Source::Local => "LO",
-        agent::Source::OpenCode => "OC",
-        agent::Source::OpenAI => "AI",
-        agent::Source::Pi => "PI",
     }
 }
 

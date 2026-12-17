@@ -6,12 +6,15 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use gpui::*;
+use gpui_component::ActiveTheme as _;
 use uuid::Uuid;
 
 use crate::graph::{Graph, NodeId};
+use crate::icons::{UiIcon, icon};
 use crate::rail::{Rail, RailDialogRequest, RailEvent};
-use crate::skin::{self, AQUA, DEEP, INK, MUTED, Tone};
+use crate::skin::{self, Tone};
 use aero::canvases::{Canvas, CanvasBook};
+use aero::design as d;
 
 use super::AeroApp;
 use super::canvas_ops::{
@@ -90,37 +93,50 @@ impl AeroApp {
         if let Some(rail) = self.rail.as_ref() {
             return rail.clone().into_any_element();
         }
+        // Empty-workspace placeholder: same 184px matte panel footprint as
+        // the real expanded rail so opening a workspace does not shift the
+        // canvas stage horizontally.
+        let ui_font = cx.theme().font_family.clone();
         skin::panel()
             .flex_none()
-            .w(px(178.))
+            .w(px(crate::rail::EXPANDED_WIDTH))
             .h_full()
             .min_h(px(0.))
             .flex()
             .flex_col()
             .gap(px(8.))
-            .rounded(px(7.))
-            .p(px(9.))
-            .border_1()
-            .border_color(ui::color_a(INK, 0.28))
+            .p(px(12.))
+            .overflow_hidden()
             .child(
                 div()
                     .flex()
+                    .flex_row()
                     .items_center()
                     .gap(px(6.))
-                    .child(ui::dot(AQUA, px(6.), false))
-                    .child(skin::label("Canvases & actions")),
+                    .child(icon(UiIcon::Folder, 14., rgb(d::TERTIARY)))
+                    .child(
+                        div()
+                            .font_family(ui_font.clone())
+                            .text_size(px(12.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .line_height(px(16.))
+                            .text_color(rgb(d::SECONDARY))
+                            .child("Canvases & actions"),
+                    ),
             )
             .child(
                 div()
-                    .ui_font(cx)
-                    .text_size(px(11.5))
-                    .line_height(px(16.))
-                    .text_color(ui::color(INK).opacity(0.78))
-                    .child("Choose a workspace folder to create named canvases and pin reusable actions."),
+                    .font_family(ui_font.clone())
+                    .text_size(px(12.))
+                    .line_height(px(18.))
+                    .text_color(rgb(d::SECONDARY))
+                    .child(
+                        "Choose a workspace folder to create named canvases and pin reusable actions.",
+                    ),
             )
             .child(div().flex_1().min_h(px(0.)))
             .child(
-                skin::button("rail-choose-folder", "Choose folder…", Tone::Aqua)
+                skin::button("rail-choose-folder", "Choose folder…", Tone::Primary)
                     .w_full()
                     .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                         this.choose_workspace_folder(window, cx);
@@ -128,10 +144,10 @@ impl AeroApp {
             )
             .child(
                 div()
-                    .mono(cx)
-                    .text_size(px(9.))
-                    .line_height(px(12.5))
-                    .text_color(ui::color(MUTED))
+                    .font_family(ui_font)
+                    .text_size(px(11.))
+                    .line_height(px(16.))
+                    .text_color(rgb(d::TERTIARY))
                     .child("Edits remain a local draft until you choose a folder."),
             )
             .into_any_element()
@@ -476,7 +492,7 @@ impl AeroApp {
                 .items_center()
                 .justify_center()
                 .occlude()
-                .bg(ui::color_a(DEEP, 0.38))
+                .bg(ui::color_a(d::ROOT, 0.38))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
                 .child(
@@ -486,7 +502,7 @@ impl AeroApp {
                         .flex()
                         .items_center()
                         .gap(px(10.))
-                        .child(skin::led(AQUA))
+                        .child(skin::led(d::ACCENT))
                         .child(
                             div()
                                 .flex()
@@ -497,14 +513,14 @@ impl AeroApp {
                                         .ui_font(cx)
                                         .text_size(px(13.))
                                         .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(ui::color(INK))
+                                        .text_color(ui::color(d::TEXT))
                                         .child(detail),
                                 )
                                 .child(
                                     div()
                                         .ui_font(cx)
                                         .text_size(px(11.))
-                                        .text_color(ui::color(MUTED))
+                                        .text_color(ui::color(d::SECONDARY))
                                         .child("Canvas changes are guarded until this finishes."),
                                 ),
                         ),

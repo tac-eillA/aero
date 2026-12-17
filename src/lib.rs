@@ -4,9 +4,11 @@
 //! agent modules through this crate so tests do not compile them a second time.
 
 pub mod agent;
+pub mod design;
 pub mod disk;
 pub mod gesture;
 pub mod graph;
+pub mod icons;
 pub mod store;
 
 pub mod canvases;

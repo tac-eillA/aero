@@ -9,6 +9,7 @@ credential, tool-flag and attachment states instead of silently passing.
 
 import copy
 import hashlib
+import json
 import os
 import sys
 import tempfile
@@ -57,19 +58,34 @@ class SmokeAssertionTests(unittest.TestCase):
 
         self.cwd = self.runner.tmp / "job"
         self.cwd.mkdir()
-        width, height = 956, 308
-        self.png = (
+        # Matches the native capture crop for CAPTURE_RECT (240x110 screen px):
+        # at the standard 1320x860 viewport with 79% zoom that region spans
+        # about 304x139 world units, rasterized at the fixed 2 px per world
+        # unit capture scale (not a 2x scale on the drag's screen pixels).
+        width, height = 606, 278
+        self.png = self.make_png(width, height)
+        self.source = self.runner.tmp / "capture.png"
+        self.saved = self.runner.artifacts / "received-images" / "capture.png"
+        self.source.write_bytes(self.png)
+        self.saved.write_bytes(self.png)
+        self.record = self.make_record()
+
+    def make_png(self, width, height):
+        return (
             b"\x89PNG\r\n\x1a\n"
             + b"\x00\x00\x00\rIHDR"
             + width.to_bytes(4, "big")
             + height.to_bytes(4, "big")
             + b"\x00" * 20
         )
-        self.source = self.runner.tmp / "capture.png"
-        self.saved = self.runner.artifacts / "received-images" / "capture.png"
-        self.source.write_bytes(self.png)
-        self.saved.write_bytes(self.png)
-        self.record = self.make_record()
+
+    def set_attachment_png(self, records, width, height):
+        png = self.make_png(width, height)
+        self.source.write_bytes(png)
+        self.saved.write_bytes(png)
+        attachment = records[0]["attachments"][0]
+        attachment["bytes"] = len(png)
+        attachment["sha256"] = hashlib.sha256(png).hexdigest()
 
     def tearDown(self):
         self._tmp.cleanup()
@@ -82,8 +98,8 @@ class SmokeAssertionTests(unittest.TestCase):
             "DISPLAY": self.runner.display,
             "XAUTHORITY": str(self.runner.xauth),
             "AERO_PI_CLI": str(self.runner.fake_pi),
-            "AERO_OPENCODE_CLI": str(self.runner.fake_pi),
-            "AERO_CODEX_CLI": str(self.runner.fake_pi),
+            "AERO_OPENCODE_CLI": str(self.runner.dummy_opencode),
+            "AERO_CODEX_CLI": str(self.runner.dummy_codex),
             "XDG_CONFIG_HOME": str(self.runner.xdg_config),
             "XDG_DATA_HOME": str(self.runner.xdg_data),
             "XDG_CACHE_HOME": str(self.runner.xdg_cache),
@@ -156,6 +172,26 @@ class SmokeAssertionTests(unittest.TestCase):
         self.assertTrue(os.path.isabs(interpreter))
         self.assertEqual(Path(interpreter), Path(sys.executable).resolve())
         self.assertTrue(os.access(self.runner.fake_pi, os.X_OK))
+        overrides = [
+            env["AERO_PI_CLI"],
+            env["AERO_OPENCODE_CLI"],
+            env["AERO_CODEX_CLI"],
+        ]
+        self.assertEqual(len(set(overrides)), 3)
+        for value in overrides:
+            self.assertTrue(os.path.isabs(value))
+            self.assertTrue(run_smoke.path_within(value, self.runner.sandbox))
+            self.assertTrue(os.access(value, os.X_OK))
+            first = Path(value).read_text(encoding="utf-8").splitlines()[0]
+            self.assertTrue(first.startswith("#!"))
+            self.assertTrue(os.path.isabs(first[2:]))
+        self.assertEqual(env["AERO_PI_CLI"], str(self.runner.fake_pi))
+        self.assertEqual(env["AERO_OPENCODE_CLI"], str(self.runner.dummy_opencode))
+        self.assertEqual(env["AERO_CODEX_CLI"], str(self.runner.dummy_codex))
+        self.assertEqual(self.runner.dummy_opencode.name, "opencode")
+        self.assertEqual(self.runner.dummy_codex.name, "codex")
+        self.assertTrue(run_smoke.path_within(self.runner.unexpected_provider_log, self.runner.sandbox))
+        self.assertEqual(self.runner.unexpected_provider_log.stat().st_size, 0)
         markers = ("API_KEY", "TOKEN", "SECRET", "PASSWORD", "CREDENTIAL")
         for key in env:
             upper = key.upper()
@@ -204,12 +240,38 @@ class SmokeAssertionTests(unittest.TestCase):
             "XAUTHORITY": str(self.root / "real-Xauthority"),
             "DISPLAY": ":0",
             "AERO_PI_CLI": "/usr/bin/pi",
+            "AERO_OPENCODE_CLI": "/usr/bin/opencode",
+            "AERO_CODEX_CLI": "/usr/bin/codex",
         }
         for key, value in mutations.items():
             with self.subTest(key=key):
                 records = self.records()
                 records[0]["env"][key] = value
                 self.assert_rejected(records, key)
+        for key in ("AERO_PI_CLI", "AERO_OPENCODE_CLI", "AERO_CODEX_CLI"):
+            with self.subTest(missing=key):
+                records = self.records()
+                records[0]["env"].pop(key, None)
+                self.assert_rejected(records, key)
+        # Cross-wired overrides (e.g. OpenCode pointed at the scripted fake Pi
+        # or the dummy Codex launcher) must also fail closed.
+        for key, other in (
+            ("AERO_OPENCODE_CLI", "AERO_PI_CLI"),
+            ("AERO_CODEX_CLI", "AERO_PI_CLI"),
+            ("AERO_OPENCODE_CLI", "AERO_CODEX_CLI"),
+        ):
+            with self.subTest(cross_wired=key, to=other):
+                records = self.records()
+                records[0]["env"][key] = records[0]["env"][other]
+                self.assert_rejected(records, key)
+
+    def test_rejects_unexpected_dummy_provider_invocation_marker(self):
+        self.runner.unexpected_provider_log.write_text(
+            json.dumps({"provider": "opencode", "argv": ["models", "--standalone"], "cwd": str(self.cwd)}) + "\n"
+        )
+        with self.assertRaises(run_smoke.SmokeFailure) as caught:
+            self.runner.assert_capture_payload(self.records())
+        self.assertIn("unexpected provider invocation", caught.exception.message)
 
     def test_rejects_provider_keys_and_forbidden_environment_variables(self):
         for key in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "AWS_ACCESS_KEY_ID"):
@@ -261,6 +323,50 @@ class SmokeAssertionTests(unittest.TestCase):
         nonempty_cwd = self.records()
         nonempty_cwd[0]["cwd_entries"] = ["leak.txt"]
         self.assert_rejected(nonempty_cwd, "temporary workspace was not empty")
+
+    def test_rejects_crop_that_does_not_match_dragged_region_or_bounds(self):
+        wrong_aspect = self.records()
+        self.set_attachment_png(wrong_aspect, 600, 500)
+        self.assert_rejected(wrong_aspect, "does not match the dragged region")
+
+        non_uniform = self.records()
+        self.set_attachment_png(non_uniform, 720, 160)
+        self.assert_rejected(non_uniform, "does not match the dragged region")
+
+        too_small = self.records()
+        self.set_attachment_png(too_small, 200, 92)
+        self.assert_rejected(too_small, "smaller than the dragged region")
+
+        whole_window = self.records()
+        self.set_attachment_png(whole_window, 1320, 860)
+        self.assert_rejected(whole_window, "whole window")
+
+        for width, height in ((2402, 1100), (2200, 2100)):
+            with self.subTest(width=width, height=height):
+                records = self.records()
+                self.set_attachment_png(records, width, height)
+                self.assert_rejected(records, "exceeds the 2400 px")
+
+    def test_rejects_missing_extra_or_corrupt_visible_attachment(self):
+        extra = self.records()
+        extra_file = self.runner.fake_images / "extra.png"
+        extra_file.write_bytes(self.png)
+        try:
+            self.assert_rejected(extra, "exactly 1 model-visible attachment file")
+        finally:
+            extra_file.unlink()
+
+        bad_hash = self.records()
+        bad_hash[0]["attachments"][0]["sha256"] = "0" * 64
+        self.assert_rejected(bad_hash, "sha256 mismatch")
+
+        not_png = self.records()
+        truncated = b"not a png"
+        self.source.write_bytes(truncated)
+        self.saved.write_bytes(truncated)
+        not_png[0]["attachments"][0]["bytes"] = len(truncated)
+        not_png[0]["attachments"][0]["sha256"] = hashlib.sha256(truncated).hexdigest()
+        self.assert_rejected(not_png, "not a PNG")
 
 
 if __name__ == "__main__":

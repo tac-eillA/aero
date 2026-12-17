@@ -3,7 +3,8 @@
 #
 # The archive keeps the existing aero-design-handbook/ layout:
 #   assets/ (aero.svg, aero.png), README.md, SETUP.md and docs/ (design.pdf,
-#   design.html, export scripts/helper, 14 screens, 7 SVG plates, verification).
+#   design.html, export scripts/helper, 14 screens, 7 SVG plates, verification,
+#   security/performance notes, performance-runs.csv and the RustSec audit).
 # Only those explicit inputs are included; stray proofs or temporary files under
 # docs/ are ignored. Output is written through a same-directory temp file and
 # atomically replaces the previous zip, refusing directory/symlink targets.

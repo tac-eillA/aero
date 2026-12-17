@@ -43,6 +43,7 @@ IMAGE_MIME = {
     ".svg": "image/svg+xml",
 }
 LOCAL_LINK_EXTS = set(IMAGE_MIME) | {".md", ".pdf"}
+PERFORMANCE_CSV_REL = "docs/performance-runs.csv"
 
 CSP = (
     "default-src 'none'; "
@@ -567,6 +568,15 @@ class Registry:
                 self._add_error(f"{rel_repo}: linked file is not a PDF")
             if re.search(rb"/JavaScript\b|/JS\b|/Launch\b|/GoToR\b|/EmbeddedFile\b", data):
                 self._add_error(f"{rel_repo}: PDF contains active or remote content")
+        elif ext == ".csv":
+            if b"\x00" in data:
+                self._add_error(f"{rel_repo}: NUL byte in CSV file")
+            if data.startswith(b"#!") or data.startswith(b"\x7fELF") or data.startswith(b"MZ"):
+                self._add_error(f"{rel_repo}: executable content is not allowed")
+            try:
+                data.decode("utf-8")
+            except UnicodeDecodeError:
+                self._add_error(f"{rel_repo}: CSV file is not valid UTF-8")
 
     def resolve_local(self, raw, base_dir, kind, context):
         """Resolve and validate a local relative reference.
@@ -639,12 +649,13 @@ class Registry:
             )
             return None
         ext = os.path.splitext(rel_repo)[1].lower()
+        is_performance_csv = rel_repo == PERFORMANCE_CSV_REL
         if kind == "image" or kind == "css":
             if ext not in IMAGE_MIME:
                 self._add_error(f"{context}: unsupported or executable resource type: {raw}")
                 return None
         elif kind == "anchor":
-            if ext not in LOCAL_LINK_EXTS:
+            if ext not in LOCAL_LINK_EXTS and not is_performance_csv:
                 self._add_error(f"{context}: unsupported or executable link target type: {raw}")
                 return None
         else:
@@ -722,7 +733,9 @@ class Registry:
                 "raw": raw,
                 "data_uri": None,
                 "data": data,
-                "copy": True,
+                # The allowlisted measurements CSV is an offline bundle link
+                # target only. Keep it out of the static PDF staging tree.
+                "copy": not is_performance_csv,
             }
         self.local_refs[rel_repo] = result
         return result
@@ -1275,7 +1288,7 @@ def cmd_stage(args):
         if res.get("rel_repo", "").startswith(registry.docs_name + "/visuals/")
         and res.get("ext") == ".svg"
     )
-    assets = len(registry.local_refs)
+    assets = sum(1 for info in registry.local_refs.values() if info.get("copy"))
     print(f"pages={parser.pages}")
     print(f"images={len(parser.images)}")
     print(f"screens={screens}")
@@ -1482,6 +1495,7 @@ def cmd_archive(args):
             "docs/export-designer-zip.sh",
             "docs/verification.md",
             "docs/security-performance.md",
+            "docs/performance-runs.csv",
             "docs/rustsec-audit.md",
         ]
         for rel in static_files:

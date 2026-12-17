@@ -1,6 +1,7 @@
 #!/bin/sh
-# Remove exactly the files installed by install-desktop.sh, plus empty icon dirs.
-# No privileged operations and no recursive deletion.
+# Remove exactly the files installed by install-desktop.sh, plus empty icon,
+# launcher and documentation dirs. No privileged operations and no recursive
+# deletion.
 set -eu
 umask 022
 
@@ -15,6 +16,7 @@ Remove aero's user-local desktop integration:
   DATADIR/applications/aero.desktop
   DATADIR/icons/hicolor/scalable/apps/aero.svg
   DATADIR/icons/hicolor/256x256/apps/aero.png
+  PREFIX/share/doc/aero/THIRD_PARTY_NOTICES.txt
 
 Environment (use the same values as install-desktop.sh):
   PREFIX          Install prefix (default: \$HOME/.local)
@@ -28,9 +30,9 @@ Examples:
   scripts/uninstall-desktop.sh
   DESTDIR="\$PWD/pkg" PREFIX=/usr scripts/uninstall-desktop.sh
 
-Only the four named files are removed. Empty icon and launcher directories
-are pruned with rmdir; non-empty directories and unrelated files are untouched.
-No sudo is used.
+Only the five named files are removed. Empty launcher, icon and documentation
+directories are pruned with rmdir; non-empty directories and unrelated files
+are untouched. No sudo is used.
 EOF
 }
 
@@ -158,6 +160,8 @@ BIN_REL="${BIN_DIR#/}/aero"
 SVG_REL="${DATA_DIR#/}/icons/hicolor/scalable/apps/aero.svg"
 PNG_REL="${DATA_DIR#/}/icons/hicolor/256x256/apps/aero.png"
 DESKTOP_REL="${DATA_DIR#/}/applications/aero.desktop"
+NOTICES_REL="${PREFIX_DIR#/}/share/doc/aero/THIRD_PARTY_NOTICES.txt"
+DOCS_REL="${PREFIX_DIR#/}/share/doc/aero"
 
 DESTDIR_ROOT=""
 if [ -n "$DESTDIR_CLEAN" ]; then
@@ -174,6 +178,7 @@ BIN_DEST="${DESTDIR_ROOT}${BIN_DIR%/}/aero"
 SVG_DEST="${DESTDIR_ROOT}${DATA_DIR%/}/icons/hicolor/scalable/apps/aero.svg"
 PNG_DEST="${DESTDIR_ROOT}${DATA_DIR%/}/icons/hicolor/256x256/apps/aero.png"
 DESKTOP_DEST="${DESTDIR_ROOT}${DATA_DIR%/}/applications/aero.desktop"
+NOTICES_DEST="${DESTDIR_ROOT}${PREFIX_DIR%/}/share/doc/aero/THIRD_PARTY_NOTICES.txt"
 
 remove_file() {
   path=$1
@@ -205,12 +210,15 @@ if [ -n "$DESTDIR_ROOT" ]; then
   check_staged_parents "launcher" "$DESKTOP_REL"
   check_staged_parents "SVG icon" "$SVG_REL"
   check_staged_parents "PNG icon" "$PNG_REL"
+  check_staged_parents "notices" "$NOTICES_REL"
   check_staged_path "applications directory" "${DATA_DIR#/}/applications"
   check_staged_path "SVG icon directory" "${DATA_DIR#/}/icons/hicolor/scalable/apps"
   check_staged_path "scalable icon directory" "${DATA_DIR#/}/icons/hicolor/scalable"
   check_staged_path "PNG icon directory" "${DATA_DIR#/}/icons/hicolor/256x256/apps"
   check_staged_path "256x256 icon directory" "${DATA_DIR#/}/icons/hicolor/256x256"
   check_staged_path "hicolor icon directory" "${DATA_DIR#/}/icons/hicolor"
+  check_staged_path "documentation directory" "$DOCS_REL"
+  check_staged_path "share/doc directory" "${PREFIX_DIR#/}/share/doc"
 fi
 
 printf 'Removing aero desktop integration:\n'
@@ -218,6 +226,7 @@ remove_file "$BIN_DEST"
 remove_file "$SVG_DEST"
 remove_file "$PNG_DEST"
 remove_file "$DESKTOP_DEST"
+remove_file "$NOTICES_DEST"
 
 # Prune only directories that are now empty; rmdir never removes other files.
 prune_empty_dir "${DESTDIR_ROOT}${DATA_DIR%/}/applications"
@@ -226,5 +235,7 @@ prune_empty_dir "${DESTDIR_ROOT}${DATA_DIR%/}/icons/hicolor/scalable"
 prune_empty_dir "${DESTDIR_ROOT}${DATA_DIR%/}/icons/hicolor/256x256/apps"
 prune_empty_dir "${DESTDIR_ROOT}${DATA_DIR%/}/icons/hicolor/256x256"
 prune_empty_dir "${DESTDIR_ROOT}${DATA_DIR%/}/icons/hicolor"
+prune_empty_dir "${DESTDIR_ROOT}${PREFIX_DIR%/}/share/doc/aero"
+prune_empty_dir "${DESTDIR_ROOT}${PREFIX_DIR%/}/share/doc"
 
 printf 'Uninstall complete.\n'

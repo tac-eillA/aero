@@ -1,10 +1,12 @@
 # Security and performance audit evidence
 
-This is draft audit evidence for the current repository source and recorded synthetic measurements. Further security fixes and release checks may still be in progress, so this document does not record a completed audit or release sign-off. It describes current guardrails and what local probes measured, not what external tools, providers or every platform are guaranteed to do. Guardrails reduce risk but are not an absolute security guarantee. Measured values come only from prior synthetic scratch reports generated outside the repository, and no user paths are recorded here. The offline visual handbook is [design.html](design.html) with [design.pdf](design.pdf), and the advisory record is [rustsec-audit.md](rustsec-audit.md).
+This audit covers the redesigned Linux release, its security controls and the limits of the local tests. The [native window comparison](#post-redesign-native-window-audit) uses [48 recorded runs](performance-runs.csv). A separate follow-up compact Chat memory soak appears after those results and is not part of the 48 runs or the CSV. Earlier component benchmarks appear separately below. Results apply to the tested fixtures and environment. External tools, providers and other platforms can behave differently.
+
+The visual handbook is available as [interactive HTML](design.html) and a [printable PDF](design.pdf). The [dependency advisory record](rustsec-audit.md) lists the separate supply-chain checks.
 
 ## Synthetic measurement summary
 
-The comparison uses like-for-like local synthetic data from a Linux x86_64 Ryzen AI MAX+395 development machine under concurrent builds. Values are release builds except where a row says debug. Timings are indicative only, not service guarantees, GPU frame rates or rendered window latency. Standalone harnesses generated the fixtures outside the repository and are not checked-in benchmarks.
+The comparison uses like-for-like local synthetic data from a Linux x86_64 Ryzen AI MAX+395 development machine under shared host load. Values are release builds except where a row says debug. Timings are indicative only, not service guarantees, GPU frame rates or rendered window latency. Standalone harnesses generated the fixtures outside the repository and are not checked-in benchmarks.
 
 | Area | Workload and metric | Before | After |
 | --- | --- | --- | --- |
@@ -20,6 +22,83 @@ The comparison uses like-for-like local synthetic data from a Linux x86_64 Ryzen
 An earlier synthetic 16,000-sample draft-append measurement came from a superseded rendered-tail implementation whose geometry could disagree with committed stroke rendering. It was replaced for correctness and is not presented as a speedup or a current measurement. Current chunked draft geometry is covered by equivalence tests instead.
 
 The ink figures cover CPU geometry preparation only, not GPUI GPU submission or displayed frame time. The eraser and pan before values are full path rebuild costs on the synthetic sketch. The chat parser figure is synthetic CPU markdown work for cached entries, not window latency. The picker figure is a debug-build background read and preview path, not a UI frame measurement. The compile memory figure is an in-memory compile microbenchmark, and current UI preflight rejects more than 16 attachments before compile.
+
+### Post-redesign native window audit
+
+**Measured milestone.** The [run data](performance-runs.csv) compares the original release at `958e61b` (binary SHA-256 `33ce8cd780cf35372035d49c0e0746eaecde3e89ad705b50d524491031fdf2d0`) with the frozen redesigned release (binary SHA-256 `1c9c7087322f356d812309ace00896b9364de030ee954ec63a8ed05b94c5a3d2`). All 48 runs passed on the first attempt. Each combination of phase and requested size had four matched pairs in the order `ONNONOON`, where `O` is the original and `N` the redesign. One worker ran the builds sequentially on private Xvfb displays with lavapipe software Vulkan and `LP_NUM_THREADS=8`. The shared host’s one-minute load average ranged from 3.21 to 14.34 at run start and end. The harness used disposable profiles and explicitly pinned all three provider commands to test executables. It recorded zero provider calls. The harness did not enforce a kernel network block.
+
+- **Startup** used an 8-node, 8-edge fixture. The harness measured launch, six seconds of idle time and close.
+- **Workload** used a graph with 256 nodes, 508 edges and 48 strokes containing 3,840 points, plus a 1,600-entry transcript. After three seconds at rest, the harness panned, zoomed, drew and scrolled Chat. All 16 workload runs saved exactly five additional strokes and 280 points.
+- **Response measurements** used the same large graph and transcript. The harness measured keyboard zoom, initial pan motion, 2.5 seconds of continuous panning, switching to Chat and scrolling the transcript.
+
+**Launch timing.** Both groups opened at 1320×860. The harness recorded when X11 first reported a viewable window. Because Xvfb had no window manager, it then focused the window and moved it by one pixel and back every 30 ms until the first visible frame. It detected that frame from more than 1,000 nonzero RGB channel bytes. Only then did it apply the requested size. The two launch rows below identify the groups by their eventual size. Every row after those two launch rows is a post-resize measurement reported by the eventual requested size.
+
+Process CPU and RSS were sampled at 10 Hz nominal during startup idle (61 samples over 6.0 s), the 3.0 s graph idle (31 samples), the roughly 3.8 to 4.0 s active workload phases (33 to 39 samples) and the 2.5 s proxy sustained pan (26 samples). CPU is normalized to one logical core, so 100% is one core and values above 100% include the llvmpipe render threads inside the app process. RSS is the median resident memory of the app process. For VmHWM, the table reports the highest value observed during each phase, then takes the median across runs. Proxy figures come from harness polling of Xvfb through `XGetImage`, using a CRC filter and meaningful-change threshold. They measure the first visible response and the rate of meaningful pixel changes. GPU frame timing, hardware latency and complete transcript loading are outside this test. Old and new columns below are separate per-arm medians. Subtracting those medians is not the same as the median of paired differences.
+
+| Metric (median) | 1320×860 old | 1320×860 new | 980×660 old | 980×660 new |
+| --- | ---: | ---: | ---: | ---: |
+| Window mapped before resize (ms) | 75.3 | 83.4 | 82.6 | 81.5 |
+| First visible frame before resize (ms) | 564.4 | 428.0 | 556.4 | 415.5 |
+| Idle app CPU (% of one core) | 0.167 | 0.167 | 0.250 | 0.167 |
+| Idle RSS median (MiB) | 193.8 | 181.4 | 180.8 | 170.5 |
+| Post-load graph idle RSS (MiB) | 236.3 | 208.3 | 231.2 | 216.1 |
+| Pan RSS median (MiB) | 281.8 | 228.6 | 249.5 | 225.4 |
+| Zoom RSS median (MiB) | 287.8 | 239.9 | 255.5 | 236.1 |
+| Ink RSS median (MiB) | 292.6 | 256.7 | 256.8 | 255.0 |
+| Chat scroll RSS median (MiB) | 293.3 | 259.5 | 257.8 | 266.6 |
+| Chat scroll maximum sampled VmHWM (MiB) | 293.3 | 259.6 | 258.2 | 267.5 |
+| Pan CPU (% of one core) | 440.8 | 288.3 | 407.6 | 229.6 |
+| Zoom CPU (% of one core) | 523.1 | 447.8 | 448.0 | 330.0 |
+| Ink CPU (% of one core) | 505.3 | 457.0 | 464.9 | 352.9 |
+| Chat scroll CPU (% of one core) | 595.1 | 224.3 | 543.3 | 180.9 |
+| Ink autosave wait (ms) | 889.6 | 502.1 | 499.5 | 719.6 |
+| Chat wheel first visible change (ms) | 150.7 | 36.6 | 79.4 | 28.6 |
+| Sustained pan displayed changes/s (not FPS) | 4.00 | 10.00 | 7.20 | 14.40 |
+| Sustained pan change interval median (ms) | 217.2 | 97.3 | 130.5 | 65.6 |
+| Sustained pan app CPU (% of one core) | 461.5 | 296.1 | 405.9 | 240.0 |
+
+### Card and guide shaping changes
+
+The final graph canvas caches a lightweight display summary per node and uses it only for cards that pass viewport culling. Each cache entry holds a bounded title and collapsed preview prefix of at most 256 characters and 1,024 UTF-8 bytes each, plus body line and character counts. Short text can fit in full. The cache retains no additional copy of the source text. Repeated renders reuse the entry by node id. A single-node edit invalidates exactly that node when kind, title or body is supplied, including same-length edits. Coordinate-only edits, edge changes, image attachment changes and ink edits leave card entries hot because the cached display fields do not depend on them. Node deletion removes that node's entry, and any whole-graph replacement or restore clears the whole cache even when node ids are reused. Whole-graph paths include undo, redo, accepted proposals and newly created editors for loads or canvas switches.
+
+The fixed overview controls guide caches its measured word wrapping in a single-entry layout keyed by content width, active UI and monospaced font families, window scale and text system identity. A repeated render at the same key does no per-word shaping, and any key change rebuilds and replaces the single stored layout. The toolbar similarly caches widths for its 13 fixed labels in one entry keyed by the UI font family, monospaced font family and scale, so pointer-only redraws and mode changes do not reshape it until a font or scale changes. Header image-count tag widths use a separate 64-entry thread-local cache keyed by text system identity, monospaced font family, exact zoom-derived font size bits and image count, removing the oldest inserted entry when full. Unit tests cover the bounded prefixes, same-length edit invalidation, id reuse clearing and reshaping on each layout key change.
+
+### Audit interpretation and noise
+
+Across the eight startup pairs before resize, the median time to a viewable window rose from 77.0 to 82.1 ms. Mapping took longer in seven pairs. The first visible frame arrived sooner in all eight pairs, with the pooled median falling from 561.0 to 415.5 ms. Both timings start at process launch. The first frame establishes that painting has begun. It cannot establish when the entire interface is ready. All post-resize results are reported by size.
+
+Large-graph resident memory was lower at most wide phases, including graph idle, pan, zoom, ink and chat scroll. On compact windows the graph idle, pan and zoom medians were lower, ink RSS was nearly flat at 256.8 to 255.0 MiB, and chat scroll rose. Compact chat scroll median RSS moved from 257.8 to 266.6 MiB and maximum sampled VmHWM from 258.2 to 267.5 MiB, higher in three of four pairs, even though compact chat scroll CPU fell from 543.3% to 180.9% of one core. That memory trade-off is a regression in this fixture and is not offset in the table by the wide chat memory reduction.
+
+Pan, zoom, ink and chat scroll CPU medians were lower at both sizes. Chat scroll had the largest drop, from 595.1% to 224.3% wide and from 543.3% to 180.9% compact. The sustained pan proxy also showed more displayed meaningful changes per second, 4.00 to 10.00 wide and 7.20 to 14.40 compact, with a shorter change interval median, lower app CPU and lower CPU-seconds per displayed change, 1.154 to 0.296 wide and 0.564 to 0.166 compact. These are software-rendered displayed-change proxy figures, not FPS.
+
+Ink autosave wait was mixed. The wide median fell from 889.6 to 502.1 ms, but the compact median rose from 499.5 to 719.6 ms and ranges overlapped. For compact, the median of per-pair differences was 0.8 ms while the difference of the two medians was +220.2 ms, so this metric is noisy and not a consistent compact regression or improvement. Startup idle CPU medians were also uninformative because per-run values moved in 0.167 percentage-point steps, the compact 0.250 median sits between runs at 0.167 and 0.333, and ranges overlapped. The apparent compact idle CPU drop is therefore not evidence of a gain.
+
+Compact chat scroll visible ROI change fraction had one old run at 0.0236 against 0.2852 to 0.3094 in the other old runs, while all four new runs read 0.3334. That spread points to scroll or rendering variation rather than a clean timing effect. The shared host load, with one-minute load averages from 3.21 to 14.34 at run start and end, and the small four-run samples widen uncertainty. Balanced interleaved ordering limits time-order bias but does not remove host noise. Numeric comparisons above use separate per-arm medians unless explicitly called paired differences, and no figure here is a continuous regression threshold or a claim about hardware GPU frame rate or complete transcript-load latency.
+
+### Follow-up compact Chat memory soak
+
+This follow-up is separate from the 48 main CSV runs and does not appear in [performance-runs.csv](performance-runs.csv). It used the same frozen redesigned release binary (SHA-256 `1c9c7087…`) and original release binary (SHA-256 `33ce8cd7…`) on the fixed 980×660 compact window. The workload was the large graph with 256 nodes, 508 edges and 48 strokes containing 3,840 points plus the 1,600-entry transcript. Each run first repeated the pan, zoom and ink workload, which saved exactly 5 additional strokes and 280 points, then loaded Chat and ran the soak cycles. Two runs per build ran in `ONNO` order on private Xvfb with lavapipe, `LP_NUM_THREADS=8`, disposable state and fake-only provider commands. All four runs passed with zero provider calls, 21 of 21 isolation checks, matching fixture checks before and after, no panic and a clean close. One-minute host load averages at run start and end ranged from 5.01 to 19.86. The harness did not enforce a kernel network block.
+
+Each run completed 24 fixed cycles. Every cycle sent 12 wheel scroll steps away (up), 12 wheel scroll steps back (down), `Ctrl+1` to Graph and `Ctrl+2` back to Chat. Each run made 24 away/back scroll cycles and 24 Graph/Chat cycles, with 288 wheel-up and 288 wheel-down steps total. The harness settled after each input and waited 0.8 s after each Chat return. It then took the cycle-end Chat RSS reading. A cycle settled when no meaningful pixel change occurred over the Chat region for 0.35 s, using a channel delta above 12 on at least 0.2% of region pixels, an 8 s timeout and at most two attempts. All 24 cycles in all four runs passed settlement and semantic checks.
+
+The background process sampler ran at 10 Hz nominal (10.01 Hz observed) from the pre-chat checkpoint through the post-idle end. It recorded 1,207 samples over 120.5 s for new pair 1, 1,200 over 119.9 s for new pair 2, 1,279 over 127.8 s for old pair 1 and 1,285 over 128.3 s for old pair 2. Total run wall time was 164.4 to 173.2 s. The 24-cycle window lasted 92.5 to 100.8 s, with a mean of 3.85 to 4.20 s per cycle. Each run finished with a 20.0 s post-idle period on Chat, covering 200 background samples. RSS and VmHWM come from `/proc` sampling only.
+
+The first change is the first visible difference anywhere in the window after `Ctrl+2`. The settled reading comes after the initial Chat view stabilizes. Both changes below use the same post-ink Graph reading as their baseline. The early and late columns compare settled Chat readings at the ends of cycles 1–6 and 19–24. All memory figures are in MiB.
+
+| Run | Graph RSS | First change Δ | Settled Chat Δ | Settled Chat RSS | Early median | Late median | Late − early | Max sampled VmHWM |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original 1 | 256.74 | −0.87 | −0.87 | 255.87 | 255.961 | 256.035 | +0.074 | 257.34 |
+| Original 2 | 248.95 | −0.96 | −0.96 | 247.98 | 248.096 | 248.338 | +0.242 | 249.65 |
+| Redesign 1 | 255.59 | +8.62 | +9.04 | 264.63 | 265.438 | 265.473 | +0.035 | 269.34 |
+| Redesign 2 | 258.81 | +6.71 | +6.96 | 265.77 | 266.215 | 266.248 | +0.033 | 268.24 |
+
+**The extra memory appeared when Chat first opened.** Once the view settled, resident memory was 9.04 and 6.96 MiB above the Graph baseline in the two redesigned runs. Over the following 24 cycles, the early and late medians differed by less than 0.04 MiB in each redesigned run. RSS at the start and end of the final 20 seconds without input was identical in all four runs.
+
+The reported VmHWM sometimes fell between samples. Its maximum here is the largest value the sampler saw. Those readings cannot establish the process’s lifetime peak. The stability finding relies on the settled RSS medians.
+
+Each new run changed 0.3863 of the Chat region pixels on the away scroll and on the back scroll, and each old run changed 0.3020 on both. Back-scroll images matched the cycle-start Chat image with a maximum difference of 0.000. Every Graph view matched the pre-chat Graph baseline with a maximum difference of 0.000, and every Chat return after switching matched the cycle-start Chat image with a maximum difference of 0.000. The transcript stayed unchanged at 1,600 entries and 727 result-row markers, all 727 unique, in all four runs, with the same before and after SHA-256. All four runs saved exactly 5 additional strokes and 280 additional points before the soak, and the graph kept 256 nodes, 508 edges, 53 strokes and 4,120 points through the soak with an unchanged SHA-256. These are displayed-change and process resource checks, not GPU frame timing or a leak-proof result.
+
+This soak covers one fixed 980×660 large-graph and 1,600-entry transcript workload with two runs per build and 24 cycles per run. It ran under software-rasterized private Xvfb on a shared host with varying load averages, and memory figures are `/proc` RSS and VmHWM only. It does not cover real GPU rendering, long sessions, other workloads, other sizes, macOS or Windows, or real providers, and it cannot rule out slower growth or leaks outside this bounded run. The `XGetImage` pixel checks measure displayed change and are not FPS or GPU timing.
 
 ## 1. Dependency advisories and supply chain
 
@@ -120,7 +199,7 @@ Guardrail tests include `cargo test --locked editor::ink` and `cargo test --lock
 
 The chat view uses a virtualized transcript with lightweight row metadata. Parsed assistant markdown is kept in a bounded cache keyed by row source and generation, the live growing tail replaces a single cache slot instead of retaining each prefix, and sidebar elision is cached and cleared when fonts change. On a 2,000-entry comparison, cached synthetic CPU markdown work fell from about 5.4 ms to about 0.084 ms. This is parser CPU work, not window latency or rendered frame time. The markdown cache is capped at 96 entries and 2 MiB, and the sidebar elision cache at 256 entries.
 
-The practical effect is that long transcripts reuse parsed markdown instead of reparsing cached entries on every render, and streaming replies keep only one changing tail entry. Guardrail tests include `cargo test --locked app::chat`.
+The practical effect is that long transcripts reuse parsed markdown instead of reparsing cached entries on every render, and streaming replies keep only one changing tail entry. The post-redesign native audit above exercises a 1,600-entry transcript under software rendering. Its chat wheel first visible change fell from 150.7 to 36.6 ms wide and 79.4 to 28.6 ms compact, and chat scroll app CPU fell at both sizes while compact chat scroll peak VmHWM rose from 258.2 to 267.5 MiB. These are displayed-change and process resource figures, not complete transcript-load latency or markdown parser time. Guardrail tests include `cargo test --locked app::chat`.
 
 ## 9. Platforms, coverage limits and upstream maintenance
 
@@ -128,7 +207,7 @@ aero is a native desktop application for Linux, macOS and Windows, with no web, 
 
 Routine tests do not open a GUI window, microphone, pen, real model CLI, real provider or external network. They use synthetic recorder fixtures, parser and protocol fixtures, fake CLIs, loopback servers and in-process file and process checks. The native UI smoke is Linux X11 only under Xvfb at 1320x860 with synthetic pointer input and a fake Pi CLI. The Linux suite exercises real local process cleanup including verified descendant tracking. The opt-in Pi tests run a real `pi` CLI on Linux against a loopback mock model. The opt-in speech test runs real local `whisper-cli` on synthetic speech with a fake Pi. The opt-in OpenCode regression runs the real OpenCode v2.5.0 CLI on Unix in a cleared disposable environment against a loopback mock. Codex tests use a fake CLI only. Real pen pressure, real microphones, real hosted providers, real vision runs, real OpenCode accounts and GUI runs, real Codex and ChatGPT login acceptance, OS permission prompts, native macOS and Windows runtime behavior and bundled speech packaging remain manual or opt-in checks. This document does not assert their results. Cross-target compile or subset checks are not native hardware checks and do not cover the GPUI window or native runtime.
 
-Measurement limits are the single Linux x86_64 Ryzen AI MAX+395 machine, synthetic fixtures, concurrent build load and release mode except the debug picker row. They do not cover macOS or Windows, other CPUs, GPU submission, display frame rate, real pen latency or real model latency. The standalone harnesses are not part of the repository test suite, so values are not continuous regression thresholds. Cold decodes and cold compiles can cost more than warm paths. The earlier draft-append figure was withdrawn with its superseded rendered-tail path and is not carried into any current claim. This document makes no absolute security or performance guarantee.
+Measurement limits are the single Linux x86_64 Ryzen AI MAX+395 machine, synthetic fixtures, shared host load and release mode except the debug picker row. The post-redesign native window audit additionally uses private headless Xvfb and lavapipe software Vulkan with `LP_NUM_THREADS=8`, so its CPU and resident memory include software renderer work and its displayed-change figures are proxies rather than hardware GPU or display frame timing. The measurements do not cover macOS or Windows, other CPUs, GPU submission, display frame rate, complete transcript-load completion, real pen latency or real model latency. The standalone harnesses are not part of the repository test suite, so values are not continuous regression thresholds. Cold decodes and cold compiles can cost more than warm paths. The earlier draft-append figure was withdrawn with its superseded rendered-tail path and is not carried into any current claim. This document makes no absolute security or performance guarantee.
 
 First-party upstream maintenance declaration. aero maintainers are the first party accountable for dependency currency, vendored patches, advisory review and provider adapter updates. aero depends on upstream crates including `gpui 0.2.2` and `gpui-component 0.5.1`, on installed Pi, OpenCode and Codex CLIs, and on external model providers. Those projects control their own release cadence, security fixes, permissions and behavior. The current RustSec baseline has 16 unmaintained warnings across 13 IDs with no fixed upgrade, tracked per crate in [rustsec-audit.md](rustsec-audit.md). The `xattr` and `gpui` local patches must be rechecked against upstream changes. Provider adapters are verified against specific CLI versions, including Pi 1.10, OpenCode v2.5.0 and Codex 0.175, and can need updates when those tools change. aero makes no claim of upstream maintenance guarantees or independent security certification for those external tools. Recheck advisories on every dependency update and on the weekly scheduled audit.
 
@@ -174,3 +253,42 @@ The standalone measurements are not checked into the repository. To repeat them,
 - Ink geometry. Create 100 strokes of 200 points each. Time cached segment-eraser hit and drag geometry preparation and cached pan geometry preparation. The earlier draft-append benchmark is intentionally not listed because it came from a superseded rendered-tail path. Draft chunk geometry correctness is covered by the unit tests instead.
 - Picker preview. Build in debug mode, use a 4096×4096 PNG and time the picker `read_and_preview` path. Confirm validation and preview thumbnail share one decode. Treat the result as background picker latency, not window latency.
 - Chat parsing. Populate a 2,000-entry transcript and time cached markdown parsing on repeated access to unchanged entries. Treat the result as synthetic CPU parser work, not rendered window latency.
+- Native window audit. Build baseline and final release binaries separately from repository source, then run paired Xvfb sessions at 1320×860 and 980×660 with lavapipe, `LP_NUM_THREADS=8`, fake-only provider CLIs and fresh private state. Use the 8-node, 8-edge startup fixture, the 256-node, 508-edge, 48-stroke large-graph fixture plus a 1,600-entry transcript, and the 5-stroke, 280-point ink script. Run four interleaved pairs per arm, size and phase in balanced ABBA then BAAB order, record launch, idle, active workload and displayed-change proxy metrics, keep the raw 10 Hz CPU and RSS samples, and report old and new medians with ranges and per-pair differences rather than only median subtraction. Treat displayed-change polling as a proxy, not GPU frame rate or complete transcript-load latency.
+- Compact Chat memory soak. Use the same frozen release binaries at 980×660 with the large graph and 1,600-entry transcript, private Xvfb, lavapipe, `LP_NUM_THREADS=8` and fake-only provider commands. Run the pan, zoom, ink, initial Chat and 24-cycle sequence with `ONNO` ordering for two runs per build, take 10 Hz `/proc` RSS and VmHWM samples, settle every input with the pixel stability rule, record the pre-chat, first-change, loaded and cycle-end checkpoints, and finish with a 20.0 s idle and clean close. Keep this follow-up separate from the 48 CSV runs.
+
+### Recomputing the native window table and pooled launch figures
+
+The [synthetic performance table](#synthetic-measurement-summary) and pooled launch medians come only from [performance-runs.csv](performance-runs.csv). The `before` arm is the original release and the `after` arm is the redesigned release. For each main-table cell, filter the 48 rows by `phase`, `requested_size_px` and `arm`, then take the median of the metric column. For the pooled launch figures, filter only `phase=startup` and `arm`, ignore size, and take the median across all eight runs per arm before resize. Those pooled medians are 77.0 to 82.1 ms for `startup_window_mapped_ms` and 561.0 to 415.5 ms for `startup_first_drawn_ms`. Subtract separate arm medians only where the report says median subtraction. For paired differences, subtract within each `pair` first and then take the median.
+
+```python
+import csv
+import statistics
+
+rows = list(csv.DictReader(open("docs/performance-runs.csv", newline="")))
+
+def table_median(phase, size, arm, metric):
+    values = [
+        float(row[metric])
+        for row in rows
+        if row["phase"] == phase
+        and row["requested_size_px"] == size
+        and row["arm"] == arm
+    ]
+    return statistics.median(values)
+
+def pooled_startup_median(arm, metric):
+    values = [
+        float(row[metric])
+        for row in rows
+        if row["phase"] == "startup" and row["arm"] == arm
+    ]
+    return statistics.median(values)
+
+print(table_median("workload", "1320x860", "after", "workload_chat_scroll_rss_mib"))
+for arm in ("before", "after"):
+    print(
+        arm,
+        pooled_startup_median(arm, "startup_window_mapped_ms"),
+        pooled_startup_median(arm, "startup_first_drawn_ms"),
+    )
+```
