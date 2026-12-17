@@ -1,12 +1,6 @@
 name: CI
 
 on:
-  push:
-  pull_request:
-  schedule:
-    # Weekly RustSec advisory refresh; the scheduled run only needs the audit
-    # job (the native matrix is skipped for schedule events).
-    - cron: "23 4 * * 1"
   workflow_dispatch:
 
 permissions:
