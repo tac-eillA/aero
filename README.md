@@ -1,5 +1,7 @@
 # aero
 
+NOTE THIS IS SLOP NOONE SHOULD BE USING THIS AND IS PURELY A TEST OF MODELS
+
 Plan a coding task on a canvas, review the prompt, then send it to your coding agent. aero is a native Rust desktop app for Linux, macOS, and Windows.
 
 ![The Linkboard project in aero’s graph editor](docs/screens/graph.png)
