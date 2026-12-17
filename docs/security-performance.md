@@ -245,7 +245,7 @@ The opt-in isolated real OpenCode v2.5.0 loopback regression is run explicitly a
 AERO_OPENCODE_E2E=1 cargo test --locked -j4 --lib agent::opencode::tests::real_cli_e2e::real_opencode_isolated_policy_regression -- --ignored --nocapture
 ```
 
-The standalone measurements are not checked into the repository. To repeat them, build a small separate harness outside project source that links the relevant aero modules, use the release profile unless a row states debug, generate the synthetic fixtures below, run repeated iterations and report the median. Record host CPU, toolchain and background load.
+The repository includes the native window run data. The standalone benchmark harnesses were kept outside the repository. To repeat the component tests, link the relevant aero modules in a separate harness, use the release profile unless a row states debug, generate the synthetic fixtures below, run repeated iterations and report the median. Record host CPU, toolchain and background load.
 
 - Large graph prepare and merge. Generate nodes with unique ids and simple function titles and bodies. Add an edge from each node `i` to `i-1` and, when `i >= 3`, to `i-3` to produce the 6,000-node, 11,996-edge DAG. Call `workflow::prepare` with no target, empty inputs and Ask access. For targeted prepare, use 4,000 nodes and the last node as target. For merge, parse a 64-node, 192-edge proposal with reverse-ordered chain edges, then call `proposal::merge` into the 4,000-node graph.
 - Compile memory. Create 40 nodes attached to one repeated 5,244,372-byte PNG payload, call `Graph::compile` in process and record peak resident set from OS process status. Remember that UI preflight rejects more than 16 attachments before compile.
@@ -258,7 +258,11 @@ The standalone measurements are not checked into the repository. To repeat them,
 
 ### Recomputing the native window table and pooled launch figures
 
-The [synthetic performance table](#synthetic-measurement-summary) and pooled launch medians come only from [performance-runs.csv](performance-runs.csv). The `before` arm is the original release and the `after` arm is the redesigned release. For each main-table cell, filter the 48 rows by `phase`, `requested_size_px` and `arm`, then take the median of the metric column. For the pooled launch figures, filter only `phase=startup` and `arm`, ignore size, and take the median across all eight runs per arm before resize. Those pooled medians are 77.0 to 82.1 ms for `startup_window_mapped_ms` and 561.0 to 415.5 ms for `startup_first_drawn_ms`. Subtract separate arm medians only where the report says median subtraction. For paired differences, subtract within each `pair` first and then take the median.
+The [native window table](#post-redesign-native-window-audit) and pooled launch medians use the 48 rows in [performance-runs.csv](performance-runs.csv). The earlier component benchmarks and the follow-up memory test used separate data.
+
+For each cell in the native window table, filter by `phase`, `requested_size_px` and `arm`, then take the median of the metric column. The `before` arm is the original release and `after` is the redesign. For paired differences, subtract the original value from the redesigned value within each pair before taking the median.
+
+Both launch measurements precede resizing. Filter by `phase=startup` and `arm` alone to pool all eight runs per build. The medians changed from 77.0 to 82.1 ms for `startup_window_mapped_ms` and from 561.0 to 415.5 ms for `startup_first_drawn_ms`. Run this example from the repository root or the extracted handbook directory.
 
 ```python
 import csv
